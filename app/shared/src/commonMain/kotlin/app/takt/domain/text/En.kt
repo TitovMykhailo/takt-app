@@ -857,5 +857,9 @@ internal object En {
         "Скрыть" to "Hide",
         "Запиши 20 секунд разговора — Такт сделает главное и задачи. Всё на телефоне, без интернета." to "Record 20 seconds of talk — Takt will pull out the key points and tasks. All on the phone, no internet.",
         "Посмотреть пример" to "See an example",
+        "Запись встреч на Android работает с версии 13." to "Meeting recording on Android needs version 13 or later.",
+        "На этом устройстве нет службы распознавания речи." to "This device has no speech recognition service.",
+        "Идёт запись встречи" to "Recording a meeting",
+        "Звук и текст остаются на телефоне." to "Sound and text stay on the phone.",
     )
 }

@@ -158,6 +158,36 @@ class AndroidPlatform(private val activity: ComponentActivity) {
     }
 
     val speech = AndroidSpeech(activity, ::requestMicrophone)
+    val meeting = AndroidMeeting(activity, ::requestMicrophone)
+    val inbox = AndroidInbox()
+
+    /** A shared or opened file or text (Telegram voice note, Voice Recorder file, invitation .ics). */
+    fun receive(intent: Intent?) {
+        intent ?: return
+        val uri: Uri? = when (intent.action) {
+            Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            Intent.ACTION_VIEW -> intent.data
+            else -> null
+        }
+        if (uri != null) {
+            Thread {
+                val f = read(uri) ?: return@Thread
+                // A voice note may come without an extension: the type tells what it is.
+                val name = if ('.' in f.name) f.name else f.name + "." + when {
+                    f.mime.contains("ogg") || f.mime.contains("opus") -> "ogg"
+                    f.mime.contains("mpeg") -> "mp3"
+                    f.mime.contains("wav") -> "wav"
+                    f.mime.contains("calendar") -> "ics"
+                    else -> "m4a"
+                }
+                activity.runOnUiThread { inbox.file(name, f.bytes) }
+            }.start()
+        } else if (intent.action == Intent.ACTION_SEND) {
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }?.let { inbox.text(it) }
+        }
+        intent.action = null
+    }
 
     fun services(): PlatformServices = PlatformServices(
         storage = createPlatformStorage(),
@@ -171,6 +201,15 @@ class AndroidPlatform(private val activity: ComponentActivity) {
         nativeAlert = alert,
         hasCamera = hasCamera,
         sound = AndroidSound,
+        meeting = meeting,
+        player = AndroidPlayer(activity),
+        screenAwake = { on ->
+            activity.runOnUiThread {
+                if (on) activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        },
+        inbox = inbox,
     )
 }
 
@@ -258,4 +297,25 @@ object AndroidSound : app.takt.platform.SoundPlayer {
             track.play()
         }
     }
+}
+
+/** Files and text from other apps; what comes before the app listens waits for it. */
+class AndroidInbox : app.takt.platform.Inbox {
+    private var onText: ((String) -> Unit)? = null
+    private var onFile: ((String, ByteArray) -> Unit)? = null
+    private val texts = mutableListOf<String>()
+    private val files = mutableListOf<Pair<String, ByteArray>>()
+
+    override fun listen(onText: (String) -> Unit) {
+        this.onText = onText
+        texts.toList().also { texts.clear() }.forEach(onText)
+    }
+
+    override fun listenFiles(onFile: (String, ByteArray) -> Unit) {
+        this.onFile = onFile
+        files.toList().also { files.clear() }.forEach { onFile(it.first, it.second) }
+    }
+
+    fun text(t: String) { onText?.invoke(t) ?: texts.add(t) }
+    fun file(name: String, bytes: ByteArray) { onFile?.invoke(name, bytes) ?: files.add(name to bytes) }
 }

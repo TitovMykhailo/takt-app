@@ -19,5 +19,11 @@ class MainActivity : ComponentActivity() {
         // «Remove animations» in the system accessibility settings turns animator scale to 0.
         val reduceMotion = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         setContent { TaktApp(services, appearance = Appearance(reduceMotion = reduceMotion)) }
+        platform.receive(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        platform.receive(intent)
     }
 }

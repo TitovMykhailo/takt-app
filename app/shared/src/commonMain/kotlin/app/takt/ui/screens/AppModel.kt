@@ -538,7 +538,7 @@ class AppModel(
     private var pendingAudio: Pair<String, ByteArray>? = null
 
     private fun isAudioName(name: String): Boolean = app.takt.platform.mimeFromName(name).startsWith("audio/") ||
-        name.substringAfterLast('.').lowercase() in setOf("m4a", "mp3", "wav", "aac", "caf", "aiff", "aif")
+        name.substringAfterLast('.').lowercase() in setOf("m4a", "mp3", "wav", "aac", "caf", "aiff", "aif", "ogg", "oga", "opus", "amr", "3gp", "flac", "webm")
 
     // ---------- connections: invitations, phone calendars, phrases from outside ----------
 
