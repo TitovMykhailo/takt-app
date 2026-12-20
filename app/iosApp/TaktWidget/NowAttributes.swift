@@ -13,7 +13,9 @@ struct NowAttributes: ActivityAttributes {
         var end: Date
         /// 0xRRGGBB of the event's colour.
         var color: Int
-        /// «Дальше: Обед в 13:00», or empty.
+        /// «Дальше: Обед в 13:00», or empty; while recording, «Идёт запись» or «Пауза».
         var next: String
+        /// A meeting being recorded: the timer counts up from [start] (and stops at [end] while paused).
+        var recording: Bool = false
     }
 }

@@ -37,5 +37,6 @@ struct TaktShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AddToTaktIntent(), phrases: ["Добавь в \(.applicationName)", "Запиши в \(.applicationName)"])
         AppShortcut(intent: TaktPlanIntent(), phrases: ["Что у меня в \(.applicationName)", "План дня в \(.applicationName)"])
+        AppShortcut(intent: StartMeetingIntent(), phrases: ["Запиши встречу в \(.applicationName)", "Запись встречи в \(.applicationName)"])
     }
 }

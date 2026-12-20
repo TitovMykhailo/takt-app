@@ -5,7 +5,7 @@ import hashlib, os
 def oid(name):
     return hashlib.md5(name.encode()).hexdigest()[:24].upper()
 
-swift = ["iOSApp.swift", "SpeechBridge.swift", "OcrBridge.swift", "FilesBridge.swift", "ModelBridge.swift", "SecurityBridge.swift", "CalendarBridge.swift", "LinkBridge.swift", "Intents.swift", "LiveBridge.swift", "StoreBridge.swift", "MeetingBridge.swift", "PencilBridge.swift", "LlamaBridge.swift"]
+swift = ["CloudBridge.swift", "iOSApp.swift", "SpeechBridge.swift", "OcrBridge.swift", "FilesBridge.swift", "ModelBridge.swift", "SecurityBridge.swift", "CalendarBridge.swift", "LinkBridge.swift", "Intents.swift", "LiveBridge.swift", "StoreBridge.swift", "MeetingBridge.swift", "PencilBridge.swift", "LlamaBridge.swift"]
 resources = ["Assets.xcassets", "PrivacyInfo.xcprivacy"]
 other = ["Info.plist"]
 ftype = {".swift": "sourcecode.swift", ".xcassets": "folder.assetcatalog", ".xcprivacy": "text.xml", ".plist": "text.plist.xml"}
@@ -15,9 +15,9 @@ APP = oid("product.app"); SRC = oid("phase.sources"); RES = oid("phase.resources
 PCL = oid("cl.project"); TCL = oid("cl.target")
 PDBG, PREL, TDBG, TREL = oid("cfg.p.debug"), oid("cfg.p.release"), oid("cfg.t.debug"), oid("cfg.t.release")
 # The «Сказать дело» widget: an app extension embedded in the app.
-wswift = ["TaktWidget.swift", "NowAttributes.swift", "NowLiveActivity.swift"]
+wswift = ["TaktWidget.swift", "NowAttributes.swift", "NowLiveActivity.swift", "OpenIntents.swift", "Controls.swift"]
 # Files of the widget folder compiled into the app too (the Live Activity attributes).
-shared_w = ["NowAttributes.swift"]
+shared_w = ["NowAttributes.swift", "OpenIntents.swift"]
 wother = ["Info.plist"]
 WT = oid("w.target"); WG = oid("w.group"); WAPPEX = oid("w.product"); WSRC = oid("w.phase.sources"); WFW = oid("w.phase.frameworks"); WRES = oid("w.phase.resources")
 WCL = oid("w.cl"); WDBG, WREL = oid("w.cfg.debug"), oid("w.cfg.release")
@@ -143,6 +143,12 @@ tgt = {
     "MARKETING_VERSION": "1.0", "PRODUCT_BUNDLE_IDENTIFIER": "\"$(APP_BUNDLE_ID)\"", "PRODUCT_NAME": "Takt",
     "SUPPORTED_PLATFORMS": "\"iphoneos iphonesimulator\"", "SUPPORTS_MACCATALYST": "NO", "TARGETED_DEVICE_FAMILY": "\"1,2\"",
     "SWIFT_EMIT_LOC_STRINGS": "NO",
+    # iCloud needs a paid Apple Developer account: off by default, so a free Apple ID can still install the app.
+    # TAKT_ICLOUD = YES turns it on (the TestFlight job does; in Xcode: Build Settings → User-Defined).
+    "TAKT_ICLOUD": "NO",
+    "CODE_SIGN_ENTITLEMENTS": "\"$(TAKT_ENTITLEMENTS_$(TAKT_ICLOUD))\"",
+    "TAKT_ENTITLEMENTS_YES": "iosApp/iCloud.entitlements",
+    "TAKT_ENTITLEMENTS_NO": "\"\"",
     # llama.cpp (on-device AI for Russian and Ukrainian) needs iOS 16.4; every iPhone with iOS 16 can update to it.
     "IPHONEOS_DEPLOYMENT_TARGET": "16.4",
     # Device builds only: the llama.cpp release has no simulator slice.

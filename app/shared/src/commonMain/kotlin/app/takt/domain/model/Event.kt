@@ -140,6 +140,8 @@ data class UserSettings(
     val syncSystemCalendar: Boolean = false,
     /** Ask for Face ID / Touch ID / the device code when the app opens (where the platform supports it). */
     val lockApp: Boolean = false,
+    /** The calendar, journal and meetings on every device of the same iCloud account; per device. */
+    val icloud: Boolean = true,
     /** A cloud model the person connected with their own key; asked only when the rules (and Apple's model) cannot help. */
     val cloud: CloudAi = CloudAi(),
 )

@@ -7,3 +7,7 @@
 "Снять фото" = "Take photo";
 "Выбрать из фото" = "Choose from Photos";
 "Отмена" = "Cancel";
+"Запись встречи" = "Record a meeting";
+"Открывает Такт и сразу начинает запись встречи." = "Opens Takt and starts recording the meeting.";
+"Сказать дело" = "Say a task";
+"Открывает Такт и сразу слушает." = "Opens Takt and listens.";

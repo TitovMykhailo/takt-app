@@ -9,6 +9,7 @@
 3. **Bundle ID**: Certificates, Identifiers & Profiles → Identifiers → «+» → App IDs → App. Explicit Bundle ID, например `app.takt` (если занят — свой, например `com.твоёимя.takt`).
 4. **Запись приложения**: App Store Connect → Приложения → «+» → Новое приложение. Платформа iOS, имя «Такт» (если занято — «Такт — календарь»), основной язык — русский, Bundle ID из шага 3, SKU — любой, например `takt`.
 5. **Ключ API**: App Store Connect → Пользователи и доступ → Интеграции → App Store Connect API → «+». Роль **Admin** (нужна, чтобы Xcode мог сам создать сертификат и профиль). Скачай файл `AuthKey_XXXXXXXXXX.p8` — его дают скачать один раз. Запиши Key ID и Issuer ID с той же страницы.
+6. **iCloud** (календарь на всех устройствах): Identifiers → «+» → **iCloud Containers** → `iCloud.` + Bundle ID из шага 3 (например `iCloud.app.takt`). Потом открой App ID из шага 3 → включи **iCloud** → CloudKit/Documents → отметь этот контейнер → Save. Сборка TestFlight включает iCloud сама (`TAKT_ICLOUD=YES`). Чтобы включить его в сборке из Xcode: Build Settings → User-Defined → `TAKT_ICLOUD` = `YES` (только с платным аккаунтом; с бесплатным Apple ID оставь `NO`, иначе Xcode не подпишет приложение).
 
 ## Один раз: секреты в GitHub
 

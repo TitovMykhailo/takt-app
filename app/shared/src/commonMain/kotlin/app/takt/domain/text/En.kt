@@ -790,5 +790,14 @@ internal object En {
         "Запись, итоги и задачи" to "Recording, takeaways and tasks",
         "Новая запись" to "New recording",
         "Записей пока нет" to "No recordings yet",
+        "Идёт запись" to "Recording",
+        "Все устройства с твоим iCloud" to "All devices with your iCloud",
+        "Выключено" to "Off",
+        "Не получилось — попробую позже" to "Did not work — will try later",
+        "Обновлено в {0}" to "Updated at {0}",
+        "Обновлено" to "Updated",
+        "Хранится на твоих устройствах и в твоём iCloud — больше нигде." to "Kept on your devices and in your iCloud — nowhere else.",
+        "Войди в iCloud в Настройках, чтобы Такт был на всех устройствах." to "Sign in to iCloud in Settings to have Takt on all your devices.",
+        "iCloud появится в версии из App Store и TestFlight." to "iCloud comes with the App Store and TestFlight version.",
     )
 }

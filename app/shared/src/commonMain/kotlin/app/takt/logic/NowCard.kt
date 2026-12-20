@@ -26,6 +26,8 @@ data class NowCard(
     /** 0xRRGGBB of the tile. */
     val color: Long,
     val next: String,
+    /** A meeting being recorded: the timer counts up from [start]; [end] is where it stands while paused. */
+    val recording: Boolean = false,
 ) {
     companion object {
         fun sfSymbol(s: EventSymbol): String = when (s) {

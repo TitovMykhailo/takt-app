@@ -11,7 +11,7 @@ struct NowLiveActivity: Widget {
             NowLockView(state: context.state)
                 .activityBackgroundTint(NowStyle.fill(context.state.color))
                 .activitySystemActionForegroundColor(NowStyle.ink)
-                .widgetURL(URL(string: "takt://open?target=day:today"))
+                .widgetURL(URL(string: context.state.recording ? "takt://open?target=meeting:current" : "takt://open?target=day:today"))
         } dynamicIsland: { context in
             let s = context.state
             return DynamicIsland {
@@ -19,7 +19,7 @@ struct NowLiveActivity: Widget {
                     NowBadge(state: s, size: 40)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: s.start...s.end, countsDown: true)
+                    Text(timerInterval: s.start...s.end, countsDown: !s.recording)
                         .monospacedDigit()
                         .font(.title3.weight(.semibold))
                         .multilineTextAlignment(.trailing)
@@ -30,8 +30,10 @@ struct NowLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
-                        ProgressView(timerInterval: s.start...s.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                            .tint(NowStyle.fill(s.color))
+                        if !s.recording {
+                            ProgressView(timerInterval: s.start...s.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                                .tint(NowStyle.fill(s.color))
+                        }
                         if !s.next.isEmpty {
                             Text(s.next).font(.caption).foregroundColor(.secondary).lineLimit(1)
                         }
@@ -40,14 +42,14 @@ struct NowLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: s.symbol).foregroundColor(NowStyle.fill(s.color))
             } compactTrailing: {
-                Text(timerInterval: s.start...s.end, countsDown: true)
+                Text(timerInterval: s.start...s.end, countsDown: !s.recording)
                     .monospacedDigit()
                     .frame(maxWidth: 44)
                     .foregroundColor(NowStyle.fill(s.color))
             } minimal: {
                 Image(systemName: s.symbol).foregroundColor(NowStyle.fill(s.color))
             }
-            .widgetURL(URL(string: "takt://open?target=day:today"))
+            .widgetURL(URL(string: context.state.recording ? "takt://open?target=meeting:current" : "takt://open?target=day:today"))
         }
     }
 }
@@ -97,19 +99,25 @@ struct NowLockView: View {
                 NowBadge(state: state, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.title).font(.headline).lineLimit(1)
-                    Text("\(NowStyle.time(state.start))–\(NowStyle.time(state.end))")
-                        .font(.subheadline).opacity(0.75)
+                    if state.recording {
+                        Text(state.next).font(.subheadline).opacity(0.75)
+                    } else {
+                        Text("\(NowStyle.time(state.start))–\(NowStyle.time(state.end))")
+                            .font(.subheadline).opacity(0.75)
+                    }
                 }
                 Spacer(minLength: 8)
-                Text(timerInterval: state.start...state.end, countsDown: true)
+                Text(timerInterval: state.start...state.end, countsDown: !state.recording)
                     .monospacedDigit()
                     .font(.title2.weight(.semibold))
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 96, alignment: .trailing)
             }
-            ProgressView(timerInterval: state.start...state.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                .tint(NowStyle.ink)
-            if !state.next.isEmpty {
+            if !state.recording {
+                ProgressView(timerInterval: state.start...state.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                    .tint(NowStyle.ink)
+            }
+            if !state.recording && !state.next.isEmpty {
                 Text(state.next).font(.caption).opacity(0.75).lineLimit(1)
             }
         }

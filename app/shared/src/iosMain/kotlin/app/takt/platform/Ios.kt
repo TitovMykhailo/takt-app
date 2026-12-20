@@ -312,12 +312,12 @@ private object IosAlert : AlertPresenter {
         }
 }
 
-/** Entry point for Swift: `IosKt.MainViewController(speech:ocr:files:model:security:calendar:links:live:store:meeting:pencil:phoneAi:demo:)`. */
+/** Entry point for Swift: `IosKt.MainViewController(speech:ocr:files:model:security:calendar:links:live:store:meeting:pencil:phoneAi:cloud:demo:)`. */
 @Suppress("FunctionName", "unused")
 fun MainViewController(
     speech: IosSpeechBridge, ocr: IosOcrBridge, files: IosFilesBridge, model: IosModelBridge, security: IosSecurityBridge,
     calendar: IosCalendarBridge, links: IosLinkBridge, live: IosLiveBridge, store: IosStoreBridge,
-    meeting: IosMeetingBridge, pencil: IosPencilBridge, phoneAi: IosPhoneAiBridge, demo: Boolean,
+    meeting: IosMeetingBridge, pencil: IosPencilBridge, phoneAi: IosPhoneAiBridge, cloud: IosCloudBridge, demo: Boolean,
 ): UIViewController {
     val services = PlatformServices(
         storage = createPlatformStorage(),
@@ -341,11 +341,12 @@ fun MainViewController(
             override fun available() = pencil.isAvailable()
             override fun open(title: String, onDone: (ByteArray?) -> Unit) = pencil.open(title) { onDone(it?.toByteArray()) }
         },
+        cloud = if (demo) null else IosCloud(cloud),
         liveActivity = object : LiveActivity {
             override fun available() = live.isAvailable()
             override fun show(card: app.takt.logic.NowCard?) {
                 if (card == null) live.end()
-                else live.show(card.title, card.symbol, card.start.toDouble(), card.end.toDouble(), card.color, card.next)
+                else live.show(card.title, card.symbol, card.start.toDouble(), card.end.toDouble(), card.color, card.next, card.recording)
             }
         },
         inbox = object : Inbox {

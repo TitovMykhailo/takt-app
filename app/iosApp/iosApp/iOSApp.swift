@@ -8,6 +8,9 @@ struct iOSApp: App {
     init() {
         // Set before launch finishes, so a tap on a notification that started the app is not lost.
         UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
+        // Control Center buttons and Shortcuts («Запись встречи», «Сказать дело») land here.
+        TaktOpen.handler = { Bridges.links.open($0) }
+        if let p = TaktOpen.pending { TaktOpen.pending = nil; Bridges.links.open(p) }
     }
 
     var body: some Scene {
@@ -33,6 +36,7 @@ struct ComposeView: UIViewControllerRepresentable {
             meeting: Bridges.meeting,
             pencil: Bridges.pencil,
             phoneAi: Bridges.phoneAi,
+            cloud: Bridges.cloud,
             demo: ProcessInfo.processInfo.arguments.contains("--demo")
         )
     }
@@ -53,6 +57,7 @@ enum Bridges {
     static let meeting = MeetingBridge()
     static let pencil = PencilBridge()
     static let phoneAi = LlamaBridge()
+    static let cloud = CloudBridge()
 }
 
 /// The view controller to present system UI from.

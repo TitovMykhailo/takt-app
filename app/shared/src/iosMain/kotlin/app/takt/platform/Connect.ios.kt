@@ -1,5 +1,8 @@
 package app.takt.platform
 
+import app.takt.data.toByteArray
+import app.takt.data.toNSData
+
 import platform.Foundation.preferredLanguages
 import app.takt.data.CalendarCodec
 import app.takt.data.createPlatformStorage
@@ -73,7 +76,7 @@ internal class IosStore(private val b: IosStoreBridge) : Store {
 interface IosLiveBridge {
     fun isAvailable(): Boolean
     /** Starts or updates the activity; times are seconds since 1970, [color] is 0xRRGGBB, [symbol] an SF Symbol. */
-    fun show(title: String, symbol: String, start: Double, end: Double, color: Long, next: String)
+    fun show(title: String, symbol: String, start: Double, end: Double, color: Long, next: String, recording: Boolean)
     fun end()
 }
 
@@ -174,3 +177,34 @@ fun planText(): String = runCatching {
     val today = SystemAppClock.today()
     PlanText.days(data.events, today, 2, today)
 }.getOrElse { app.takt.domain.text.tr("Не получилось прочитать календарь Такта.") }
+
+/** The app's iCloud folder (CloudBridge.swift). status: 0 ready, 1 not signed in to iCloud, 2 a build without iCloud. */
+interface IosCloudBridge {
+    fun status(): Int
+    fun readFile(name: String, onRead: (platform.Foundation.NSData?) -> Unit)
+    fun writeFile(name: String, data: platform.Foundation.NSData, onWritten: (Boolean) -> Unit)
+    fun listNames(onNames: (List<String>?) -> Unit)
+    fun listenChanges(onCloudChange: () -> Unit)
+}
+
+internal class IosCloud(private val bridge: IosCloudBridge) : app.takt.domain.contracts.CloudDrive {
+    override fun unavailableReason(): String? = when (bridge.status()) {
+        0 -> null
+        1 -> app.takt.domain.text.tr("Войди в iCloud в Настройках, чтобы Такт был на всех устройствах.")
+        else -> app.takt.domain.text.tr("iCloud появится в версии из App Store и TestFlight.")
+    }
+
+    override suspend fun read(name: String): ByteArray? = kotlinx.coroutines.suspendCancellableCoroutine { c ->
+        bridge.readFile(name) { data -> if (c.isActive) c.resumeWith(Result.success(data?.toByteArray())) }
+    }
+
+    override suspend fun write(name: String, bytes: ByteArray): Boolean = kotlinx.coroutines.suspendCancellableCoroutine { c ->
+        bridge.writeFile(name, bytes.toNSData()) { ok -> if (c.isActive) c.resumeWith(Result.success(ok)) }
+    }
+
+    override suspend fun names(): Set<String>? = kotlinx.coroutines.suspendCancellableCoroutine { c ->
+        bridge.listNames { list -> if (c.isActive) c.resumeWith(Result.success(list?.toSet())) }
+    }
+
+    override fun listen(onChange: () -> Unit) = bridge.listenChanges(onChange)
+}

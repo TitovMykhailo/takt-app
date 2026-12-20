@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2FBFCB297533C9CD09E04A1E /* CloudBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50451F21634FCDFEAB714536 /* CloudBridge.swift */; };
 		0C73EB8377B8C76875C418CC /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5A24B52EC75D9836E40A88 /* iOSApp.swift */; };
 		0546527372EAE2092F5EB587 /* SpeechBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD76BC157C6B340F1D7EB2F2 /* SpeechBridge.swift */; };
 		A85EAD5E4F892B1D09112696 /* OcrBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62362399C9946E1C26272FA8 /* OcrBridge.swift */; };
@@ -26,7 +27,10 @@
 		C7BBE0E397766DEBC47379E2 /* TaktWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 563142DF0383F6A334F9CC63 /* TaktWidget.swift */; };
 		568140A40C3DAE545EDC3287 /* NowAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0440601C7D31C545E7F58188 /* NowAttributes.swift */; };
 		96A65A4B4DDA26793F3BA764 /* NowLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6695A3AC2182F07A5AE54D84 /* NowLiveActivity.swift */; };
+		16A3F26515F17EAE659DB79D /* OpenIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE79FC02AEF6F0DD8606A67 /* OpenIntents.swift */; };
+		D03EAA826AB16422B328AFEC /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 780A73AB805D3C496DF7493C /* Controls.swift */; };
 		9126B0BF4F6E3921A79D68B0 /* NowAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0440601C7D31C545E7F58188 /* NowAttributes.swift */; };
+		02A33D98D54E27D0FD856493 /* OpenIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE79FC02AEF6F0DD8606A67 /* OpenIntents.swift */; };
 		82E1488724D982A422911C16 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A4E26204F8DBC6087D3E8C30 /* InfoPlist.strings */; };
 		A1C23DB887C927A04D3889AC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D48CB4FD134F901E86D5944E /* Localizable.strings */; };
 		BEDF160E43AB5B62B15A2D00 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 55DCF6F6589E1944FFF279B7 /* AppShortcuts.strings */; };
@@ -60,6 +64,7 @@
 
 /* Begin PBXFileReference section */
 		996AD237BC284D463E664FFE /* Takt.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Takt.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		50451F21634FCDFEAB714536 /* CloudBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudBridge.swift; sourceTree = "<group>"; };
 		AE5A24B52EC75D9836E40A88 /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		BD76BC157C6B340F1D7EB2F2 /* SpeechBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechBridge.swift; sourceTree = "<group>"; };
 		62362399C9946E1C26272FA8 /* OcrBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OcrBridge.swift; sourceTree = "<group>"; };
@@ -81,6 +86,8 @@
 		563142DF0383F6A334F9CC63 /* TaktWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaktWidget.swift; sourceTree = "<group>"; };
 		0440601C7D31C545E7F58188 /* NowAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowAttributes.swift; sourceTree = "<group>"; };
 		6695A3AC2182F07A5AE54D84 /* NowLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowLiveActivity.swift; sourceTree = "<group>"; };
+		CEE79FC02AEF6F0DD8606A67 /* OpenIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenIntents.swift; sourceTree = "<group>"; };
+		780A73AB805D3C496DF7493C /* Controls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
 		E6742078134F893717EC2E6D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BB767D17E0C73B2C78C620A3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		E8D5445DEB6D23337354D996 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -125,6 +132,7 @@
 		42006AB264CF2AB66A8087C0 /* iosApp */ = {
 			isa = PBXGroup;
 			children = (
+				50451F21634FCDFEAB714536 /* CloudBridge.swift */,
 				AE5A24B52EC75D9836E40A88 /* iOSApp.swift */,
 				BD76BC157C6B340F1D7EB2F2 /* SpeechBridge.swift */,
 				62362399C9946E1C26272FA8 /* OcrBridge.swift */,
@@ -155,6 +163,8 @@
 				563142DF0383F6A334F9CC63 /* TaktWidget.swift */,
 				0440601C7D31C545E7F58188 /* NowAttributes.swift */,
 				6695A3AC2182F07A5AE54D84 /* NowLiveActivity.swift */,
+				CEE79FC02AEF6F0DD8606A67 /* OpenIntents.swift */,
+				780A73AB805D3C496DF7493C /* Controls.swift */,
 				E6742078134F893717EC2E6D /* Info.plist */,
 				3B4D2261FF388AE20B977B2D /* Localizable.strings */,
 			);
@@ -331,6 +341,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2FBFCB297533C9CD09E04A1E /* CloudBridge.swift in Sources */,
 				0C73EB8377B8C76875C418CC /* iOSApp.swift in Sources */,
 				0546527372EAE2092F5EB587 /* SpeechBridge.swift in Sources */,
 				A85EAD5E4F892B1D09112696 /* OcrBridge.swift in Sources */,
@@ -346,6 +357,7 @@
 				BEBEF871B6004B901CCA6587 /* PencilBridge.swift in Sources */,
 				3D3E3B6B9D57A0C1E5A601B1 /* LlamaBridge.swift in Sources */,
 				9126B0BF4F6E3921A79D68B0 /* NowAttributes.swift in Sources */,
+				02A33D98D54E27D0FD856493 /* OpenIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -356,6 +368,8 @@
 				C7BBE0E397766DEBC47379E2 /* TaktWidget.swift in Sources */,
 				568140A40C3DAE545EDC3287 /* NowAttributes.swift in Sources */,
 				96A65A4B4DDA26793F3BA764 /* NowLiveActivity.swift in Sources */,
+				16A3F26515F17EAE659DB79D /* OpenIntents.swift in Sources */,
+				D03EAA826AB16422B328AFEC /* Controls.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -477,6 +491,7 @@
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(TAKT_ENTITLEMENTS_$(TAKT_ICLOUD))";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -505,6 +520,9 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				TAKT_ENTITLEMENTS_NO = "";
+				TAKT_ENTITLEMENTS_YES = iosApp/iCloud.entitlements;
+				TAKT_ICLOUD = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -529,6 +547,7 @@
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(TAKT_ENTITLEMENTS_$(TAKT_ICLOUD))";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -557,6 +576,9 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				TAKT_ENTITLEMENTS_NO = "";
+				TAKT_ENTITLEMENTS_YES = iosApp/iCloud.entitlements;
+				TAKT_ICLOUD = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;

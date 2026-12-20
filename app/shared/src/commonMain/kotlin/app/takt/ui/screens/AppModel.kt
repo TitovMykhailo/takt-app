@@ -159,8 +159,17 @@ class AppModel(
     var plusBusy by mutableStateOf(false)
         private set
     private var liveShown: app.takt.logic.NowCard? = null
+    /** A meeting is being recorded (declared before init: the Live Activity reads it from the start). */
+    var recording by mutableStateOf(false)
+    var recPaused by mutableStateOf(false)
     private var syncTicks = 0
     private val syncLock = kotlinx.coroutines.sync.Mutex()
+    private val cloudSync = services.cloud?.let { app.takt.logic.CloudSync(repo, it, ::newId) }
+    /** How the last iCloud round went, for the profile; null before the first one. */
+    var cloudState by mutableStateOf<app.takt.logic.CloudSync.Outcome?>(null)
+        private set
+    var cloudAt by mutableStateOf<kotlin.time.Instant?>(null)
+        private set
 
     init {
         // Siri, Shortcuts or a takt://add link: straight to the review of that phrase.
@@ -199,7 +208,42 @@ class AppModel(
                 syncCalendar()
             }
         }
+        // iCloud: a few seconds after any change here, and whenever another device wrote.
+        if (cloudSync != null) {
+            services.cloud?.listen { scope.launch { syncCloud() } }
+            scope.launch {
+                repo.data.map { app.takt.logic.CloudMerge.shared(it) to it.settings.icloud }.distinctUntilChanged().collectLatest { (_, on) ->
+                    if (!on || repo.state.value != app.takt.data.LoadState.Ready) return@collectLatest
+                    kotlinx.coroutines.delay(2500)
+                    syncCloud()
+                }
+            }
+        }
         services.lock?.onLeave { if (cal.settings.lockApp && services.lock.available()) { locked = true; stopListening() } }
+    }
+
+    /** One round with iCloud; quiet: the profile shows how it went. */
+    suspend fun syncCloud() {
+        val sync = cloudSync ?: return
+        if (!cal.settings.icloud || repo.state.value != app.takt.data.LoadState.Ready) return
+        val outcome = sync.run()
+        cloudState = outcome
+        if (outcome is app.takt.logic.CloudSync.Outcome.Done) cloudAt = clock.now()
+    }
+
+    fun setIcloud(on: Boolean) {
+        scope.launch {
+            repo.update { it.copy(settings = it.settings.copy(icloud = on)) }
+            if (on) syncCloud() else cloudState = null
+        }
+    }
+
+    /** One line about iCloud for the profile row. */
+    fun cloudSummary(): String = when (val s = cloudState) {
+        null -> if (cal.settings.icloud) services.cloud?.unavailableReason() ?: tr("Все устройства с твоим iCloud") else tr("Выключено")
+        is app.takt.logic.CloudSync.Outcome.Unavailable -> s.reason
+        app.takt.logic.CloudSync.Outcome.Failed -> tr("Не получилось — попробую позже")
+        is app.takt.logic.CloudSync.Outcome.Done -> cloudAt?.let { tr("Обновлено в {0}", Ru.time(it.toLocalDateTime(clock.timeZone()).let { t -> t.hour * 60 + t.minute })) } ?: tr("Обновлено")
     }
 
     /** Right after the calendar loads: move the key to the Keychain, close the app if the lock is on. */
@@ -207,6 +251,7 @@ class AppModel(
         pendingPhrase?.let { pendingPhrase = null; scope.launch { receivePhrase(it) } }
         pendingIcs?.let { pendingIcs = null; scope.launch { receiveIcs(it) } }
         pendingTarget?.let { pendingTarget = null; openTarget(it) }
+        if (cloudSync != null) scope.launch { syncCloud() }
         services.secrets?.let { store ->
             val inFile = cal.settings.cloud.key
             secretKey = store.read(CLOUD_KEY) ?: ""
@@ -321,13 +366,28 @@ class AppModel(
     /** Puts the event going on now on the Lock Screen, or takes it away; only talks to the system when it changed. */
     fun refreshLive() {
         val live = services.liveActivity ?: return
-        val card = if (cal.settings.liveActivity && live.available()) {
+        val card = if (recording && live.available()) recordingCard()
+        else if (cal.settings.liveActivity && live.available()) {
             val now = clock.now().toLocalDateTime(clock.timeZone())
             app.takt.logic.NowCard.pick(cal.events, now.date, now.hour * 60 + now.minute, clock.timeZone())
         } else null
         if (card == liveShown) return
         liveShown = card
         runCatching { live.show(card) }
+    }
+
+    /** The second (since 1970) the recording would have started at without pauses; moves on resume. */
+    private var recFrom = 0L
+
+    /** While recording, the Lock Screen and the Dynamic Island show the meeting and its running time, whatever the setting. */
+    private fun recordingCard(): app.takt.logic.NowCard {
+        val mt = meeting()
+        val title = cal.events.firstOrNull { it.id == mt?.eventId }?.title?.ifBlank { null } ?: tr("Встреча")
+        val now = clock.now().epochSeconds
+        return app.takt.logic.NowCard(
+            mt?.eventId ?: "", title, "waveform", recFrom, if (recPaused) maxOf(recFrom + 1, now) else recFrom + 12 * 3600,
+            0xFF6B5E, if (recPaused) tr("Пауза") else tr("Идёт запись"), recording = true,
+        )
     }
 
     fun setEveningDigest(on: Boolean) {
@@ -339,7 +399,7 @@ class AppModel(
 
     private var pendingTarget: String? = null
 
-    /** Opens what a notification or the widget was about: «event:<id>», «day:<date>», «page:<date>» or «voice». */
+    /** Opens what a notification or the widget was about: «event:<id>», «day:<date>», «page:<date>», «voice» or «meeting:new|current». */
     fun openTarget(target: String) {
         if (repo.state.value != app.takt.data.LoadState.Ready) { pendingTarget = target; return }
         val kind = target.substringBefore(':')
@@ -358,6 +418,11 @@ class AppModel(
             "page" -> if (date != null) { day = date; nav.reset(Route.Day); openPage(date, "page") }
             // The «Сказать дело» widget: today, then the voice screen, which starts listening by itself.
             "voice" -> { day = today; nav.reset(Route.Day); quickVoice() }
+            // The «Запись встречи» control and widget start a new recording; the Live Activity of one opens it.
+            "meeting" -> when {
+                recording || value == "current" -> if (meetingId != null && nav.current != Route.Meeting) nav.push(Route.Meeting, "live")
+                value == "new" && services.meeting != null -> { day = today; nav.reset(Route.Day); openMeeting(null, "widget") }
+            }
         }
     }
 
@@ -893,8 +958,6 @@ class AppModel(
 
     /** The meeting open on the meeting screen. */
     var meetingId by mutableStateOf<String?>(null)
-    var recording by mutableStateOf(false)
-    var recPaused by mutableStateOf(false)
     var recSeconds by mutableStateOf(0)
     var recPartial by mutableStateOf("")
     var recLevel by mutableStateOf(0f)
@@ -950,6 +1013,8 @@ class AppModel(
         if (recording) return
         val offset = mt.seconds
         recording = true; recPaused = false; recSeconds = offset; recPartial = ""; recError = null
+        recFrom = clock.now().epochSeconds - offset
+        refreshLive()
         services.keepAwake(true)
         sound(app.takt.platform.Sound.Added)
         val ticker = scope.launch { while (true) { kotlinx.coroutines.delay(1000); if (!recPaused) recSeconds++ } }
@@ -978,6 +1043,7 @@ class AppModel(
                 ticker.cancel()
                 recording = false; recPaused = false; recPartial = ""; recLevel = 0f
                 services.keepAwake(false)
+                refreshLive()
             }
             editMeeting { it.copy(seconds = maxOf(it.seconds, recSeconds)) }
             sound(app.takt.platform.Sound.Done)
@@ -1003,7 +1069,8 @@ class AppModel(
         val rec = services.meeting ?: return
         if (!recording) return
         recPaused = !recPaused
-        if (recPaused) rec.pause() else rec.resume()
+        if (recPaused) rec.pause() else { rec.resume(); recFrom = clock.now().epochSeconds - recSeconds }
+        refreshLive()
     }
 
     fun stopRecording() { if (recording) services.meeting?.stop() }

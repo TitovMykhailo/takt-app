@@ -221,6 +221,44 @@ class ComfortTest {
     }
 
     @Test
+    fun controlCenterStartsARecordingThatShowsOnTheLockScreen() = runComposeUiTest {
+        var open: ((String) -> Unit)? = null
+        val inbox = object : app.takt.platform.Inbox {
+            override fun listen(onText: (String) -> Unit) {}
+            override fun listenOpen(onTarget: (String) -> Unit) { open = onTarget }
+        }
+        val cards = mutableListOf<app.takt.logic.NowCard?>()
+        val live = object : app.takt.platform.LiveActivity {
+            override fun available() = true
+            override fun show(card: app.takt.logic.NowCard?) { cards += card }
+        }
+        var model: AppModel? = null
+        val services = PlatformServices(
+            PlatformStorage(doc, MemoryBlobStore(), "тест"), inbox = inbox, liveActivity = live, meeting = FakeMeeting(), clock = Fixtures.clock(8, 0),
+        )
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        open!!.invoke("meeting:new")
+        waitUntil(timeoutMillis = 5_000) { m.recording }
+        assertEquals(app.takt.ui.nav.Route.Meeting, m.nav.current)
+        val card = cards.last()!!
+        assertTrue(card.recording)
+        assertEquals("Встреча", card.title)
+        // A second tap while recording only brings the recording back.
+        m.back(); waitForIdle()
+        open!!.invoke("meeting:new")
+        waitForIdle()
+        assertEquals(app.takt.ui.nav.Route.Meeting, m.nav.current)
+        assertEquals(1, m.data.value.meetings.size)
+        m.pauseRecording()
+        assertEquals("Пауза", cards.last()!!.next)
+        m.stopRecording()
+        waitUntil(timeoutMillis = 5_000) { !m.recording }
+        assertTrue(cards.last()?.recording != true)
+    }
+
+    @Test
     fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))

@@ -52,6 +52,8 @@ class PlatformServices(
     val systemCalendar: SystemCalendar? = null,
     /** The current event on the Lock Screen and in the Dynamic Island (iOS Live Activity). */
     val liveActivity: LiveActivity? = null,
+    /** The person's own cloud folder (iCloud): the calendar on all their devices. */
+    val cloud: app.takt.domain.contracts.CloudDrive? = null,
     /** In-app purchases of «Такт Плюс» (App Store, StoreKit 2); null where there is no store. */
     val store: Store? = null,
     /** Text sent to the app from outside: Siri, Shortcuts, a takt://add link. */

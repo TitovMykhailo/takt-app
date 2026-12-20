@@ -492,10 +492,14 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                 )
             },
             m.lockLabel()?.let { label -> { SwitchRow(tr("Вход по {0}", label), data.settings.lockApp, { m.setLockApp(it) }, flat = true) } },
+            if (m.services.cloud != null) {
+                { SwitchRow("iCloud", data.settings.icloud, { m.setIcloud(it) }, flat = true, hint = m.cloudSummary()) }
+            } else null,
         ))
         Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(TaktIcon.Lock, c.mutedBg, 18.dp)
-            Note(tr("Всё хранится только на этом устройстве."))
+            val inCloud = m.services.cloud != null && data.settings.icloud && m.cloudState is app.takt.logic.CloudSync.Outcome.Done
+            Note(if (inCloud) tr("Хранится на твоих устройствах и в твоём iCloud — больше нигде.") else tr("Всё хранится только на этом устройстве."))
         }
     }
 }

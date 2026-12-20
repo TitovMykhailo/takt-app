@@ -10,7 +10,7 @@ final class LiveBridge: NSObject, IosLiveBridge {
         return false
     }
 
-    func show(title: String, symbol: String, start: Double, end: Double, color: Int64, next: String) {
+    func show(title: String, symbol: String, start: Double, end: Double, color: Int64, next: String, recording: Bool) {
         guard #available(iOS 16.2, *) else { return }
         let state = NowAttributes.ContentState(
             title: title,
@@ -18,9 +18,11 @@ final class LiveBridge: NSObject, IosLiveBridge {
             start: Date(timeIntervalSince1970: start),
             end: Date(timeIntervalSince1970: end),
             color: Int(color),
-            next: next
+            next: next,
+            recording: recording
         )
-        let content = ActivityContent(state: state, staleDate: state.end)
+        // A recording has no end of its own: it must not go stale while it runs.
+        let content = ActivityContent(state: state, staleDate: recording ? nil : state.end)
         let running = Activity<NowAttributes>.activities
         if let first = running.first {
             Task {

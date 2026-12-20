@@ -2,3 +2,5 @@
 "Запиши в ${applicationName}" = "Write down in ${applicationName}";
 "Что у меня в ${applicationName}" = "What's in ${applicationName}";
 "План дня в ${applicationName}" = "Day plan in ${applicationName}";
+"Запиши встречу в ${applicationName}" = "Record a meeting in ${applicationName}";
+"Запись встречи в ${applicationName}" = "Start a meeting recording in ${applicationName}";

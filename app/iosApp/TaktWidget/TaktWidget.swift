@@ -20,15 +20,29 @@ private let cobaltBottom = Color(red: 0.20, green: 0.22, blue: 0.72)
 private let lime = Color(red: 0.72, green: 0.93, blue: 0.42)
 private let ink = Color(red: 0.12, green: 0.16, blue: 0.23)
 
+/// What a quick widget opens: «Сказать дело» or «Запись встречи».
+struct QuickKind {
+    let url: String
+    let symbol: String
+    let title: LocalizedStringKey
+    let big: LocalizedStringKey
+    let hint: LocalizedStringKey
+    let label: LocalizedStringKey
+
+    static let voice = QuickKind(url: "takt://voice", symbol: "mic.fill", title: "Сказать дело", big: "Сказать\nдело", hint: "Такт найдёт время", label: "Сказать дело в Такте")
+    static let meeting = QuickKind(url: "takt://open?target=meeting:new", symbol: "waveform", title: "Запись встречи", big: "Записать\nвстречу", hint: "Итоги и задачи", label: "Записать встречу в Такте")
+}
+
 struct VoiceWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: VoiceEntry
+    var kind: QuickKind = .voice
 
     var body: some View {
         content
-            .widgetURL(URL(string: "takt://voice"))
+            .widgetURL(URL(string: kind.url))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Сказать дело в Такте")
+            .accessibilityLabel(kind.label)
     }
 
     @ViewBuilder private var content: some View {
@@ -36,31 +50,31 @@ struct VoiceWidgetView: View {
         case .accessoryCircular:
             ZStack {
                 AccessoryBackground()
-                Image(systemName: "mic.fill").font(.system(size: 22, weight: .semibold))
+                Image(systemName: kind.symbol).font(.system(size: 22, weight: .semibold))
             }
         case .accessoryRectangular:
             HStack(spacing: 8) {
-                Image(systemName: "mic.fill").font(.system(size: 20, weight: .semibold))
+                Image(systemName: kind.symbol).font(.system(size: 20, weight: .semibold))
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Такт").font(.headline)
-                    Text("Сказать дело").font(.caption)
+                    Text(kind.title).font(.caption)
                 }
                 Spacer(minLength: 0)
             }
             .widgetBackground(Color.clear)
         case .accessoryInline:
-            Label("Сказать дело", systemImage: "mic.fill")
+            Label(kind.title, systemImage: kind.symbol)
         default:
             VStack(alignment: .leading, spacing: 0) {
                 ZStack {
                     Circle().fill(lime)
-                    Image(systemName: "mic.fill").font(.system(size: 26, weight: .bold)).foregroundColor(ink)
+                    Image(systemName: kind.symbol).font(.system(size: 26, weight: .bold)).foregroundColor(ink)
                 }
                 .frame(width: 56, height: 56)
                 Spacer(minLength: 8)
-                Text("Сказать\nдело").font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundColor(.white)
+                Text(kind.big).font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundColor(.white)
                     .lineSpacing(-2).minimumScaleFactor(0.8)
-                Text("Такт найдёт время").font(.system(size: 13, weight: .semibold)).foregroundColor(.white.opacity(0.8))
+                Text(kind.hint).font(.system(size: 13, weight: .semibold)).foregroundColor(.white.opacity(0.8))
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -96,10 +110,27 @@ struct VoiceWidget: Widget {
     }
 }
 
+/// «Записать встречу»: one tap and Takt is recording.
+struct MeetingWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "TaktMeeting", provider: VoiceProvider()) { entry in
+            VoiceWidgetView(entry: entry, kind: .meeting)
+        }
+        .configurationDisplayName("Запись встречи")
+        .description("Одно касание — и Такт записывает встречу.")
+        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
 @main
 struct TaktWidgets: WidgetBundle {
     var body: some Widget {
         VoiceWidget()
+        MeetingWidget()
         NowLiveActivity()
+        if #available(iOS 18.0, *) {
+            MeetingControl()
+            VoiceControl()
+        }
     }
 }
