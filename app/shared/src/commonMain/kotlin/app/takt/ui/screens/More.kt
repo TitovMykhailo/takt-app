@@ -256,6 +256,8 @@ fun StatsScreen() {
             Tik(Modifier.bob().size(88.dp, 84.dp))
         }
         SegmentedControl(listOf(tr("Неделя"), tr("Месяц")), m.period.ordinal, { m.period = Stats.Period.entries[it] })
+        val review = remember(data, s.start, s.end) { app.takt.logic.Review.build(data, s.start, s.end) }
+        if (!review.isEmpty) Glance(review)
         Card(padding = 16.dp) {
             CardTitle(tr("Загруженность"))
             Note(Ru.dayMonth(s.start) + " — " + Ru.dayMonth(s.end) + tr(" · событий в день"), Modifier.padding(horizontal = 4.dp))
@@ -278,6 +280,66 @@ fun StatsScreen() {
         }
         val colors = Stats.byColor(data.events, s.start, s.end)
         if (colors.isNotEmpty()) ColorShare(colors)
+    }
+}
+
+/** «Неделя одним взглядом»: the meetings and their decisions, open tasks, the biggest things done, the journal. */
+@Composable
+private fun Glance(p: app.takt.logic.Review.Period) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    Card(Modifier.smoothSize(), padding = 16.dp) {
+        CardTitle(if (m.period == Stats.Period.Week) tr("Неделя одним взглядом") else tr("Месяц одним взглядом"))
+        val facts = listOfNotNull(
+            p.meetings.takeIf { it > 0 }?.let { Ru.plural(it, Ru.MEETINGS) + (if (p.meetingSeconds >= 60) " · " + app.takt.logic.Meetings.duration(p.meetingSeconds) else "") },
+            p.done.size.takeIf { it > 0 }?.let { tr("сделано: {0}", Ru.plural(it, Ru.TASKS)) },
+            p.notes.takeIf { it > 0 }?.let { Ru.plural(it, Ru.NOTES) + tr(" в дневнике") },
+        )
+        BasicText(facts.joinToString(" · "), style = TaktType.smallStrong.copy(color = c.ink2), modifier = Modifier.padding(horizontal = 4.dp))
+        m.reviewStory?.takeIf { it.first == p.start }?.let { (_, text) ->
+            BasicText(text, style = TaktType.bodyStrong, modifier = Modifier.padding(horizontal = 4.dp).appear(0, text))
+        }
+        if (p.decisions.isNotEmpty()) Section(tr("Решили")) {
+            p.decisions.take(5).forEach { d -> Point(d.text, d.meeting) { m.openMeeting(d.eventId, "stats") } }
+        }
+        if (p.openTasks.isNotEmpty()) Section(tr("Ещё открыто")) {
+            p.openTasks.take(4).forEach { d -> Point(d.text, d.meeting) { m.openMeeting(d.eventId, "stats") } }
+            if (p.openTasks.size > 4) TextAction(tr("Все задачи · {0}", p.openTasks.size.toString()), { m.nav.push(Route.Meetings, "stats") })
+        }
+        if (p.done.isNotEmpty()) Section(tr("Главное из сделанного")) {
+            p.done.take(4).forEach { e -> Point(e.title.ifBlank { tr("Без названия") }, Ru.dayMonth(e.date), null) }
+        }
+        if (m.meetingAiReady && m.reviewStory?.first != p.start) PrimaryButton(
+            if (m.reviewWriting) tr("Пишу…") else tr("Пересказать коротко"), { m.writeReview(p) },
+            style = ButtonStyle.White, icon = TaktIcon.Plan, enabled = !m.reviewWriting,
+        )
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        BasicText(title, style = TaktType.label.copy(color = LocalTaktColors.current.muted), modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+        content()
+    }
+}
+
+/** One line of the glance: a dot, the text and where it came from; with [onOpen], a tap opens it. */
+@Composable
+private fun Point(text: String, from: String, onOpen: (() -> Unit)?) {
+    val c = LocalTaktColors.current
+    val shape = RoundedCornerShape(Radius.inner)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).then(if (onOpen != null) Modifier.tactile(shape, label = text, scale = 1f, onClick = onOpen) else Modifier)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.padding(top = 8.dp).size(6.dp).clip(CircleShape).background(c.accent))
+        Column(Modifier.weight(1f)) {
+            BasicText(text, style = TaktType.body)
+            BasicText(from, style = TaktType.small.copy(color = c.muted), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (onOpen != null) Icon(TaktIcon.Right, c.muted, 18.dp, Modifier.padding(top = 2.dp))
     }
 }
 

@@ -828,5 +828,16 @@ internal object En {
         "Открыть встречу" to "Open meeting",
         "Записал в дневник: {0}" to "Saved to the journal: {0}",
         "Запомни: код домофона 4512" to "Remember: the door code is 4512",
+        "ИИ не ответил. Попробуй ещё раз позже." to "The AI didn't answer. Try again later.",
+        "Неделя одним взглядом" to "The week at a glance",
+        "Месяц одним взглядом" to "The month at a glance",
+        "сделано: {0}" to "done: {0}",
+        " в дневнике" to " in the journal",
+        "Решили" to "Decided",
+        "Ещё открыто" to "Still open",
+        "Все задачи · {0}" to "All tasks · {0}",
+        "Главное из сделанного" to "Biggest things done",
+        "Пишу…" to "Writing…",
+        "Пересказать коротко" to "Sum it up",
     )
 }

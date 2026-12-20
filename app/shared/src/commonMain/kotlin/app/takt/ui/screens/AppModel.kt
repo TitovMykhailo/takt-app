@@ -1113,6 +1113,28 @@ class AppModel(
         toast.show(tr("Отмечено: {0}", Meetings.clock(at)))
     }
 
+    // ---------- the week at a glance ----------
+
+    /** The AI's few sentences about the shown period (keyed by its start), and whether it is writing now. */
+    var reviewStory by mutableStateOf<Pair<LocalDate, String>?>(null)
+        private set
+    var reviewWriting by mutableStateOf(false)
+        private set
+
+    fun writeReview(p: app.takt.logic.Review.Period) {
+        val model = meetingModel() ?: return
+        if (reviewWriting || p.isEmpty) return
+        reviewWriting = true
+        scope.launch {
+            val text = runCatching {
+                app.takt.logic.Review.decode(model.json(app.takt.logic.Review.prompt(app.takt.domain.text.Lang.current), app.takt.logic.Review.text(p, cal), 400))
+            }.getOrNull()
+            reviewWriting = false
+            if (text == null) toast.show(tr("ИИ не ответил. Попробуй ещё раз позже."))
+            else { reviewStory = p.start to text; sound(app.takt.platform.Sound.Done) }
+        }
+    }
+
     /** True when an AI can write the meeting takeaways (the phone model or a connected cloud). */
     val meetingAiReady: Boolean get() = meetingModel() != null
 

@@ -146,7 +146,7 @@ object Meetings {
             "(at most 8, no repeats). actions: all tasks as «who — what — when» (at most 10). Do not invent anything. $FORMAT " + native(lang)
 
     /** The same request said in the language itself: small on-phone models follow it far better. */
-    private fun native(lang: String) = when (lang) { "uk" -> "Відповідай лише українською."; "en" -> "Answer in English only."; else -> "Отвечай только по-русски." }
+    internal fun native(lang: String) = when (lang) { "uk" -> "Відповідай лише українською."; "en" -> "Answer in English only."; else -> "Отвечай только по-русски." }
 
     private fun language(lang: String) = when (lang) { "uk" -> "Ukrainian"; "en" -> "English"; else -> "Russian" }
 

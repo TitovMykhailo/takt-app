@@ -96,6 +96,7 @@ object Ru {
         "минута" to listOf("хвилина", "хвилини", "хвилин"), "час" to listOf("година", "години", "годин"),
         "файл" to listOf("файл", "файли", "файлів"),
         "запись" to listOf("запис", "записи", "записів"), "задача" to listOf("завдання", "завдання", "завдань"),
+        "встреча" to listOf("зустріч", "зустрічі", "зустрічей"), "заметка" to listOf("нотатка", "нотатки", "нотаток"),
     )
 
     private val enForms = mapOf(
@@ -104,6 +105,7 @@ object Ru {
         "день" to ("day" to "days"), "человек" to ("person" to "people"), "фото" to ("photo" to "photos"),
         "минута" to ("minute" to "minutes"), "час" to ("hour" to "hours"), "файл" to ("file" to "files"),
         "запись" to ("recording" to "recordings"), "задача" to ("task" to "tasks"),
+        "встреча" to ("meeting" to "meetings"), "заметка" to ("note" to "notes"),
     )
 
     val EVENTS = listOf("событие", "события", "событий")
@@ -113,6 +115,9 @@ object Ru {
     val PIECES = listOf("фрагмент", "фрагмента", "фрагментов")
     val RECORDINGS = listOf("запись", "записи", "записей")
     val ACTIONS = listOf("задача", "задачи", "задач")
+    val MEETINGS = listOf("встреча", "встречи", "встреч")
+    /** Days with something written in the journal. */
+    val NOTES = listOf("заметка", "заметки", "заметок")
 
     /** «18.12.2026» or «18.12» → date; null when impossible. */
     fun parseDate(text: String, fallbackYear: Int): LocalDate? {

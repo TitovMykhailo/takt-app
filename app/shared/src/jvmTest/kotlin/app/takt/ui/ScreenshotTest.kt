@@ -142,6 +142,12 @@ class ScreenshotTest {
     @Test fun plan() = shoot("13-plan") { it.openPlan("plan") }
     @Test fun proposal() = shoot("14-proposal") { it.openPlan("plan"); it.suggest() }
     @Test fun stats() = shoot("15-stats") { it.nav.push(Route.Stats) }
+    @Test fun statsGlance() = shoot("15-stats-glance", phone = true, height = 2200) { m ->
+        m.openMeeting(m.firstId("Планёрка"), "x"); Thread.sleep(150); m.startRecording()
+        Thread.sleep(200); m.stopRecording(); Thread.sleep(300)
+        m.phrase = "Запомни: код домофона 4512"; m.parsePhrase(); Thread.sleep(200)
+        m.nav.push(Route.Stats)
+    }
     @Test fun statsDark() = shoot("15-stats-dark", dark = true) { it.nav.push(Route.Stats) }
     @Test fun profile() = shoot("16-profile") { it.nav.reset(Route.Profile) }
     @Test fun transfer() = shoot("17-transfer") { it.openTransfer("x") }
