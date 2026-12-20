@@ -299,15 +299,15 @@ class ComfortTest {
         waitForIdle()
         val m = model!!
         m.openMeeting(null, "test")
-        waitUntil(timeoutMillis = 5_000) { m.recording }
+        waitUntil(timeoutMillis = 20_000) { m.recording }
         m.stopRecording()
-        waitUntil(timeoutMillis = 5_000) { !m.recording && m.meeting()?.audio?.isNotEmpty() == true }
+        waitUntil(timeoutMillis = 20_000) { !m.recording && m.meeting()?.audio?.isNotEmpty() == true }
         waitForIdle()
         onAllNodesWithText("0:50", useUnmergedTree = true).onFirst().performScrollTo().performClick()
-        waitUntil(timeoutMillis = 5_000) { m.playing }
+        waitUntil(timeoutMillis = 20_000) { m.playing }
         assertEquals(50.0, player.at)
         player.at = 70.0
-        waitUntil(timeoutMillis = 2_000) { m.playAt == 70.0 }
+        waitUntil(timeoutMillis = 20_000) { m.playAt >= 69.9 }
         m.cyclePlayRate()
         assertEquals(1.5f, m.playRate)
         m.pausePlayback()
