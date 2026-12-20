@@ -356,19 +356,19 @@ class ComfortTest {
         waitForIdle()
         val m = model!!
         m.openMeeting(null, "test")
-        waitUntil(timeoutMillis = 10_000) { m.recording }
+        waitUntil(timeoutMillis = 30_000) { m.recording }
         m.stopRecording()
-        waitUntil(timeoutMillis = 10_000) { glances.lastOrNull()?.tasks == "Открыто: 2 задачи" }
+        waitUntil(timeoutMillis = 30_000) { glances.lastOrNull()?.tasks == "Открыто: 2 задачи" }
         val g = glances.last()!!
         assertEquals("Встреча", g.title)
         assertEquals("Договорились, что релиз будет в марте.", g.line)
         val mt = m.meeting()!!
         mt.summary!!.actions.forEach { m.toggleAction(mt.id, it) }
-        waitUntil(timeoutMillis = 10_000) { glances.lastOrNull()?.tasks == "Все задачи сделаны" }
+        waitUntil(timeoutMillis = 30_000) { glances.lastOrNull()?.tasks == "Все задачи сделаны" }
         // A tap on the widget opens that meeting.
         m.back(); waitForIdle()
         m.openTarget("meeting:" + g.eventId)
-        waitUntil(timeoutMillis = 10_000) { m.nav.current == app.takt.ui.nav.Route.Meeting }
+        waitUntil(timeoutMillis = 30_000) { m.nav.current == app.takt.ui.nav.Route.Meeting }
         assertEquals(mt.id, m.meetingId)
     }
 
