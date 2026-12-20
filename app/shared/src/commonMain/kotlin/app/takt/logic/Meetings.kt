@@ -166,6 +166,21 @@ object Meetings {
         else MeetingSummary(summary, list("takeaways", 8), list("actions", 10), source)
     }.getOrNull()
 
+    /** Under shared notes of the free version: how others can get the same. */
+    fun footer(): String = tr("Записано в Такте — расшифровка встреч на телефоне, без интернета.")
+
+    /** A ready meeting to look at before recording one's own («Посмотреть пример»). */
+    fun example(): List<MeetingPiece> = listOf(
+        0 to "Всем привет, начинаем планёрку по запуску приложения. Сегодня три вопроса: сроки, дизайн и реклама.",
+        45 to "По срокам договорились, что первая версия выходит в марте, без оплаты внутри.",
+        95 to "Дизайн экранов оставляем как есть, только упрощаем первый экран.",
+        150 to "Решили, что реклама — это короткие ролики, бюджет на старт не тратим.",
+        210 to "Мише нужно подготовить макеты нового первого экрана до пятницы.",
+        260 to "Лиза отправит отчёт по тестам клиенту завтра утром.",
+        320 to "Аня запишет три ролика для соцсетей на следующей неделе.",
+        380 to "Следующая встреча в понедельник в десять, проверяем макеты.",
+    ).map { (at, text) -> MeetingPiece(at, tr(text)) }
+
     /** The notes as plain text (Markdown) to share or save. */
     fun markdown(m: Meeting, e: TaktEvent?): String = buildString {
         appendLine("# " + (e?.title?.ifBlank { null } ?: tr("Встреча")))

@@ -109,6 +109,8 @@ data class UserSettings(
     val name: String = "",
     val defaultDurationMin: Int = 30,
     val started: Boolean = false,
+    /** The «Начни со встречи» card on the day was closed (or a meeting was recorded). */
+    val meetingIntroDone: Boolean = false,
     /** Background of the main screens: a preset key (see Backdrop) or `img:<blobId>` for a person's photo. */
     val background: String = "plain",
     /** Ask the on-device model when the rule-based parser is unsure (only where such a model exists). */

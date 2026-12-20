@@ -124,6 +124,9 @@ class Photo(val bytes: ByteArray, val mime: String, val bitmap: ImageBitmap)
 private const val CLOUD_KEY = "cloud-key"
 private const val MAX_PAGE_PHOTOS = 6
 
+/** The id of the ready example meeting («Посмотреть пример»). */
+private const val EXAMPLE_MEETING = "example-meeting"
+
 class AppModel(
     val services: PlatformServices,
     val repo: CalendarRepository,
@@ -726,8 +729,29 @@ class AppModel(
     fun start() {
         scope.launch { repo.update { it.copy(settings = it.settings.copy(started = true)) } }
         nav.reset(Route.Day)
-        // First success right away: say the first plan (the microphone is asked for exactly here, with a reason on screen).
+        // Where meetings can be recorded, the day greets with «Начни со встречи» (a 20-second try or a ready example).
+        if (showMeetingIntro) return
+        // Elsewhere the first success is saying the first plan (the microphone is asked for exactly here, with a reason on screen).
         if (cal.settings.voiceAuto && services.speech.availability() !is Availability.Unavailable) nav.push(Route.Voice, "add")
+    }
+
+    /** «Начни со встречи» on the day: until a meeting is recorded or the card is closed. */
+    val showMeetingIntro: Boolean
+        get() = services.meeting != null && !cal.settings.meetingIntroDone && cal.meetings.none { it.pieces.isNotEmpty() && it.id != EXAMPLE_MEETING }
+
+    fun closeMeetingIntro() { scope.launch { repo.update { it.copy(settings = it.settings.copy(meetingIntroDone = true)) } } }
+
+    /** «Посмотреть пример»: a ready meeting (yesterday at 10:00) with takeaways and tasks; it can be deleted like any other. */
+    fun openExampleMeeting() {
+        scope.launch {
+            val existing = cal.meetings.firstOrNull { it.id == EXAMPLE_MEETING }
+            if (existing != null) { openMeeting(existing.eventId, "intro"); return@launch }
+            val e = TaktEvent(newId(), tr("Пример: планёрка"), Days.shift(today, -1), 600, 30, zone, symbol = EventSymbol.Screen, color = EventColor.Sky)
+            val pieces = Meetings.example()
+            val mt = app.takt.domain.model.Meeting(EXAMPLE_MEETING, e.id, seconds = 430, pieces = pieces, marks = listOf(50))
+            repo.update { it.copy(events = it.events + e, meetings = it.meetings + mt.copy(summary = Meetings.rules(mt))) }
+            openMeeting(e.id, "intro")
+        }
     }
 
     fun pickDay(d: LocalDate) {
@@ -1335,8 +1359,11 @@ class AppModel(
     fun shareMeeting() {
         val mt = meeting() ?: return
         val e = byId(mt.eventId)
-        val text = Meetings.markdown(mt, e)
-        scope.launch { services.files.share(text.lines().take(12).joinToString("\n"), (e?.title ?: tr("Встреча")) + " " + Ru.numeric(e?.date ?: today) + ".md", "text/markdown", text.encodeToByteArray()) }
+        // The free version signs what it shares: every shared summary tells others where it came from.
+        val footer = if (plusOwned.isEmpty()) "\n\n---\n" + Meetings.footer() + "\n" else ""
+        val text = Meetings.markdown(mt, e).trimEnd() + "\n" + footer
+        val preview = text.lines().take(12).joinToString("\n") + (if (footer.isNotEmpty()) "\n\n" + Meetings.footer() else "")
+        scope.launch { services.files.share(preview, (e?.title ?: tr("Встреча")) + " " + Ru.numeric(e?.date ?: today) + ".md", "text/markdown", text.encodeToByteArray()) }
     }
 
     // ---------- listening to a meeting ----------

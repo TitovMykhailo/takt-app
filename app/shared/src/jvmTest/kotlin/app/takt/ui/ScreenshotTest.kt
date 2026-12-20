@@ -74,6 +74,9 @@ class ScreenshotTest {
     private fun AppModel.firstId(title: String) = data.value.events.first { it.title == title }.id
 
     @Test fun start() = shoot("01-start", demo = false)
+    @Test fun startPhone() = shoot("01-start-phone", demo = false, phone = true)
+    @Test fun dayIntro() = shoot("02-day-intro", demo = false, phone = true) { it.start() }
+    @Test fun meetingExample() = shoot("32-meeting-example", phone = true, height = 2200) { m -> m.openExampleMeeting() }
     @Test fun day() = listOf(320, 375, 390, 430).forEach { w -> shoot("02-day-$w", width = w) }
     @Test fun dayDark() = shoot("02-day-dark", dark = true)
     @Test fun dayLargeText() = shoot("02-day-text200", fontScale = 2f)
