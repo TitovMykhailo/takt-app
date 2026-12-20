@@ -729,15 +729,17 @@ class AppModel(
     fun start() {
         scope.launch { repo.update { it.copy(settings = it.settings.copy(started = true)) } }
         nav.reset(Route.Day)
-        // Where meetings can be recorded, the day greets with «Начни со встречи» (a 20-second try or a ready example).
-        if (showMeetingIntro) return
-        // Elsewhere the first success is saying the first plan (the microphone is asked for exactly here, with a reason on screen).
+        // The first success is saying the first plans (the microphone is asked for exactly here, with a reason on screen).
         if (cal.settings.voiceAuto && services.speech.availability() !is Availability.Unavailable) nav.push(Route.Voice, "add")
     }
 
-    /** «Начни со встречи» on the day: until a meeting is recorded or the card is closed. */
+    /**
+     * «Встречи — тоже в календарь» on the day: an extra, shown once the person has planned something
+     * and until a meeting is recorded or the card is closed.
+     */
     val showMeetingIntro: Boolean
-        get() = services.meeting != null && !cal.settings.meetingIntroDone && cal.meetings.none { it.pieces.isNotEmpty() && it.id != EXAMPLE_MEETING }
+        get() = services.meeting != null && !cal.settings.meetingIntroDone && cal.events.size >= 2 &&
+            cal.meetings.none { it.pieces.isNotEmpty() && it.id != EXAMPLE_MEETING }
 
     fun closeMeetingIntro() { scope.launch { repo.update { it.copy(settings = it.settings.copy(meetingIntroDone = true)) } } }
 

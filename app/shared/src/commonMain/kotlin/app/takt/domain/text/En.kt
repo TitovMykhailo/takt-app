@@ -866,5 +866,10 @@ internal object En {
         "Итоги встреч без подписи" to "Meeting summaries without a footer",
         "Общие итоги уходят без строки «Записано в Такте»" to "Shared summaries go without the “Recorded in Takt” line",
         "Запись встреч, голос, календарь и Тик — бесплатно навсегда." to "Meeting recording, voice, calendar and Tik are free forever.",
+        "Скажи — и день\nрасписан" to "Say it — and your\nday is planned",
+        "Говори дела своими словами. Такт поставит их в день, напомнит и найдёт свободное время." to "Say your plans in your own words. Takt puts them in your day, reminds you and finds free time.",
+        "Встречи — тоже в календарь" to "Meetings go to the calendar too",
+        "Запиши разговор — Такт сделает текст и задачи и поставит их в день." to "Record a conversation — Takt writes the text and tasks and puts them in your day.",
+        "Календарь, голос и встречи — бесплатно навсегда." to "Calendar, voice and meetings are free forever.",
     )
 }

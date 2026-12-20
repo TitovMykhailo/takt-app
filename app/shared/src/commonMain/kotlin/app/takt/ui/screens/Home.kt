@@ -53,12 +53,10 @@ fun StartScreen() {
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(Modifier.widthIn(max = 540.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Where meetings can be recorded they come first: it is what nothing else on the phone does in Russian and Ukrainian.
-                val meetings = m.services.meeting != null
-                BasicText(if (meetings) tr("Запиши встречу —\nполучи итоги") else tr("Скажи, что\nв планах"), style = TaktType.title.copy(color = Color.White), modifier = Modifier.semantics { heading() })
+                // The promise in one line: Takt keeps the schedule. Meetings and the rest are extras found later.
+                BasicText(tr("Скажи — и день\nрасписан"), style = TaktType.title.copy(color = Color.White), modifier = Modifier.semantics { heading() })
                 BasicText(
-                    if (meetings) tr("Расшифровка на русском и украинском прямо на телефоне, без интернета. Главное и задачи — сразу в календарь.")
-                    else tr("Надиктуй дела одной фразой, а Такт найдёт им место в дне."),
+                    tr("Говори дела своими словами. Такт поставит их в день, напомнит и найдёт свободное время."),
                     style = TaktType.body.copy(color = Color.White.copy(alpha = 0.9f)),
                 )
             }
@@ -115,7 +113,6 @@ fun DayScreen(modifier: Modifier = Modifier) {
             IconButton(TaktIcon.Plan, tr("Спланировать день"), { m.openPlan("plan") }, Modifier.returnFocus("plan"))
         }
         WeekStrip(day, m.today, data.events.map { it.date }.toSet(), onPick = { m.day = it }, load = remember(data.events) { app.takt.logic.Load.minutes(data.events) })
-        if (m.showMeetingIntro) MeetingIntro()
         if (list.isEmpty()) {
             EmptyState(tr("Свободный день"), tr("Нажми + и скажи, что в планах"))
         } else {
@@ -132,6 +129,8 @@ fun DayScreen(modifier: Modifier = Modifier) {
         // Events of the phone's own calendars (iCloud, Google…), read-only.
         val foreign = remember(day, data, m.foreignTick) { m.foreignOn(day, data.settings, data.events) }
         if (foreign.isNotEmpty()) ForeignList(foreign)
+        // An extra, under the plan: the day itself always comes first.
+        if (m.showMeetingIntro) MeetingIntro()
         // The journal page of the day: today and earlier days, never the future.
         if (day <= m.today) {
             val page = m.page(day, data)
@@ -149,7 +148,7 @@ fun DayScreen(modifier: Modifier = Modifier) {
     }
 }
 
-/** «Начни со встречи»: the first success in under a minute — record 20 seconds, or open a ready example. */
+/** «Встречи — тоже в календарь»: record a conversation or open a ready example. */
 @Composable
 private fun MeetingIntro() {
     val m = LocalModel.current
@@ -161,11 +160,11 @@ private fun MeetingIntro() {
             Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
                 Icon(TaktIcon.Transcribe, Palette.onPaint, 22.dp)
             }
-            BasicText(tr("Начни со встречи"), style = TaktType.h3.copy(color = Palette.onPaint), modifier = Modifier.weight(1f).semantics { heading() })
+            BasicText(tr("Встречи — тоже в календарь"), style = TaktType.h3.copy(color = Palette.onPaint), modifier = Modifier.weight(1f).semantics { heading() })
             IconButton(TaktIcon.Close, tr("Скрыть"), m::closeMeetingIntro, style = IconStyle.Plain, tint = Palette.onPaint2)
         }
         BasicText(
-            tr("Запиши 20 секунд разговора — Такт сделает главное и задачи. Всё на телефоне, без интернета."),
+            tr("Запиши разговор — Такт сделает текст и задачи и поставит их в день."),
             style = TaktType.body.copy(color = Palette.onPaint2),
         )
         PrimaryButton(tr("Записать встречу"), { m.openMeeting(null, "intro") }, icon = TaktIcon.Mic)
