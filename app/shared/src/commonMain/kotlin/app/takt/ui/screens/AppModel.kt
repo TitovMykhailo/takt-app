@@ -778,10 +778,24 @@ class AppModel(
                     cheers++
                     sound(app.takt.platform.Sound.DayDone)
                     toast.show(tr("Все дела на день сделаны!"))
+                    goodMoment()
                 } else sound(app.takt.platform.Sound.Done)
                 checkCostumes()
             }
         }
+    }
+
+    /**
+     * A happy moment (a day closed, meeting takeaways ready). At the 3rd and the 20th the App Store is asked for its
+     * rating window — after the joy has played out, never during a recording; the system decides whether to show it.
+     */
+    private suspend fun goodMoment() {
+        val n = cal.settings.goodMoments + 1
+        repo.update { it.copy(settings = it.settings.copy(goodMoments = n)) }
+        val store = services.store ?: return
+        if (n != 3 && n != 20) return
+        kotlinx.coroutines.delay(2500)
+        if (!recording) runCatching { store.askForReview() }
     }
 
     // ---------- Tik: streaks and costumes ----------
@@ -1245,6 +1259,7 @@ class AppModel(
             if (model != null && result == null) toast.show(tr("ИИ не ответил — итоги собраны на телефоне. «Написать пересказ» попробует ещё раз."))
             editMeeting { it.copy(summary = result ?: rules) }
             summarizing = false
+            if ((result ?: rules).takeaways.isNotEmpty()) goodMoment()
         }
     }
 

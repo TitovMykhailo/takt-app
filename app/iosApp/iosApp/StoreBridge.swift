@@ -1,12 +1,22 @@
 import Foundation
 import Shared
 import StoreKit
+import UIKit
 
 /// «Такт Плюс» through StoreKit 2: products with local prices, purchase, restore, and what this Apple ID owns now.
 /// Only verified transactions count. In Xcode the scheme uses Takt.storekit, so purchases can be tried without
 /// App Store Connect; the real products are made there before release (see iosApp/README.md).
 final class StoreBridge: NSObject, IosStoreBridge {
     private var updates: Task<Void, Never>?
+
+    /// The App Store's own rating sheet; it may show nothing (it is shown at most three times a year).
+    func askForReview() {
+        StoreBridge.main {
+            guard let scene = UIApplication.shared.connectedScenes
+                .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return }
+            AppStore.requestReview(in: scene)
+        }
+    }
 
     private static func main(_ work: @escaping () -> Void) { DispatchQueue.main.async(execute: work) }
 

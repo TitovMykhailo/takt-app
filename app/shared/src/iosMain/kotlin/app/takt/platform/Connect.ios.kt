@@ -54,6 +54,7 @@ interface IosStoreBridge {
     fun owned(done: (List<String>) -> Unit)
     fun restore(done: (List<String>) -> Unit)
     fun listen(onChange: (List<String>) -> Unit)
+    fun askForReview()
 }
 
 internal class IosStore(private val b: IosStoreBridge) : Store {
@@ -70,6 +71,7 @@ internal class IosStore(private val b: IosStoreBridge) : Store {
     override suspend fun owned(): Set<String> = suspendCancellableCoroutine { c -> b.owned { if (c.isActive) c.resume(it.toSet()) } }
     override suspend fun restore(): Set<String> = suspendCancellableCoroutine { c -> b.restore { if (c.isActive) c.resume(it.toSet()) } }
     override fun listen(onChange: (Set<String>) -> Unit) = b.listen { onChange(it.toSet()) }
+    override fun askForReview() = b.askForReview()
 }
 
 /** ActivityKit from Swift (iOS 16.2+): one Live Activity of the event going on now. */

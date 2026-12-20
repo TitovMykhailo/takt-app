@@ -373,6 +373,36 @@ class ComfortTest {
     }
 
     @Test
+    fun theRatingIsAskedAfterTheThirdHappyMomentOnly() = runComposeUiTest {
+        var asked = 0
+        val store = object : app.takt.platform.Store {
+            override suspend fun products(ids: List<String>) = emptyList<app.takt.platform.StoreProduct>()
+            override suspend fun buy(id: String) = app.takt.platform.BuyResult.Failed
+            override suspend fun owned() = emptySet<String>()
+            override suspend fun restore() = emptySet<String>()
+            override fun askForReview() { asked++ }
+        }
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), store = store, meeting = FakeMeeting(), clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        suspend fun meeting() {
+            m.openMeeting(null, "test")
+            waitUntil(timeoutMillis = 10_000) { m.recording }
+            m.stopRecording()
+            waitUntil(timeoutMillis = 10_000) { !m.recording && !m.summarizing && m.meeting()?.summary != null }
+            m.back(); waitForIdle()
+        }
+        meeting(); meeting()
+        mainClock.advanceTimeBy(3000); waitForIdle()
+        assertEquals(0, asked)
+        meeting()
+        waitUntil(timeoutMillis = 10_000) { asked == 1 }
+        assertEquals(3, m.data.value.settings.goodMoments)
+    }
+
+    @Test
     fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))

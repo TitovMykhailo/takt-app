@@ -215,6 +215,8 @@ interface Store {
     suspend fun restore(): Set<String>
     /** Purchases that arrive later: renewals, Ask to Buy, a purchase made on another device. */
     fun listen(onChange: (Set<String>) -> Unit) {}
+    /** The system's «Оцените приложение» (the App Store decides whether to show it; at most three times a year). */
+    fun askForReview() {}
 }
 
 /** A Live Activity of the event going on now; [show] with null ends it. */

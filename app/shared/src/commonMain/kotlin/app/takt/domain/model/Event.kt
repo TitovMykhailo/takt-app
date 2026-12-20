@@ -142,6 +142,8 @@ data class UserSettings(
     val lockApp: Boolean = false,
     /** The calendar, journal and meetings on every device of the same iCloud account; per device. */
     val icloud: Boolean = true,
+    /** Happy moments so far (a day closed, meeting takeaways): the App Store rating is asked at the 3rd and the 20th. */
+    val goodMoments: Int = 0,
     /** A cloud model the person connected with their own key; asked only when the rules (and Apple's model) cannot help. */
     val cloud: CloudAi = CloudAi(),
 )
