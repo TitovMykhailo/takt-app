@@ -11,7 +11,7 @@ final class StoreBridge: NSObject, IosStoreBridge {
 
     /// The App Store's own rating sheet; it may show nothing (it is shown at most three times a year).
     func askForReview() {
-        StoreBridge.main {
+        Task { @MainActor in
             guard let scene = UIApplication.shared.connectedScenes
                 .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return }
             AppStore.requestReview(in: scene)
