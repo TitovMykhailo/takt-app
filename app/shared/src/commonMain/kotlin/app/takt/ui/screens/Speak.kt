@@ -283,8 +283,7 @@ fun ReviewScreen() {
 private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
     val m = LocalModel.current
     val c = LocalTaktColors.current
-    // Compact first: what will be added, in one glance. The fields open only when something needs fixing.
-    var open by remember(i, total) { mutableStateOf(false) }
+    // What will be added, in one glance; the pencil opens the same editor as any event.
     val day = Ru.parseDate(it.date, m.today.year)
     val start = Ru.parseTime(it.start)
     val minutes = it.duration.toIntOrNull() ?: it.event.durationMin
@@ -294,7 +293,7 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.inner))
-                    .tactile(RoundedCornerShape(Radius.inner), label = if (open) tr("Свернуть") else tr("Изменить"), scale = 1f) { open = !open }
+                    .tactile(RoundedCornerShape(Radius.inner), label = tr("Изменить"), scale = 1f) { m.editReviewItem(i) }
                     .semantics(mergeDescendants = true) { heading() },
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -320,27 +319,9 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                 )
                 if (extra.isNotEmpty()) BasicText(extra.joinToString(" · "), style = TaktType.small.copy(color = c.accentText))
             }
-            IconButton(TaktIcon.Pencil, tr("Изменить дело {0}", i + 1), { open = !open }, style = IconStyle.Plain, tint = c.accentText)
+            IconButton(TaktIcon.Pencil, tr("Изменить дело {0}", i + 1), { m.editReviewItem(i) }, style = IconStyle.Plain, tint = c.accentText)
             IconButton(TaktIcon.Trash, tr("Исключить событие {0}", i + 1), { m.removeReviewItem(i) }, style = IconStyle.Plain, tint = c.muted)
         }
-        if (!open && m.reviewError == null) return@Card
-        TaktTextField(it.title, { v -> m.updateReviewItem(i) { r -> r.copy(title = v) } }, tr("Название"), surface = FieldSurface.Card, maxLength = 80)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TaktTextField(it.date, { v -> m.updateReviewItem(i) { r -> r.copy(date = v) } }, tr("Дата"), Modifier.weight(1.2f), surface = FieldSurface.Card, placeholder = tr("ДД.ММ.ГГГГ"), keyboardType = KeyboardType.Number, maxLength = 10)
-            TaktTextField(it.start, { v -> m.updateReviewItem(i) { r -> r.copy(start = v) } }, tr("Начало"), Modifier.weight(1f), surface = FieldSurface.Card, placeholder = tr("ЧЧ:ММ"), maxLength = 5)
-        }
-        StepperRow(
-            tr("Длительность"), Ru.duration(minutes),
-            DurationSteps.down(minutes)?.let { v -> { m.updateReviewItem(i) { r -> r.copy(duration = v.toString()) } } },
-            DurationSteps.up(minutes)?.let { v -> { m.updateReviewItem(i) { r -> r.copy(duration = v.toString()) } } },
-        )
-        it.repeat?.let { r ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tag(app.takt.logic.Recurrence.describe(r, day ?: it.event.date), icon = TaktIcon.Swap)
-                TextAction(tr("Не повторять"), { m.updateReviewItem(i) { x -> x.copy(repeat = null) } })
-            }
-        }
-        ColorPicker(it.event.color, { col -> m.updateReviewItem(i) { r -> r.copy(event = r.event.copy(color = col)) } }, framed = false)
     }
 }
 

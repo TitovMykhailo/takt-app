@@ -421,6 +421,30 @@ class ComfortTest {
     }
 
     @Test
+    fun aPlanItemIsChangedInTheSameEditorAndSavedWithThePlan() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        m.phrase = "Завтра купить молоко. Позвонить маме"
+        m.parsePhrase()
+        waitUntil(timeoutMillis = 5_000) { m.nav.current == app.takt.ui.nav.Route.Review }
+        val n = m.review.items.indexOfFirst { it.title == "Позвонить маме" }
+        onNodeWithContentDescription("Изменить дело ${n + 1}", useUnmergedTree = true).performClick()
+        waitForIdle()
+        onNodeWithText("Изменить дело", useUnmergedTree = true).assertExists()
+        onNode(hasSetTextAction() and hasContentDescription("Название")).performTextReplacement("Позвонить бабушке")
+        onNodeWithText("Готово", useUnmergedTree = true).performClick()
+        waitForIdle()
+        // Back on the plan, nothing saved yet.
+        assertEquals(app.takt.ui.nav.Route.Review, m.nav.current)
+        assertTrue(m.data.value.events.none { it.title == "Позвонить бабушке" })
+        onNodeWithText("Сохранить план", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) { m.data.value.events.any { it.title == "Позвонить бабушке" && it.startMinute != null } }
+    }
+
+    @Test
     fun theFocusTimerCountsDownTheCurrentTaskAndDoneClosesIt() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 20))

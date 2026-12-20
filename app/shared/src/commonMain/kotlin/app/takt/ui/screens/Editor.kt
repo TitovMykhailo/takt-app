@@ -56,8 +56,9 @@ fun EditorScreen() {
     val c = LocalTaktColors.current
     val d = m.draft ?: return run { LaunchedEffect(Unit) { m.nav.reset(Route.Day) } }
     val e = d.event
-    ScreenColumn(bottom = { PrimaryButton(tr("Сохранить"), m::saveDraft) }) {
-        TopBar(if (d.isNew) tr("Новое событие") else tr("Изменить событие"), m::back, kind = NavKind.Close)
+    val inPlan = m.reviewEdit != null
+    ScreenColumn(bottom = { PrimaryButton(if (inPlan) tr("Готово") else tr("Сохранить"), m::saveDraft) }) {
+        TopBar(if (inPlan) tr("Изменить дело") else if (d.isNew) tr("Новое событие") else tr("Изменить событие"), m::back, kind = NavKind.Close)
         TaktTextField(d.title, { v -> m.updateDraft { it.copy(title = v) } }, tr("Название"), placeholder = tr("Например, прогулка"), maxLength = 80)
         // When: date and start side by side, then one card of rows (time or not, how long, repeat).
         if (largeText()) {

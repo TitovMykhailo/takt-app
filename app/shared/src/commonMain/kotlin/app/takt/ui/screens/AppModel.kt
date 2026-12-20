@@ -1753,7 +1753,24 @@ class AppModel(
         start = e.startMinute?.let(Ru::time) ?: "", duration = e.durationMin.toString(), flexible = e.startMinute == null, note = e.note,
     )
 
+    /** The plan item being changed in the editor (one editor for everything); null for calendar events. */
+    var reviewEdit by mutableStateOf<Int?>(null)
+        private set
+
+    /** The pencil on «Проверь план»: the same editor, and «Готово» puts the changes back into the plan. */
+    fun editReviewItem(i: Int) {
+        val it = review.items.getOrNull(i) ?: return
+        draft = EditorDraft(
+            event = it.event, isNew = true, title = it.title, date = it.date, start = it.start, duration = it.duration,
+            flexible = it.start.isBlank(), note = it.event.note, repeat = it.repeat,
+        )
+        reviewEdit = i
+        editorError = null
+        nav.push(Route.Edit, "review$i")
+    }
+
     fun newEvent() {
+        reviewEdit = null
         draft = draftOf(blank(), isNew = true)
         editorError = null
         fromAdd(Route.Edit)
@@ -1761,6 +1778,7 @@ class AppModel(
 
     fun editEvent(id: String, from: String) {
         val e = byId(id) ?: return
+        reviewEdit = null
         draft = draftOf(e, isNew = false)
         editorError = null
         nav.push(Route.Edit, from)
@@ -1795,6 +1813,20 @@ class AppModel(
         val start = if (d.flexible) null else Ru.parseTime(d.start) ?: return run { editorError = tr("Укажи начало или выбери «Без времени».") }
         val e = d.event.copy(title = d.title.trim(), date = date, startMinute = start, durationMin = dur, note = d.note)
         Conflicts.invalid(e)?.let { editorError = it; return }
+        reviewEdit?.let { i ->
+            // Back into the plan: nothing is saved until «Сохранить план».
+            updateReviewItem(i) { r ->
+                r.copy(
+                    event = d.event.copy(note = d.note), title = d.title.trim(), date = Ru.numeric(date),
+                    start = start?.let(Ru::time) ?: "", duration = dur.toString(), repeat = d.repeat,
+                    proposed = r.proposed && start != null && start == Ru.parseTime(r.start),
+                    durationNamed = r.durationNamed || dur.toString() != r.duration,
+                )
+            }
+            // The draft and the mark stay until the next editor: the closing editor still draws them.
+            back()
+            return
+        }
         scope.launch {
             val other = Conflicts.overlap(e, cal.events)
             if (other != null && !alert.confirm(tr("Это время занято"), tr("В {0} уже есть «{1}». Сохранить всё равно?", Ru.range(other), other.title), tr("Сохранить"))) return@launch
