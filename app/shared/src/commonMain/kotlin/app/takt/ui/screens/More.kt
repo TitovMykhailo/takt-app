@@ -446,76 +446,77 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
     var name by remember { mutableStateOf(data.settings.name) }
     ScreenColumn(modifier, reserveBottom = DockHeight, backdrop = true) {
         BasicText(tr("Ещё"), style = TaktType.title, modifier = Modifier.semantics { heading() })
-        // The name is edited where it is shown: a tap on the yellow card.
-        var editName by remember { mutableStateOf(false) }
-        Column(Modifier.fillMaxWidth().card(color = Palette.yellow).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner))
-                    .tactile(RoundedCornerShape(Radius.inner), label = tr("Изменить имя"), scale = 1f) { editName = !editName },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) { Tik(Modifier.size(64.dp), face = true) }
-                Column(Modifier.weight(1f)) {
-                    BasicText(data.settings.name.ifBlank { tr("Без имени") }, style = TaktType.h2.copy(color = Palette.onPaint))
-                    BasicText(Ru.plural(data.events.size) + tr(" в календаре"), style = TaktType.bodyStrong.copy(color = Palette.onPaint2))
-                }
-                Icon(TaktIcon.Pencil, Palette.onPaint2, 18.dp)
-            }
-            if (editName) TaktTextField(name, { name = it; m.setName(it) }, tr("Имя"), surface = FieldSurface.Card, placeholder = tr("Как к тебе обращаться"), maxLength = 30)
-        }
+        // Extras first, settings next, the subscription last: nothing here competes with the day.
+        SectionTitle(tr("Инструменты"))
         val bg = data.settings.background
         ListGroup(rows = listOfNotNull(
-            {
-                NavRow(
-                    TaktIcon.Sticker, Palette.fill(EventColor.Pink), Palette.deep(EventColor.Pink), tr("Такт Плюс"),
-                    if (app.takt.logic.Plus.owns(m.plusOwned)) tr("Включён — спасибо!") else tr("Все фоны, стикеры и костюмы"),
-                    { m.nav.push(Route.Plus, "plus") }, Modifier.returnFocus("plus"), grouped = true,
-                )
-            },
             if (m.services.meeting != null || data.meetings.any { it.pieces.isNotEmpty() }) {
                 {
                     val n = data.meetings.count { it.pieces.isNotEmpty() }
                     NavRow(
                         TaktIcon.Screen, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Встречи"),
-                        if (n == 0) tr("Запись, итоги и задачи") else Ru.plural(n, Ru.RECORDINGS),
+                        if (n == 0) tr("Запись разговора → текст и задачи") else Ru.plural(n, Ru.RECORDINGS),
                         { m.nav.push(Route.Meetings, "meetings") }, Modifier.returnFocus("meetings"), grouped = true,
                     )
                 }
             } else null,
             {
-                val streak = app.takt.logic.Stats.streak(data.events, m.today)
                 NavRow(
-                    TaktIcon.Bolt, Palette.fill(EventColor.Yellow), Palette.deep(EventColor.Orange), tr("Тик и серии"),
-                    if (streak > 0) Ru.plural(streak, Ru.DAYS) + tr(" подряд") else tr("Костюмы за дни подряд"),
-                    { m.nav.push(Route.Tik, "tik") }, Modifier.returnFocus("tik"), grouped = true,
+                    TaktIcon.Book, Palette.fill(EventColor.Yellow), Palette.deep(EventColor.Yellow), tr("Дневник"),
+                    tr("Как прошёл день — пара строк и настроение"), { m.openPage(m.today, "page") }, Modifier.returnFocus("page"), grouped = true,
                 )
             },
             {
                 NavRow(
-                    TaktIcon.Chart, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Статистика"),
+                    TaktIcon.Chart, Palette.fill(EventColor.Lime), Palette.deep(EventColor.Lime), tr("Статистика"),
                     tr("Неделя и месяц"), { m.nav.push(Route.Stats, "stats") }, Modifier.returnFocus("stats"), grouped = true,
                 )
             },
             {
                 NavRow(
-                    TaktIcon.Plan, Palette.fill(EventColor.Lime), Palette.deep(EventColor.Lime), tr("Умный разбор"),
-                    m.smartSummary(data.settings), { m.nav.push(Route.Ai, "ai") }, Modifier.returnFocus("ai"), grouped = true,
+                    TaktIcon.Upload, Palette.fill(EventColor.Aqua), Palette.deep(EventColor.Aqua), tr("Поделиться днём"),
+                    tr("Картинка с планом для друзей"), { m.nav.push(Route.Story, "story") }, Modifier.returnFocus("story"), grouped = true,
                 )
             },
             {
+                val streak = app.takt.logic.Stats.streak(data.events, m.today)
                 NavRow(
-                    TaktIcon.Palette, Palette.fill(EventColor.Pink), Palette.deep(EventColor.Pink), tr("Фон"),
-                    Backdrop.fromKey(bg)?.label ?: tr("Своё фото"), { m.openTheme("theme") }, Modifier.returnFocus("theme"), grouped = true,
+                    TaktIcon.Bolt, Palette.fill(EventColor.Orange), Palette.deep(EventColor.Orange), tr("Тик и награды"),
+                    if (streak > 0) Ru.plural(streak, Ru.DAYS) + tr(" подряд") else tr("Костюмы за дни подряд"),
+                    { m.nav.push(Route.Tik, "tik") }, Modifier.returnFocus("tik"), grouped = true,
                 )
             },
+        ))
+        SectionTitle(tr("Настройки"))
+        ListGroup(rows = listOfNotNull(
+            if (m.services.systemCalendar != null || m.services.hasShortcuts || m.services.mcpCommand != null) {
+                {
+                    NavRow(
+                        TaktIcon.Link, Palette.fill(EventColor.Aqua), Palette.deep(EventColor.Aqua), tr("Календари и подключения"),
+                        tr("Чтобы дела не пересекались со встречами"), { m.nav.push(Route.Connect, "connect") }, Modifier.returnFocus("connect"), grouped = true,
+                    )
+                }
+            } else null,
             if (m.services.sound != null || m.services.reminders != null) {
                 {
                     NavRow(
-                        TaktIcon.Time, Palette.fill(EventColor.Yellow), Palette.deep(EventColor.Yellow), tr("Звуки и напоминания"),
+                        TaktIcon.Time, Palette.fill(EventColor.Yellow), Palette.deep(EventColor.Yellow), tr("Напоминания и звуки"),
                         m.alertsSummary(data.settings), { m.nav.push(Route.Alerts, "alerts") }, Modifier.returnFocus("alerts"), grouped = true,
                     )
                 }
             } else null,
+            {
+                NavRow(
+                    TaktIcon.Palette, Palette.fill(EventColor.Pink), Palette.deep(EventColor.Pink), tr("Оформление"),
+                    Backdrop.fromKey(bg)?.label ?: tr("Своё фото"), { m.openTheme("theme") }, Modifier.returnFocus("theme"), grouped = true,
+                )
+            },
+            {
+                NavRow(
+                    TaktIcon.Plan, Palette.fill(EventColor.Lime), Palette.deep(EventColor.Lime), tr("ИИ и распознавание"),
+                    m.smartSummary(data.settings), { m.nav.push(Route.Ai, "ai") }, Modifier.returnFocus("ai"), grouped = true,
+                )
+            },
             {
                 NavRow(
                     TaktIcon.People, Palette.fill(EventColor.Orange), Palette.deep(EventColor.Orange), tr("Люди"),
@@ -523,20 +524,15 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                     { m.nav.push(Route.People, "people") }, Modifier.returnFocus("people"), grouped = true,
                 )
             },
-            if (m.services.systemCalendar != null || m.services.hasShortcuts || m.services.mcpCommand != null) {
-                {
-                    NavRow(
-                        TaktIcon.Link, Palette.fill(EventColor.Aqua), Palette.deep(EventColor.Aqua), tr("Подключения"),
-                        tr("Календари, ChatGPT, Claude"), { m.nav.push(Route.Connect, "connect") }, Modifier.returnFocus("connect"), grouped = true,
-                    )
-                }
-            } else null,
             {
-                NavRow(TaktIcon.Swap, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Перенос календаря"), tr("Импорт и экспорт .ics"), { m.openTransfer("transfer") }, Modifier.returnFocus("transfer"), grouped = true)
+                NavRow(TaktIcon.Swap, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Импорт и экспорт"), tr("Файл .ics для других календарей"), { m.openTransfer("transfer") }, Modifier.returnFocus("transfer"), grouped = true)
             },
         ))
         val minutes = data.settings.defaultDurationMin
         FormGroup(rows = listOfNotNull(
+            {
+                TaktTextField(name, { name = it; m.setName(it) }, tr("Имя"), Modifier.padding(vertical = 8.dp), surface = FieldSurface.Card, placeholder = tr("Как к тебе обращаться"), maxLength = 30)
+            },
             {
                 // Also named in English, so it can be found whichever language is on.
                 PickerRow(
@@ -558,12 +554,25 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                 { SwitchRow("iCloud", data.settings.icloud, { m.setIcloud(it) }, flat = true, hint = m.cloudSummary()) }
             } else null,
         ))
+        ListGroup(rows = listOf({
+            NavRow(
+                TaktIcon.Sticker, Palette.fill(EventColor.Pink), Palette.deep(EventColor.Pink), tr("Такт Плюс"),
+                if (app.takt.logic.Plus.owns(m.plusOwned)) tr("Включён — спасибо!") else tr("Фоны, стикеры и костюмы. Основное — бесплатно."),
+                { m.nav.push(Route.Plus, "plus") }, Modifier.returnFocus("plus"), grouped = true,
+            )
+        }))
         Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(TaktIcon.Lock, c.mutedBg, 18.dp)
             val inCloud = m.services.cloud != null && data.settings.icloud && m.cloudState is app.takt.logic.CloudSync.Outcome.Done
             Note(if (inCloud) tr("Хранится на твоих устройствах и в твоём iCloud — больше нигде.") else tr("Всё хранится только на этом устройстве."))
         }
     }
+}
+
+/** A small heading over a group of rows. */
+@Composable
+private fun SectionTitle(text: String) {
+    BasicText(text, style = TaktType.h3, modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { heading() })
 }
 
 /** 17 Перенос календаря. */
@@ -574,7 +583,7 @@ fun TransferScreen() {
     val data by m.data.collectAsState()
     val (items, label) = remember(data, m.exportFrom, m.exportTo) { m.exportRange() }
     ScreenColumn {
-        TopBar(tr("Перенос календаря"), m::back)
+        TopBar(tr("Импорт и экспорт"), m::back)
         Card(padding = 16.dp) {
             CardTitle(tr("Экспорт"))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

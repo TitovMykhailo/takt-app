@@ -955,5 +955,18 @@ internal object En {
         "Начать фокус" to "Start focus",
         "Дальше · через {0}" to "Up next · in {0}",
         "Все" to "All",
+        "Инструменты" to "Tools",
+        "Запись разговора → текст и задачи" to "Record a talk → text and tasks",
+        "Как прошёл день — пара строк и настроение" to "How the day went — a few lines and a mood",
+        "Картинка с планом для друзей" to "A picture of your plan for friends",
+        "Тик и награды" to "Tik and rewards",
+        "Календари и подключения" to "Calendars and connections",
+        "Чтобы дела не пересекались со встречами" to "So tasks don't clash with meetings",
+        "Напоминания и звуки" to "Reminders and sounds",
+        "Оформление" to "Appearance",
+        "ИИ и распознавание" to "AI and recognition",
+        "Импорт и экспорт" to "Import and export",
+        "Файл .ics для других календарей" to ".ics file for other calendars",
+        "Фоны, стикеры и костюмы. Основное — бесплатно." to "Backgrounds, stickers and outfits. The basics are free.",
     )
 }

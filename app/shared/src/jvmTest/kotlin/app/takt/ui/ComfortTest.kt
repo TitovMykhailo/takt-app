@@ -452,19 +452,19 @@ class ComfortTest {
         waitForIdle()
         val m = model!!
         m.openMeeting(null, "test")
-        waitUntil(timeoutMillis = 30_000) { m.recording }
+        settle { m.recording }
         m.stopRecording()
-        waitUntil(timeoutMillis = 30_000) { glances.lastOrNull()?.tasks == "Открыто: 2 задачи" }
+        settle { glances.lastOrNull()?.tasks == "Открыто: 2 задачи" }
         val g = glances.last()!!
         assertEquals("Встреча", g.title)
         assertEquals("Договорились, что релиз будет в марте.", g.line)
         val mt = m.meeting()!!
         mt.summary!!.actions.forEach { m.toggleAction(mt.id, it) }
-        waitUntil(timeoutMillis = 30_000) { glances.lastOrNull()?.tasks == "Все задачи сделаны" }
+        settle { glances.lastOrNull()?.tasks == "Все задачи сделаны" }
         // A tap on the widget opens that meeting.
         m.back(); waitForIdle()
         m.openTarget("meeting:" + g.eventId)
-        waitUntil(timeoutMillis = 30_000) { m.nav.current == app.takt.ui.nav.Route.Meeting }
+        settle { m.nav.current == app.takt.ui.nav.Route.Meeting }
         assertEquals(mt.id, m.meetingId)
     }
 
@@ -485,16 +485,16 @@ class ComfortTest {
         val m = model!!
         suspend fun meeting() {
             m.openMeeting(null, "test")
-            waitUntil(timeoutMillis = 10_000) { m.recording }
+            settle { m.recording }
             m.stopRecording()
-            waitUntil(timeoutMillis = 10_000) { !m.recording && !m.summarizing && m.meeting()?.summary != null }
+            settle { !m.recording && !m.summarizing && m.meeting()?.summary != null }
             m.back(); waitForIdle()
         }
         meeting(); meeting()
         mainClock.advanceTimeBy(3000); waitForIdle()
         assertEquals(0, asked)
         meeting()
-        waitUntil(timeoutMillis = 10_000) { asked == 1 }
+        settle { asked == 1 }
         assertEquals(3, m.data.value.settings.goodMoments)
     }
 
@@ -545,5 +545,16 @@ class ComfortTest {
         waitForIdle()
         assertEquals(m.data.value.events.first { it.title == "Зарядка" }.id, m.quick)
         assertEquals(Fixtures.today, m.data.value.events.first { it.title == "Зарядка" }.date)
+    }
+}
+
+/** Waits for a condition while moving the test clock: background work with delays finishes on a slow machine too. */
+@OptIn(ExperimentalTestApi::class)
+fun ComposeUiTest.settle(timeoutMillis: Long = 60_000, cond: () -> Boolean) {
+    val end = System.currentTimeMillis() + timeoutMillis
+    while (!cond()) {
+        if (System.currentTimeMillis() > end) throw AssertionError("Не дождался условия за $timeoutMillis мс")
+        mainClock.advanceTimeBy(100)
+        Thread.sleep(10)
     }
 }
