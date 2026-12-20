@@ -367,11 +367,17 @@ class AppModel(
     /** Puts the event going on now on the Lock Screen, or takes it away; only talks to the system when it changed. */
     fun refreshLive() {
         val live = services.liveActivity ?: return
-        val card = if (recording && live.available()) recordingCard()
-        else if (cal.settings.liveActivity && live.available()) {
-            val now = clock.now().toLocalDateTime(clock.timeZone())
-            app.takt.logic.NowCard.pick(cal.events, now.date, now.hour * 60 + now.minute, clock.timeZone())
-        } else null
+        // Called from more than one thread (a recording starting while the calendar saves): the card is built again
+        // if the recording state changed meanwhile, so a stale card never replaces the recording one.
+        var card: app.takt.logic.NowCard?
+        do {
+            val rec = recording
+            card = if (rec && live.available()) recordingCard()
+            else if (cal.settings.liveActivity && live.available()) {
+                val now = clock.now().toLocalDateTime(clock.timeZone())
+                app.takt.logic.NowCard.pick(cal.events, now.date, now.hour * 60 + now.minute, clock.timeZone())
+            } else null
+        } while (rec != recording)
         if (card == liveShown) return
         liveShown = card
         runCatching { live.show(card) }
