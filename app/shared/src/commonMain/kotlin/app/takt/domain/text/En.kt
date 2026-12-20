@@ -871,5 +871,12 @@ internal object En {
         "Встречи — тоже в календарь" to "Meetings go to the calendar too",
         "Запиши разговор — Такт сделает текст и задачи и поставит их в день." to "Record a conversation — Takt writes the text and tasks and puts them in your day.",
         "Календарь, голос и встречи — бесплатно навсегда." to "Calendar, voice and meetings are free forever.",
+        "Не успел раньше: {0}" to "Left from earlier: {0}",
+        "Перенести на сегодня" to "Move to today",
+        "Всё сделано" to "All done",
+        "Не сейчас" to "Not now",
+        "Перенёс на сегодня: {0}" to "Moved to today: {0}",
+        "Перенёс на сегодня: {0}. Время для части дел подберёт «Спланировать день»." to "Moved to today: {0}. “Plan the day” will find time for some of them.",
+        "Отметил сделанными: {0}" to "Marked done: {0}",
     )
 }

@@ -17,6 +17,7 @@ import app.takt.ui.screens.AppModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlin.test.Test
+import kotlinx.coroutines.runBlocking
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -340,6 +341,33 @@ class ComfortTest {
         assertEquals(events, m.data.value.events.size)
         assertEquals(app.takt.ui.nav.Route.Day, m.nav.current)
         onNodeWithText("Записал в дневник: Код домофона 4512", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun yesterdaysUndoneTasksMoveToTodayWithOneTap() = runComposeUiTest {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        val yesterday = app.takt.domain.time.Days.shift(m.today, -1)
+        runBlocking {
+            m.repo.update { d ->
+                d.copy(events = d.events.filter { it.date < m.today && !it.done }.map { it.copy(done = true) }.let { old -> d.events.filter { e -> old.none { it.id == e.id } } + old } +
+                    Fixtures.event("Позвонить в банк", null, 15, date = yesterday, id = "bank") +
+                    Fixtures.event("Отчёт клиенту", 20 * 60, 60, date = yesterday, id = "report"))
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Не успел раньше: 2 дела", useUnmergedTree = true).assertExists()
+        onNodeWithText("Перенести на сегодня", useUnmergedTree = true).performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { m.data.value.events.first { it.id == "bank" }.date == m.today }
+        val report = m.data.value.events.first { it.id == "report" }
+        assertEquals(m.today, report.date)
+        // 20:00 is still ahead at 9:00 and free today: the time stays.
+        assertEquals(20 * 60, report.startMinute)
+        waitForIdle()
+        onNodeWithText("Не успел раньше: 2 дела", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

@@ -113,6 +113,11 @@ fun DayScreen(modifier: Modifier = Modifier) {
             IconButton(TaktIcon.Plan, tr("Спланировать день"), { m.openPlan("plan") }, Modifier.returnFocus("plan"))
         }
         WeekStrip(day, m.today, data.events.map { it.date }.toSet(), onPick = { m.day = it }, load = remember(data.events) { app.takt.logic.Load.minutes(data.events) })
+        // «Не успел раньше»: what the last days left undone, on today only.
+        if (day == m.today) {
+            val left = remember(data, m.today) { m.leftovers }
+            if (left.isNotEmpty()) Leftovers(left)
+        }
         if (list.isEmpty()) {
             EmptyState(tr("Свободный день"), tr("Нажми + и скажи, что в планах"))
         } else {
@@ -169,6 +174,37 @@ private fun MeetingIntro() {
         )
         PrimaryButton(tr("Записать встречу"), { m.openMeeting(null, "intro") }, icon = TaktIcon.Mic)
         TextAction(tr("Посмотреть пример"), m::openExampleMeeting, Modifier.align(Alignment.CenterHorizontally), color = Palette.onPaint, icon = TaktIcon.Play)
+    }
+}
+
+/** Undone plans of the last days: carry them to today, mark them done, or put the question off till tomorrow. */
+@Composable
+private fun Leftovers(list: List<app.takt.domain.model.TaktEvent>) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    Column(
+        Modifier.fillMaxWidth().appear(0, "leftovers").smoothSize().card().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Palette.fill(EventColor.Yellow)), contentAlignment = Alignment.Center) {
+                Icon(TaktIcon.Time, Palette.deep(EventColor.Yellow), 22.dp)
+            }
+            BasicText(tr("Не успел раньше: {0}", Ru.plural(list.size, Ru.TASKS)), style = TaktType.h3.copy(color = c.ink), modifier = Modifier.weight(1f).semantics { heading() })
+        }
+        list.take(3).forEach { e ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.deep(e.color)))
+                BasicText(e.title, style = TaktType.body.copy(color = c.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                BasicText(Ru.weekdayOf(e.date.dayOfWeek) + (e.startMinute?.let { " · " + Ru.time(it) } ?: ""), style = TaktType.small)
+            }
+        }
+        if (list.size > 3) BasicText(tr("и ещё {0}", list.size - 3), style = TaktType.small)
+        PrimaryButton(tr("Перенести на сегодня"), m::carryLeftovers)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextAction(tr("Всё сделано"), m::leftoversDone)
+            TextAction(tr("Не сейчас"), m::hideLeftovers)
+        }
     }
 }
 

@@ -741,6 +741,49 @@ class AppModel(
         get() = services.meeting != null && !cal.settings.meetingIntroDone && cal.events.size >= 2 &&
             cal.meetings.none { it.pieces.isNotEmpty() && it.id != EXAMPLE_MEETING }
 
+    /** «Не успел раньше»: undone plans of the last days, offered on today (see [app.takt.logic.Leftovers]). */
+    val leftovers: List<TaktEvent>
+        get() = if (cal.settings.leftoversHiddenOn == today.toString()) emptyList() else app.takt.logic.Leftovers.find(cal, today)
+
+    /** Moves them all to today; times stay where they are still free, the rest wait in «Без времени». */
+    fun carryLeftovers() {
+        val list = leftovers
+        if (list.isEmpty()) return
+        val now = clock.minuteOfDay()
+        scope.launch {
+            var untimed = 0
+            val snap = repo.update { d ->
+                var events = d.events
+                for (e in list) {
+                    val moved = app.takt.logic.Leftovers.carry(e, today, now, events)
+                    if (e.startMinute != null && moved.startMinute == null) untimed++
+                    events = events.map { if (it.id == e.id) moved else it }
+                }
+                d.copy(events = events)
+            }
+            sound(app.takt.platform.Sound.Added)
+            val text = if (untimed > 0) tr("Перенёс на сегодня: {0}. Время для части дел подберёт «Спланировать день».", Ru.plural(list.size, Ru.TASKS))
+            else tr("Перенёс на сегодня: {0}", Ru.plural(list.size, Ru.TASKS))
+            toast.show(text) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    /** «Всё сделано»: they were done, just not marked. */
+    fun leftoversDone() {
+        val ids = leftovers.map { it.id }.toSet()
+        if (ids.isEmpty()) return
+        scope.launch {
+            val snap = repo.update { d -> d.copy(events = d.events.map { if (it.id in ids) it.copy(done = true) else it }) }
+            sound(app.takt.platform.Sound.Done)
+            toast.show(tr("Отметил сделанными: {0}", Ru.plural(ids.size, Ru.TASKS))) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    /** «Не сейчас»: the card hides until tomorrow. */
+    fun hideLeftovers() {
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(leftoversHiddenOn = today.toString())) } }
+    }
+
     fun closeMeetingIntro() { scope.launch { repo.update { it.copy(settings = it.settings.copy(meetingIntroDone = true)) } } }
 
     /** «Посмотреть пример»: a ready meeting (yesterday at 10:00) with takeaways and tasks; it can be deleted like any other. */

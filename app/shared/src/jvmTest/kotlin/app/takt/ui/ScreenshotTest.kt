@@ -76,6 +76,12 @@ class ScreenshotTest {
     @Test fun start() = shoot("01-start", demo = false)
     @Test fun startPhone() = shoot("01-start-phone", demo = false, phone = true)
     @Test fun dayIntro() = shoot("02-day-intro", phone = true, height = 2000)
+    @Test fun dayLeftovers() = shoot("02-day-leftovers", phone = true) { m ->
+        val y = app.takt.domain.time.Days.shift(m.today, -1)
+        kotlinx.coroutines.runBlocking {
+            m.repo.update { d -> d.copy(events = d.events + Fixtures.event("Позвонить в банк", null, 15, date = y) + Fixtures.event("Отчёт клиенту", 20 * 60, 60, date = y) + Fixtures.event("Купить подарок", null, 30, date = app.takt.domain.time.Days.shift(m.today, -2))) }
+        }
+    }
     @Test fun meetingExample() = shoot("32-meeting-example", phone = true, height = 2200) { m -> m.openExampleMeeting() }
     @Test fun day() = listOf(320, 375, 390, 430).forEach { w -> shoot("02-day-$w", width = w) }
     @Test fun dayDark() = shoot("02-day-dark", dark = true)

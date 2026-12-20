@@ -111,6 +111,8 @@ data class UserSettings(
     val started: Boolean = false,
     /** The «Начни со встречи» card on the day was closed (or a meeting was recorded). */
     val meetingIntroDone: Boolean = false,
+    /** The day (ISO date) the «Не успел раньше» card was put off; it comes back the next day. */
+    val leftoversHiddenOn: String = "",
     /** Background of the main screens: a preset key (see Backdrop) or `img:<blobId>` for a person's photo. */
     val background: String = "plain",
     /** Ask the on-device model when the rule-based parser is unsure (only where such a model exists). */
