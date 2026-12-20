@@ -71,17 +71,24 @@ class CloudModel(private val s: CloudAi, private val http: HttpPost, private val
         return extractJson(content) ?: throw CloudError(tr("Модель ответила не в нужном формате."))
     }
 
-    private suspend fun send(system: String, prompt: String, jsonMode: Boolean, maxTokens: Int) = try {
-        http.post(
+    private suspend fun send(system: String, prompt: String, jsonMode: Boolean, maxTokens: Int): app.takt.platform.HttpReply {
+        // No connection a moment ago: answer at once instead of waiting for the timeout again (the rules take over).
+        if (offline()) throw CloudError(tr("Нет связи с сервисом."))
+        val reply = try {
+            http.post(
             url,
             mapOf("Authorization" to "Bearer " + s.key.trim(), "Content-Type" to "application/json", "X-Title" to "Takt"),
             body(system, prompt, jsonMode, maxTokens).toString(),
             timeoutMs,
-        )
-    } catch (e: kotlinx.coroutines.CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        throw CloudError(tr("Нет связи с сервисом."))
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            lostAt = kotlin.time.TimeSource.Monotonic.markNow()
+            throw CloudError(tr("Нет связи с сервисом."))
+        }
+        lostAt = if (reply.code == 0) kotlin.time.TimeSource.Monotonic.markNow() else null
+        return reply
     }
 
     private fun body(system: String, prompt: String, jsonMode: Boolean, maxTokens: Int): JsonObject = buildJsonObject {
@@ -97,6 +104,14 @@ class CloudModel(private val s: CloudAi, private val http: HttpPost, private val
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
+
+        /** When the network last failed; for a minute after it the cloud is not asked. */
+        private var lostAt: kotlin.time.TimeMark? = null
+
+        fun offline(): Boolean = lostAt?.let { it.elapsedNow() < kotlin.time.Duration.parse("60s") } == true
+
+        /** Tests: forget the last failure. */
+        fun resetNetwork() { lostAt = null }
 
         const val SCHEMA = """Reply with one JSON object only, no other text:
 {"action":"create|recolor|none","events":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM or empty","minutes":0,"color":"gray"}],"recolorId":"","recolorColor":"gray","question":""}"""

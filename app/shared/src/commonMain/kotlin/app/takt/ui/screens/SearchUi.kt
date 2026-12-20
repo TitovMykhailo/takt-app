@@ -37,21 +37,24 @@ fun SearchScreen() {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val q = m.searchQuery
-    val r = remember(data, q) { Search.run(data, q, m.today) }
+    // Built in the background when the calendar changes; each letter then searches ready text.
+    val index by produceState<Search.Index?>(null, data) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Search.Index(data) } }
+    val r = remember(index, q) { index?.let { Search.run(it, q, m.today) } ?: Search.Result(emptyList(), emptyList()) }
     ScreenColumn {
         TopBar(tr("Поиск"), m::back)
         TaktTextField(q, { m.searchQuery = it }, tr("Что найти"), Modifier.focusRequester(focus), placeholder = tr("Название, заметка, слово со встречи"), trailing = TaktIcon.Search, maxLength = 80)
         val status = when {
             Search.words(q).isEmpty() -> tr("Ищет по названиям, заметкам, дневнику и встречам.")
+            index == null -> tr("Ищу…")
             r.isEmpty -> tr("Ничего не нашлось.")
             else -> tr("Найдено: {0}", r.size)
         }
         Note(status, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
         if (r.events.isNotEmpty()) Card {
             CardTitle(tr("События"))
-            r.events.forEach { e ->
+            r.events.forEachIndexed { i, e ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner))
+                    Modifier.fillMaxWidth().appear(i, e.id).clip(RoundedCornerShape(Radius.inner))
                         .then(Modifier.tactile(RoundedCornerShape(Radius.inner)) { m.openDetail(e.id, "search") })
                         .semantics(mergeDescendants = true) {}
                         .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -79,9 +82,9 @@ fun SearchScreen() {
         }
         if (r.meetings.isNotEmpty()) Card {
             CardTitle(tr("Встречи"))
-            r.meetings.forEach { h ->
+            r.meetings.forEachIndexed { i, h ->
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner))
+                    Modifier.fillMaxWidth().appear(i, h.meeting.id).clip(RoundedCornerShape(Radius.inner))
                         .then(Modifier.tactile(RoundedCornerShape(Radius.inner)) { m.openMeeting(h.meeting.eventId, "search", h.at) })
                         .semantics(mergeDescendants = true) {}
                         .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -98,9 +101,9 @@ fun SearchScreen() {
         }
         if (r.pages.isNotEmpty()) Card {
             CardTitle(tr("Дневник"))
-            r.pages.forEach { p ->
+            r.pages.forEachIndexed { i, p ->
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner))
+                    Modifier.fillMaxWidth().appear(i, p.date).clip(RoundedCornerShape(Radius.inner))
                         .then(Modifier.tactile(RoundedCornerShape(Radius.inner)) { m.openPage(p.date, "search") })
                         .semantics(mergeDescendants = true) {}
                         .padding(horizontal = 4.dp, vertical = 8.dp),

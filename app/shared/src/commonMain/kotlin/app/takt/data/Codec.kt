@@ -48,6 +48,11 @@ object CalendarCodec {
 
     /** Throws [IllegalArgumentException] for a document that is neither the app format nor the prototype format. */
     fun decode(text: String, newId: () -> String): Decoded {
+        // The usual case, the app's own document: one pass straight into the data (several times faster at start).
+        if (text.trimStart().startsWith("{\"version\":")) {
+            val env = runCatching { json.decodeFromString(Envelope.serializer(), text) }.getOrNull()
+            if (env != null && env.version in 1..CURRENT_VERSION) return Decoded(env.data, null, emptyList())
+        }
         val root = runCatching { json.parseToJsonElement(text).jsonObject }
             .getOrElse { throw IllegalArgumentException("Документ повреждён", it) }
         val version = (root["version"] as? JsonPrimitive)?.intOrNull

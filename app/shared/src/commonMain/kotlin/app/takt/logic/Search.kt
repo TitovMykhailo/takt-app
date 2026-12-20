@@ -23,33 +23,50 @@ object Search {
 
     fun words(query: String): List<String> = norm(query).split(Regex("""[\s,.;:!?«»"()]+""")).filter { it.length >= 2 || it.any(Char::isDigit) }
 
-    fun run(data: CalendarData, query: String, today: LocalDate, limit: Int = 60): Result {
+    /**
+     * Everything searchable, lower-cased once: built when the calendar changes (off the main thread), so each
+     * typed letter only looks for words in ready text.
+     */
+    class Index(data: CalendarData) {
+        internal val events = data.events.map { it to norm(it.title + " " + it.note) }
+        internal val pages = data.pages.map { it to norm(it.text) }
+        internal val meetings = data.meetings.map { mt ->
+            val e = data.events.firstOrNull { it.id == mt.eventId }
+            val s = mt.summary
+            val notes = listOfNotNull(s?.summary, mt.handNotes).plus(s?.takeaways.orEmpty()).plus(s?.actions.orEmpty())
+            MeetingDoc(mt, e, norm((e?.title ?: "") + " " + mt.text + " " + notes.joinToString(" ")), mt.pieces.map { it to norm(it.text) }, notes.map { it to norm(it) })
+        }
+    }
+
+    internal class MeetingDoc(
+        val meeting: Meeting, val event: TaktEvent?, val all: String,
+        val pieces: List<Pair<app.takt.domain.model.MeetingPiece, String>>, val notes: List<Pair<String, String>>,
+    )
+
+    fun run(data: CalendarData, query: String, today: LocalDate, limit: Int = 60): Result = run(Index(data), query, today, limit)
+
+    fun run(index: Index, query: String, today: LocalDate, limit: Int = 60): Result {
         val w = words(query)
         if (w.isEmpty()) return Result(emptyList(), emptyList())
-        fun hit(text: String) = norm(text).let { t -> w.all { it in t } }
-        val events = data.events.filter { hit(it.title + " " + it.note) }
+        fun hit(t: String) = w.all { it in t }
+        val events = index.events.filter { hit(it.second) }.map { it.first }
         // Coming events first (nearest on top), then the past (latest on top).
         val (ahead, past) = events.partition { it.date >= today }
         val sorted = ahead.sortedWith(compareBy({ it.date }, { it.startMinute ?: 1500 })) +
             past.sortedWith(compareByDescending<TaktEvent> { it.date }.thenBy { it.startMinute ?: 1500 })
-        val pages = data.pages.filter { hit(it.text) }.sortedByDescending { it.date }
-        val meetings = data.meetings.mapNotNull { mt -> meetingHit(mt, data.events.firstOrNull { it.id == mt.eventId }, w) }
-            .sortedByDescending { it.event?.date }
+        val pages = index.pages.filter { hit(it.second) }.map { it.first }.sortedByDescending { it.date }
+        val meetings = index.meetings.filter { hit(it.all) }.map { meetingHit(it, w) }.sortedByDescending { it.event?.date }
         return Result(sorted.take(limit), pages.take(limit), meetings.take(limit))
     }
 
-    private fun meetingHit(mt: Meeting, e: TaktEvent?, w: List<String>): MeetingHit? {
-        val s = mt.summary
-        val notes = listOfNotNull(s?.summary, mt.handNotes).plus(s?.takeaways.orEmpty()).plus(s?.actions.orEmpty())
-        val all = norm((e?.title ?: "") + " " + mt.text + " " + notes.joinToString(" "))
-        if (w.isEmpty() || !w.all { it in all }) return null
+    private fun meetingHit(d: MeetingDoc, w: List<String>): MeetingHit {
         // Where it was said: the piece with most of the words, the earliest among equals.
-        val piece = mt.pieces.map { p -> p to w.count { it in norm(p.text) } }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
-        val note = notes.firstOrNull { n -> w.any { it in norm(n) } }
+        val piece = d.pieces.map { (p, t) -> p to w.count { it in t } }.filter { it.second > 0 }.maxByOrNull { it.second }
+        val note = d.notes.map { (n, t) -> n to w.count { it in t } }.firstOrNull { it.second > 0 }
         return when {
-            piece != null && (note == null || w.count { it in norm(piece.text) } >= w.count { it in norm(note) }) -> MeetingHit(mt, e, piece.at, piece.text)
-            note != null -> MeetingHit(mt, e, null, note)
-            else -> MeetingHit(mt, e, null, s?.summary?.ifBlank { null } ?: mt.text)
+            piece != null && (note == null || piece.second >= note.second) -> MeetingHit(d.meeting, d.event, piece.first.at, piece.first.text)
+            note != null -> MeetingHit(d.meeting, d.event, null, note.first)
+            else -> MeetingHit(d.meeting, d.event, null, d.meeting.summary?.summary?.ifBlank { null } ?: d.meeting.text)
         }
     }
 

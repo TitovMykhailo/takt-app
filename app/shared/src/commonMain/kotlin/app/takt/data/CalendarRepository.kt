@@ -49,10 +49,11 @@ class CalendarRepository(
         _state.value = LoadState.Loading
         try {
             val text = storage.document.read()
+            // Reading a big calendar takes a while: not on the main thread.
             if (text == null) {
                 _data.value = CalendarData()
             } else {
-                val decoded = CalendarCodec.decode(text, newId)
+                val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CalendarCodec.decode(text, newId) }
                 decoded.blobs.forEach { storage.blobs.put(it.id, it.bytes) }
                 val zone = zoneId()
                 val data = decoded.data.copy(events = decoded.data.events.map { if (it.timeZone.isBlank()) it.copy(timeZone = zone) else it })
@@ -100,7 +101,9 @@ class CalendarRepository(
     private suspend fun persist(data: CalendarData) {
         if (_state.value is LoadState.Failed) return
         try {
-            storage.document.write(CalendarCodec.encode(data))
+            // The text is made off the main thread (a year of events and meetings is megabytes); the order of
+            // writes stays the same, since every change holds the lock until it is written.
+            storage.document.write(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { CalendarCodec.encode(data) })
         } catch (e: Throwable) {
             _saveErrors.tryEmit(tr("Изменения не сохранились. Проверь свободное место и разрешение на хранение данных."))
         }

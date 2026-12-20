@@ -81,21 +81,21 @@ class ScreenshotTest {
     @Test fun dayEmpty() = shoot("02-day-empty") { it.day = Fixtures.today.let { d -> app.takt.domain.time.Days.shift(d, 3) } }
     @Test fun month() = shoot("03-month") { it.openMonth("month") }
     @Test fun search() = shoot("29-search") { m -> m.setPageText(Fixtures.today, "Долгий обед и прогулка по парку"); m.searchQuery = "обед"; m.nav.push(Route.Search) }
-    @Test fun meetingRecording() = shoot("32-meeting-rec", phone = true) { m -> m.openMeeting(m.firstId("Планёрка"), "x"); m.startRecording() }
+    @Test fun meetingRecording() = shoot("32-meeting-rec", phone = true) { m -> m.openMeeting(m.firstId("Планёрка"), "x"); Thread.sleep(150); m.startRecording() }
     @Test fun meetingResult() = shoot("32-meeting-result", phone = true, height = 1700) { m ->
-        m.openMeeting(m.firstId("Планёрка"), "x"); m.startRecording()
+        m.openMeeting(m.firstId("Планёрка"), "x"); Thread.sleep(150); m.startRecording()
         Thread.sleep(200); m.markMoment(); m.stopRecording()
     }
     @Test fun meetingAsk() = shoot("32-meeting-ask", phone = true, height = 1900) { m ->
-        m.openMeeting(m.firstId("Планёрка"), "x"); m.startRecording()
+        m.openMeeting(m.firstId("Планёрка"), "x"); Thread.sleep(150); m.startRecording()
         Thread.sleep(200); m.stopRecording(); Thread.sleep(300); m.askMeeting("Что с макетами?")
     }
     @Test fun searchMeeting() = shoot("29-search-meeting", phone = true) { m ->
-        m.openMeeting(m.firstId("Планёрка"), "x"); m.startRecording()
+        m.openMeeting(m.firstId("Планёрка"), "x"); Thread.sleep(150); m.startRecording()
         Thread.sleep(200); m.stopRecording(); Thread.sleep(300); m.back(); m.searchQuery = "макеты"; m.nav.push(Route.Search)
     }
     @Test fun meetingsList() = shoot("32-meetings", phone = true) { m ->
-        m.openMeeting(m.firstId("Планёрка"), "x"); m.startRecording()
+        m.openMeeting(m.firstId("Планёрка"), "x"); Thread.sleep(150); m.startRecording()
         Thread.sleep(200); m.stopRecording(); Thread.sleep(300); m.back(); m.nav.push(Route.Meetings)
     }
     @Test fun meetingEmpty() = shoot("32-meeting-empty", phone = true) { m -> m.openMeeting(m.firstId("Йога"), "x") }

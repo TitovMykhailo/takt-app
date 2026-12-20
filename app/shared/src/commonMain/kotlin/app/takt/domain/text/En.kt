@@ -800,5 +800,7 @@ internal object En {
         "Войди в iCloud в Настройках, чтобы Такт был на всех устройствах." to "Sign in to iCloud in Settings to have Takt on all your devices.",
         "iCloud появится в версии из App Store и TestFlight." to "iCloud comes with the App Store and TestFlight version.",
         "Нет доступа к звуку компьютера: Системные настройки → Конфиденциальность и безопасность → Запись экрана и системного звука → включи «Такт», потом открой его заново." to "No access to the computer's sound: System Settings → Privacy & Security → Screen & System Audio Recording → turn on Takt, then open it again.",
+        "Ищу…" to "Searching…",
+        "ИИ не ответил — итоги собраны на телефоне. «Написать пересказ» попробует ещё раз." to "The AI did not answer — the takeaways were made on the phone. “Write a retelling” tries again.",
     )
 }

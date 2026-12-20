@@ -1144,7 +1144,7 @@ class AppModel(
             val rules = Meetings.rules(mt)
             val model = meetingModel()
             val lang = app.takt.domain.text.Lang.current
-            val result = if (model == null) rules else runCatching {
+            val result = if (model == null) null else runCatching {
                 notesJob?.join()
                 val parts = Meetings.chunks(mt.pieces)
                 val notes = parts.mapIndexed { i, part ->
@@ -1160,8 +1160,10 @@ class AppModel(
                     ),
                     model.name,
                 )
-            }.getOrNull() ?: rules
-            editMeeting { it.copy(summary = result) }
+            }.getOrNull()
+            // The AI could not answer (no internet for the cloud): the rules on the device, and a word about it.
+            if (model != null && result == null) toast.show(tr("ИИ не ответил — итоги собраны на телефоне. «Написать пересказ» попробует ещё раз."))
+            editMeeting { it.copy(summary = result ?: rules) }
             summarizing = false
         }
     }

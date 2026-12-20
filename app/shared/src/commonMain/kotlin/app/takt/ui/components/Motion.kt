@@ -1,5 +1,6 @@
 package app.takt.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -71,6 +72,12 @@ fun Modifier.appear(index: Int, key: Any?): Modifier = composed {
         val s = 0.94f + 0.06f * v
         scaleX = s; scaleY = s
     }
+}
+
+/** A card that grows or shrinks smoothly when its content changes (an answer arrives, a list opens). */
+fun Modifier.smoothSize(): Modifier = composed {
+    if (LocalTaktSettings.current.reduceMotion) return@composed this
+    animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
 }
 
 /** A short bounce whenever [trigger] changes after the first composition (done ticks, recolouring). */

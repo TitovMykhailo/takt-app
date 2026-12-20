@@ -14,6 +14,18 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class CloudModelTest {
+    init { CloudModel.resetNetwork() }
+
+    @Test
+    fun noNetworkIsAskedOnceAMinute() = runTest {
+        CloudModel.resetNetwork()
+        var calls = 0
+        val http = HttpPost { _, _, _, _ -> calls++; throw RuntimeException("offline") }
+        val m = CloudModel(CloudAi(key = "k"), http)
+        repeat(3) { kotlin.test.assertFailsWith<CloudError> { m.json("s", "p", 100) } }
+        assertEquals(1, calls)
+        CloudModel.resetNetwork()
+    }
     private class FakeHttp(vararg replies: HttpReply) : HttpPost {
         val queue = ArrayDeque(replies.toList())
         val sent = mutableListOf<Triple<String, Map<String, String>, String>>()

@@ -97,9 +97,9 @@ fun MeetingsScreen() {
             return@ScreenColumn
         }
         Card {
-            list.forEach { (mt, e) ->
+            list.forEachIndexed { i, (mt, e) ->
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner))
+                    Modifier.fillMaxWidth().appear(i, "meetings").clip(RoundedCornerShape(Radius.inner))
                         .tactile(RoundedCornerShape(Radius.inner)) { m.openMeeting(mt.eventId, "meetings") }
                         .semantics(mergeDescendants = true) {}
                         .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -151,7 +151,7 @@ private fun Recording(mt: Meeting, title: String) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             recent.forEach { p ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.appear(0, p.at), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BasicText(Meetings.clock(p.at), style = TaktType.small.copy(color = Color.White.copy(alpha = 0.6f)), modifier = Modifier.widthIn(min = 40.dp))
                     BasicText(p.text, style = TaktType.body.copy(color = Color.White), modifier = Modifier.weight(1f))
                 }
@@ -185,7 +185,7 @@ private fun Summary(mt: Meeting) {
         }
         return
     }
-    if (s.summary.isNotBlank()) Card(padding = 16.dp) {
+    if (s.summary.isNotBlank()) Card(Modifier.appear(0, s), padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CardTitle(tr("Пересказ"), Modifier.weight(1f))
             if (s.source.isNotBlank()) Tag(s.source, bg = c.accentSoft, ink = c.accentText)
@@ -197,11 +197,11 @@ private fun Summary(mt: Meeting) {
     } else {
         NavRow(TaktIcon.Bolt, Palette.fill(EventColor.Lime), Palette.deep(EventColor.Lime), tr("Пересказ от ИИ"), tr("Скачай ИИ на телефон — без интернета"), { m.nav.push(Route.Ai, "ai") })
     }
-    if (s.takeaways.isNotEmpty()) Card(padding = 16.dp) {
+    if (s.takeaways.isNotEmpty()) Card(Modifier.appear(1, s), padding = 16.dp) {
         CardTitle(tr("Главное"))
         s.takeaways.forEach { Bullet(it, dark = true) }
     }
-    if (s.actions.isNotEmpty()) Card(padding = 16.dp) {
+    if (s.actions.isNotEmpty()) Card(Modifier.appear(2, s), padding = 16.dp) {
         CardTitle(tr("Задачи"))
         s.actions.forEach { a ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,7 +219,7 @@ private fun Moment(mt: Meeting, at: Int) {
     val m = LocalModel.current
     val i = mt.pieces.indexOfFirst { it.at >= at }.let { if (it < 0) mt.pieces.lastIndex else it }
     if (i < 0) return
-    Card(padding = 16.dp) {
+    Card(Modifier.appear(0, at), padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CardTitle(tr("Момент {0}", Meetings.clock(mt.pieces[i].at)), Modifier.weight(1f))
             IconButton(TaktIcon.Close, tr("Закрыть"), { m.meetingFocus = null }, style = IconStyle.Plain)
@@ -234,7 +234,7 @@ private fun Ask(mt: Meeting) {
     val m = LocalModel.current
     var q by remember(mt.id) { mutableStateOf(m.meetingAnswer?.question ?: "") }
     val a = m.meetingAnswer
-    Card(padding = 16.dp) {
+    Card(Modifier.smoothSize(), padding = 16.dp) {
         CardTitle(tr("Спросить о встрече"))
         TaktTextField(
             q, { q = it }, null, surface = FieldSurface.Card, placeholder = tr("Что решили про сроки?"), accessibleLabel = tr("Вопрос о встрече"),
@@ -244,19 +244,19 @@ private fun Ask(mt: Meeting) {
         if (a != null && a.question == q.trim()) Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when {
                 m.asking -> Note(tr("Думаю…"), Modifier.padding(horizontal = 4.dp))
-                a.text.isNotBlank() -> BasicText(a.text, style = TaktType.bodyStrong, modifier = Modifier.padding(horizontal = 4.dp))
+                a.text.isNotBlank() -> BasicText(a.text, style = TaktType.bodyStrong, modifier = Modifier.padding(horizontal = 4.dp).appear(0, a.text))
                 a.quotes.isEmpty() -> Note(tr("Об этом в записи ничего нет."), Modifier.padding(horizontal = 4.dp))
             }
-            a.quotes.forEach { Line(it, false) }
+            a.quotes.forEachIndexed { i, p -> Line(p, false, Modifier.appear(i + 1, a.question + a.text)) }
         }
     }
 }
 
 @Composable
-private fun Line(p: app.takt.domain.model.MeetingPiece, marked: Boolean) {
+private fun Line(p: app.takt.domain.model.MeetingPiece, marked: Boolean, modifier: Modifier = Modifier) {
     val c = LocalTaktColors.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner)).background(if (marked) Palette.fill(EventColor.Yellow).copy(alpha = 0.45f) else Color.Transparent)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner)).background(if (marked) Palette.fill(EventColor.Yellow).copy(alpha = 0.45f) else Color.Transparent)
             .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -284,7 +284,7 @@ private fun HandNotes(mt: Meeting) {
 private fun Transcript(mt: Meeting) {
     val c = LocalTaktColors.current
     var open by remember(mt.id) { mutableStateOf(false) }
-    Card(padding = 16.dp) {
+    Card(Modifier.smoothSize(), padding = 16.dp) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner)).tactile(RoundedCornerShape(Radius.inner), label = if (open) tr("Свернуть") else tr("Развернуть")) { open = !open }
                 .padding(4.dp),
