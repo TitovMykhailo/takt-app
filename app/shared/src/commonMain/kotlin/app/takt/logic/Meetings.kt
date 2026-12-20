@@ -174,7 +174,7 @@ object Meetings {
         if (s != null) {
             if (s.summary.isNotBlank()) { appendLine(); appendLine(s.summary) }
             if (s.takeaways.isNotEmpty()) { appendLine(); appendLine("## " + tr("Главное")); s.takeaways.forEach { appendLine("- $it") } }
-            if (s.actions.isNotEmpty()) { appendLine(); appendLine("## " + tr("Задачи")); s.actions.forEach { appendLine("- [ ] $it") } }
+            if (s.actions.isNotEmpty()) { appendLine(); appendLine("## " + tr("Задачи")); s.actions.forEach { appendLine((if (it in m.doneActions) "- [x] " else "- [ ] ") + it) } }
         }
         if (m.handNotes.isNotBlank()) { appendLine(); appendLine("## " + tr("Заметки от руки")); appendLine(m.handNotes.trim()) }
         if (m.pieces.isNotEmpty()) {

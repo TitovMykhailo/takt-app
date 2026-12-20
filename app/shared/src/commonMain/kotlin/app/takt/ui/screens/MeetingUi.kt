@@ -147,6 +147,20 @@ fun MeetingsScreen() {
             if (m.canTranscribe) TextAction(tr("Расшифровать аудиофайл"), m::importAudio, Modifier.align(Alignment.CenterHorizontally), icon = TaktIcon.Transcribe)
             return@ScreenColumn
         }
+        val open = list.flatMap { (mt, e) -> mt.openActions.map { Triple(mt, e, it) } }
+        // Tasks from every meeting that are not done yet: ticked here, they leave the list with a moment's delay.
+        var shownOpen by remember { mutableStateOf(open) }
+        LaunchedEffect(open) { if (open.size < shownOpen.size) kotlinx.coroutines.delay(700); shownOpen = open }
+        if (shownOpen.isNotEmpty()) Card(Modifier.smoothSize(), padding = 16.dp, gap = 4.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                CardTitle(tr("Открытые задачи"), Modifier.weight(1f))
+                Tag(shownOpen.size.toString())
+            }
+            shownOpen.forEachIndexed { i, (mt, e, a) ->
+                val now = data.meetings.firstOrNull { it.id == mt.id } ?: mt
+                ActionRow(now, a, Modifier.appear(i, "open-actions"), under = e?.title?.ifBlank { null } ?: tr("Встреча")) { m.openMeeting(mt.eventId, "meetings") }
+            }
+        }
         Card {
             list.forEachIndexed { i, (mt, e) ->
                 Column(
@@ -159,7 +173,7 @@ fun MeetingsScreen() {
                     BasicText(e?.title?.ifBlank { null } ?: tr("Встреча"), style = TaktType.bodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicText(
                         listOfNotNull(e?.let { Ru.dayMonth(it.date) + (if (it.date.year != m.today.year) " " + it.date.year else "") }, Meetings.duration(mt.seconds).takeIf { mt.seconds > 0 },
-                            mt.summary?.actions?.size?.takeIf { it > 0 }?.let { Ru.plural(it, Ru.ACTIONS) }).joinToString(" · "),
+                            mt.openActions.size.takeIf { it > 0 }?.let { Ru.plural(it, Ru.ACTIONS) }).joinToString(" · "),
                         style = TaktType.small.copy(color = c.muted),
                     )
                     val line = mt.summary?.takeaways?.firstOrNull() ?: mt.summary?.summary?.ifBlank { null } ?: mt.text
@@ -253,15 +267,29 @@ private fun Summary(mt: Meeting) {
         CardTitle(tr("Главное"))
         s.takeaways.forEach { Bullet(it, dark = true) }
     }
-    if (s.actions.isNotEmpty()) Card(Modifier.appear(2, s), padding = 16.dp) {
-        CardTitle(tr("Задачи"))
-        s.actions.forEach { a ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).border(2.dp, c.line, RoundedCornerShape(5.dp)))
-                BasicText(a, style = TaktType.body, modifier = Modifier.weight(1f))
-                IconButton(TaktIcon.Calendar, tr("В календарь: {0}", a), { m.actionToCalendar(a) }, style = IconStyle.Plain, tint = c.accentText)
-            }
+    if (s.actions.isNotEmpty()) Card(Modifier.appear(2, s), padding = 16.dp, gap = 4.dp) {
+        CardTitle(tr("Задачи"), Modifier.padding(bottom = 8.dp))
+        s.actions.forEach { a -> ActionRow(mt, a) }
+    }
+}
+
+/** A task of a meeting: a circle to tick it off, its text (struck through when done), and «в календарь». */
+@Composable
+private fun ActionRow(mt: Meeting, a: String, modifier: Modifier = Modifier, under: String? = null, onOpen: (() -> Unit)? = null) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    val done = a in mt.doneActions
+    val ink by animateColorAsState(if (done) c.muted else c.ink, if (LocalTaktSettings.current.reduceMotion) snap() else tween(300), label = "action")
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        DoneCircle(done, gray = false, title = a, onToggle = { m.toggleAction(mt.id, a) })
+        Column(
+            Modifier.weight(1f).then(if (onOpen != null) Modifier.clip(RoundedCornerShape(Radius.inner)).tactile(RoundedCornerShape(Radius.inner), label = tr("Открыть встречу"), scale = 1f, onClick = onOpen) else Modifier)
+                .padding(vertical = 4.dp, horizontal = 4.dp),
+        ) {
+            BasicText(a, style = TaktType.body.copy(color = ink, textDecoration = if (done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null))
+            under?.let { BasicText(it, style = TaktType.small.copy(color = c.muted), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
+        if (!done) IconButton(TaktIcon.Calendar, tr("В календарь: {0}", a), { m.actionToCalendar(a) }, style = IconStyle.Plain, tint = c.accentText)
     }
 }
 

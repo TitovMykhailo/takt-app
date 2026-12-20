@@ -1208,6 +1208,21 @@ class AppModel(
         }
     }
 
+    /** Ticks a task of a meeting off (or back on). */
+    fun toggleAction(meetingId: String, action: String) {
+        scope.launch {
+            var nowDone = false
+            repo.update { d ->
+                d.copy(meetings = d.meetings.map { mt ->
+                    if (mt.id != meetingId) mt
+                    else if (action in mt.doneActions) mt.copy(doneActions = mt.doneActions - action)
+                    else { nowDone = true; mt.copy(doneActions = mt.doneActions + action) }
+                })
+            }
+            if (nowDone) sound(app.takt.platform.Sound.Done)
+        }
+    }
+
     /** A task from the meeting goes through the usual phrase review, so its day and time are checked. */
     fun actionToCalendar(text: String) {
         phrase = text

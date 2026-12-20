@@ -824,5 +824,7 @@ internal object En {
         "Слушать с {0}" to "Listen from {0}",
         "Слушать" to "Listen",
         "Скорость {0}" to "Speed {0}",
+        "Открытые задачи" to "Open tasks",
+        "Открыть встречу" to "Open meeting",
     )
 }

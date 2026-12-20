@@ -215,7 +215,12 @@ data class Meeting(
     val summary: MeetingSummary? = null,
     /** Notes written by hand during the meeting (Apple Pencil), already turned into text. */
     val handNotes: String = "",
+    /** The tasks of [summary] already done (their text). */
+    val doneActions: List<String> = emptyList(),
 ) {
+    /** Tasks of the meeting not done yet. */
+    val openActions: List<String> get() = summary?.actions.orEmpty().filter { it !in doneActions }
+
     val text: String get() = pieces.joinToString(" ") { it.text.trim() }.trim()
 }
 

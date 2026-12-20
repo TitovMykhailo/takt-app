@@ -97,7 +97,9 @@ class ScreenshotTest {
     }
     @Test fun meetingsList() = shoot("32-meetings", phone = true) { m ->
         m.openMeeting(m.firstId("Планёрка"), "x"); Thread.sleep(150); m.startRecording()
-        Thread.sleep(200); m.stopRecording(); Thread.sleep(300); m.back(); m.nav.push(Route.Meetings)
+        Thread.sleep(200); m.stopRecording(); Thread.sleep(300)
+        m.meeting()?.let { mt -> mt.summary?.actions?.firstOrNull()?.let { m.toggleAction(mt.id, it) } }; Thread.sleep(200)
+        m.back(); m.nav.push(Route.Meetings)
     }
     @Test fun meetingFromFile() = shoot("32-meeting-file", phone = true) { m ->
         m.receiveAudio("Планёрка_март.m4a", ByteArray(4000) { 2 }); Thread.sleep(400); m.transcribing = 50 to 140

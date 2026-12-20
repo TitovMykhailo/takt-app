@@ -288,6 +288,15 @@ class ComfortTest {
         waitUntil(timeoutMillis = 5_000) { rec.filesRead == 2 && m.transcribing == null }
         assertEquals(3, m.meeting()!!.pieces.size)
         onNodeWithText("Расшифровать заново", useUnmergedTree = true).assertExists()
+        // A task ticked off leaves the open ones and shows as done in the shared notes.
+        waitUntil(timeoutMillis = 10_000) { m.meeting()?.summary != null }
+        val first = m.meeting()!!.openActions.first()
+        val before = m.meeting()!!.openActions.size
+        m.toggleAction(m.meeting()!!.id, first)
+        waitUntil(timeoutMillis = 5_000) { m.meeting()!!.openActions.size == before - 1 }
+        assertTrue(app.takt.logic.Meetings.markdown(m.meeting()!!, null).contains("- [x] $first"))
+        m.toggleAction(m.meeting()!!.id, first)
+        waitUntil(timeoutMillis = 5_000) { m.meeting()!!.openActions.size == before }
     }
 
     @Test
