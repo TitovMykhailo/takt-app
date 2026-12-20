@@ -363,7 +363,7 @@ private fun PhoneAiCard(ai: app.takt.domain.contracts.PhoneAi) {
             app.takt.domain.contracts.PhoneAiState.Missing, null -> {
                 Note(tr("Русский, украинский, английский. Без интернета и бесплатно."), Modifier.padding(horizontal = 4.dp))
                 PrimaryButton(tr("Скачать · {0}", sizeText(ai.megabytes)), m::downloadPhoneAi)
-                Note(tr("Один раз, лучше по Wi-Fi"), Modifier.padding(horizontal = 4.dp))
+                Note(tr("Один раз, только по Wi-Fi. Потом работает без интернета"), Modifier.padding(horizontal = 4.dp))
             }
             is app.takt.domain.contracts.PhoneAiState.Downloading -> {
                 val f = st.fraction.coerceIn(0f, 1f)
@@ -372,7 +372,8 @@ private fun PhoneAiCard(ai: app.takt.domain.contracts.PhoneAi) {
                         .semantics { progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(f, 0f..1f) },
                 ) { Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(c.accent)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Note(tr("Скачиваю… {0} %", (f * 100).toInt().toString()), Modifier.weight(1f).padding(horizontal = 4.dp))
+                    // Wi-Fi only: at 0 % it may be waiting for Wi-Fi; the line is true either way.
+                    Note(if (f <= 0f) tr("Скачается по Wi-Fi, приложение можно закрыть") else tr("Скачиваю… {0} %", (f * 100).toInt().toString()), Modifier.weight(1f).padding(horizontal = 4.dp))
                     BasicText(tr("Отменить"), style = TaktType.smallStrong.copy(color = c.accentText),
                         modifier = Modifier.clip(RoundedCornerShape(Radius.capsule)).tactile(RoundedCornerShape(Radius.capsule), label = tr("Отменить"), scale = 1f) { m.cancelPhoneAi() }.padding(8.dp))
                 }

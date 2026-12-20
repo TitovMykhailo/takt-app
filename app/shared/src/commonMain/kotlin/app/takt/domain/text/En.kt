@@ -802,5 +802,7 @@ internal object En {
         "Нет доступа к звуку компьютера: Системные настройки → Конфиденциальность и безопасность → Запись экрана и системного звука → включи «Такт», потом открой его заново." to "No access to the computer's sound: System Settings → Privacy & Security → Screen & System Audio Recording → turn on Takt, then open it again.",
         "Ищу…" to "Searching…",
         "ИИ не ответил — итоги собраны на телефоне. «Написать пересказ» попробует ещё раз." to "The AI did not answer — the takeaways were made on the phone. “Write a retelling” tries again.",
+        "Скачается по Wi-Fi, приложение можно закрыть" to "Downloads over Wi-Fi; you can close the app",
+        "Один раз, только по Wi-Fi. Потом работает без интернета" to "Once, over Wi-Fi only. Then it works offline",
     )
 }

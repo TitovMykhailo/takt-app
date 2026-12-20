@@ -25,6 +25,9 @@ final class LlamaBridge: NSObject, IosPhoneAiBridge, URLSessionDownloadDelegate 
         // A background session keeps downloading when the app is in the background.
         let cfg = URLSessionConfiguration.background(withIdentifier: "app.takt.model")
         cfg.isDiscretionary = false
+        // 1.1 GB: only over Wi-Fi and not in Low Data Mode; on mobile data the download waits for Wi-Fi.
+        cfg.allowsExpensiveNetworkAccess = false
+        cfg.allowsConstrainedNetworkAccess = false
         cfg.sessionSendsLaunchEvents = true
         session = URLSession(configuration: cfg, delegate: self, delegateQueue: .main)
         // A download started before the app was closed goes on.
