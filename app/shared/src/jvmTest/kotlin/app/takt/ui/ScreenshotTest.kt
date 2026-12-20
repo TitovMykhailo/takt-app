@@ -82,6 +82,8 @@ class ScreenshotTest {
             m.repo.update { d -> d.copy(events = d.events + Fixtures.event("Позвонить в банк", null, 15, date = y) + Fixtures.event("Отчёт клиенту", 20 * 60, 60, date = y) + Fixtures.event("Купить подарок", null, 30, date = app.takt.domain.time.Days.shift(m.today, -2))) }
         }
     }
+    @Test fun dayAnswer() = shoot("02-day-answer", phone = true) { m -> m.phrase = "Когда я свободен сегодня?"; m.parsePhrase() }
+    @Test fun dayAgenda() = shoot("02-day-agenda", phone = true) { m -> m.phrase = "Что у меня сегодня?"; m.parsePhrase() }
     @Test fun meetingExample() = shoot("32-meeting-example", phone = true, height = 2200) { m -> m.openExampleMeeting() }
     @Test fun day() = listOf(320, 375, 390, 430).forEach { w -> shoot("02-day-$w", width = w) }
     @Test fun dayDark() = shoot("02-day-dark", dark = true)

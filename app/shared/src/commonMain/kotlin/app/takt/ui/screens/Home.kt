@@ -6,6 +6,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
@@ -113,6 +114,7 @@ fun DayScreen(modifier: Modifier = Modifier) {
             IconButton(TaktIcon.Plan, tr("Спланировать день"), { m.openPlan("plan") }, Modifier.returnFocus("plan"))
         }
         WeekStrip(day, m.today, data.events.map { it.date }.toSet(), onPick = { m.day = it }, load = remember(data.events) { app.takt.logic.Load.minutes(data.events) })
+        m.answer?.takeIf { it.date == day }?.let { Answer(it, list) }
         // «Не успел раньше»: what the last days left undone, on today only.
         if (day == m.today) {
             val left = remember(data, m.today) { m.leftovers }
@@ -174,6 +176,59 @@ private fun MeetingIntro() {
         )
         PrimaryButton(tr("Записать встречу"), { m.openMeeting(null, "intro") }, icon = TaktIcon.Mic)
         TextAction(tr("Посмотреть пример"), m::openExampleMeeting, Modifier.align(Alignment.CenterHorizontally), color = Palette.onPaint, icon = TaktIcon.Play)
+    }
+}
+
+/** The answer to a question by voice: free windows of the day (tap one to plan there) or what is planned. */
+@Composable
+private fun Answer(q: app.takt.logic.Ask.Question, list: List<app.takt.domain.model.TaktEvent>) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    val label = when (q.date) {
+        m.today -> tr("Сегодня")
+        app.takt.domain.time.Days.shift(m.today, 1) -> tr("Завтра")
+        else -> Ru.weekday(q.date)
+    } + ", " + Ru.dayMonth(q.date)
+    Column(
+        Modifier.fillMaxWidth().appear(0, "answer-${q.kind}-${q.date}").smoothSize().card(color = Palette.fill(EventColor.Lime)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                BasicText(
+                    if (q.kind == app.takt.logic.Ask.Kind.Free) tr("Свободное время") else tr("В планах"),
+                    style = TaktType.h3.copy(color = Palette.onPaint), modifier = Modifier.semantics { heading() },
+                )
+                BasicText(label, style = TaktType.small.copy(color = Palette.onPaint2))
+            }
+            IconButton(TaktIcon.Close, tr("Скрыть"), { m.answer = null }, style = IconStyle.Plain, tint = Palette.onPaint2)
+        }
+        when (q.kind) {
+            app.takt.logic.Ask.Kind.Free -> {
+                val windows = remember(m.data.value, q) { m.freeWindows(q.date) }
+                if (windows.isEmpty()) BasicText(tr("Свободных окон нет — день плотный."), style = TaktType.body.copy(color = Palette.onPaint))
+                windows.forEach { w ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.7f))
+                            .clickable(onClickLabel = tr("Запланировать")) { m.planAt(q.date, w.start) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(Ru.time(w.start) + "–" + Ru.time(w.end), style = TaktType.bodyStrong.copy(color = Palette.onPaint), modifier = Modifier.weight(1f))
+                        BasicText(Ru.duration(w.minutes), style = TaktType.small.copy(color = Palette.onPaint2))
+                        Icon(TaktIcon.Plus, Palette.onPaint, 18.dp, Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+            app.takt.logic.Ask.Kind.Agenda -> {
+                if (list.isEmpty()) BasicText(tr("Ничего не запланировано — день свободен."), style = TaktType.body.copy(color = Palette.onPaint))
+                else BasicText(
+                    tr("{0}, первое — {1}", Ru.plural(list.size, Ru.TASKS), list.firstOrNull { it.startMinute != null }?.let { Ru.time(it.startMinute!!) + " " + it.title } ?: list.first().title),
+                    style = TaktType.body.copy(color = Palette.onPaint),
+                )
+                val free = remember(m.data.value, q) { m.freeWindows(q.date).sumOf { it.minutes } }
+                if (list.isNotEmpty()) BasicText(tr("Свободно: {0}", Ru.duration(free)), style = TaktType.small.copy(color = Palette.onPaint2))
+            }
+        }
     }
 }
 

@@ -1819,6 +1819,22 @@ class AppModel(
 
     var phrase by mutableStateOf("")
     var voiceError by mutableStateOf<String?>(null)
+
+    /** The question last asked by voice («Когда я свободен в пятницу?»); its day shows the answer on top. */
+    var answer by mutableStateOf<app.takt.logic.Ask.Question?>(null)
+
+    /** Free windows of [date] for the answer; today they start from now. */
+    fun freeWindows(date: LocalDate): List<app.takt.logic.Ask.Window> =
+        app.takt.logic.Ask.free(cal.events, date, if (date == today) clock.minuteOfDay() else null)
+
+    /** A tap on a free window: the voice screen with its time filled in, on that day. */
+    fun planAt(date: LocalDate, minute: Int) {
+        day = date
+        answer = null
+        phrase = Ru.time(minute) + " "
+        voiceError = null
+        nav.push(Route.Voice, "answer")
+    }
     var listening by mutableStateOf(false)
         private set
     private var listenJob: Job? = null
@@ -1897,6 +1913,14 @@ class AppModel(
             phrase = ""
             nav.reset(Route.Day)
             scope.launch { keepNote(note) }
+            return
+        }
+        // «Когда я свободен в пятницу?», «Что у меня завтра?»: the day opens with the answer, nothing changes.
+        app.takt.logic.Ask.parse(phrase, today)?.let { q ->
+            phrase = ""
+            day = q.date
+            answer = q
+            nav.reset(Route.Day)
             return
         }
         // «Поставь фон мята» changes only the look, so it applies at once with «Отменить».

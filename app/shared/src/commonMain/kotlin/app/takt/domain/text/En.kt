@@ -878,5 +878,13 @@ internal object En {
         "Перенёс на сегодня: {0}" to "Moved to today: {0}",
         "Перенёс на сегодня: {0}. Время для части дел подберёт «Спланировать день»." to "Moved to today: {0}. “Plan the day” will find time for some of them.",
         "Отметил сделанными: {0}" to "Marked done: {0}",
+        "Свободное время" to "Free time",
+        "В планах" to "Planned",
+        "Свободных окон нет — день плотный." to "No free windows — a busy day.",
+        "Запланировать" to "Plan",
+        "Ничего не запланировано — день свободен." to "Nothing planned — the day is free.",
+        "{0}, первое — {1}" to "{0}, the first — {1}",
+        "Свободно: {0}" to "Free: {0}",
+        "Когда я свободен завтра?" to "When am I free tomorrow?",
     )
 }

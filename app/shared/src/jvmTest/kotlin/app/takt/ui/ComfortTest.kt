@@ -371,6 +371,27 @@ class ComfortTest {
     }
 
     @Test
+    fun askingWhenImFreeShowsTheWindowsAndATapPlansThere() = runComposeUiTest {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        val events = m.data.value.events.size
+        m.phrase = "Когда я свободен завтра?"
+        m.parsePhrase()
+        waitForIdle()
+        assertEquals(app.takt.domain.time.Days.shift(m.today, 1), m.day)
+        assertEquals(events, m.data.value.events.size)
+        onNodeWithText("Свободное время", useUnmergedTree = true).assertExists()
+        // Tomorrow is empty in the demo: one window, the whole day.
+        onNodeWithText("08:00–22:00", useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertEquals(app.takt.ui.nav.Route.Voice, m.nav.current)
+        assertEquals("08:00 ", m.phrase)
+    }
+
+    @Test
     fun theHomeScreenWidgetShowsTheLastMeetingAndOpensIt() = runComposeUiTest {
         val glances = mutableListOf<app.takt.platform.MeetingGlance?>()
         val live = object : app.takt.platform.LiveActivity {
