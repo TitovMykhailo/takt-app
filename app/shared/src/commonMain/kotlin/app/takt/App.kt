@@ -194,6 +194,7 @@ private fun ScreenFor(r: Route, wide: Boolean) {
         Route.Story -> StoryScreen()
         Route.Tik -> TikScreen()
         Route.Plus -> PlusScreen()
+        is Route.Focus -> FocusScreen(r.id)
         Route.Search -> SearchScreen()
         Route.Meeting -> MeetingScreen()
         Route.Meetings -> MeetingsScreen()

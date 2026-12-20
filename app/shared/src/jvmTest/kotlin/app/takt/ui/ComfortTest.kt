@@ -414,6 +414,26 @@ class ComfortTest {
     }
 
     @Test
+    fun theFocusTimerCountsDownTheCurrentTaskAndDoneClosesIt() = runComposeUiTest {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 20))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        // «Чтение» 9:00–10:00 is going on: 40 minutes left.
+        onNodeWithText("ещё 40 мин", useUnmergedTree = true).assertExists()
+        onNodeWithText("Фокус", useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertTrue(m.nav.current is app.takt.ui.nav.Route.Focus)
+        onNodeWithText("40:00", useUnmergedTree = true).assertExists()
+        onNodeWithText("+10 минут", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) { m.data.value.events.first { it.title == "Чтение" }.durationMin == 70 }
+        onNodeWithText("Готово", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) { m.data.value.events.first { it.title == "Чтение" }.done }
+        assertEquals(app.takt.ui.nav.Route.Day, m.nav.current)
+    }
+
+    @Test
     fun theHomeScreenWidgetShowsTheLastMeetingAndOpensIt() = runComposeUiTest {
         val glances = mutableListOf<app.takt.platform.MeetingGlance?>()
         val live = object : app.takt.platform.LiveActivity {

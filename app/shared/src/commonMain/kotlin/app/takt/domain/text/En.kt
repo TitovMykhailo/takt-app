@@ -892,5 +892,12 @@ internal object En {
         "Расставил по времени: {0}, без времени осталось {1}" to "Scheduled: {0}, {1} left without a time",
         "Расставить по времени" to "Fit into my day",
         "Добавить без времени" to "Add without a time",
+        "Сейчас" to "Now",
+        "Фокус" to "Focus",
+        "ещё {0}" to "{0} left",
+        "через {0}" to "in {0}",
+        "Время вышло" to "Time is up",
+        "Осталось {0}" to "{0} left",
+        "+10 минут" to "+10 minutes",
     )
 }

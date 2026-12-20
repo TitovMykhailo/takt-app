@@ -21,7 +21,7 @@
 Скажи дела своими словами — Такт поставит их в день, напомнит и найдёт свободное время. Без регистрации, всё на телефоне.
 
 **Ключевые слова (98):**
-календарь,ежедневник,планировщик,расписание,задачи,напоминания,дела,органайзер,встречи,расшифровка
+календарь,ежедневник,планировщик,расписание,задачи,напоминания,дела,сдвг,фокус,встречи,расшифровка
 
 **Описание:**
 
@@ -30,7 +30,9 @@
 ГЛАВНОЕ
 • Скажи: «Завтра в 9 зарядка, в 5 забрать заказ» — оба дела уже в дне.
 • Такт напомнит вовремя.
-• Дела без времени сам расставит в свободные окна.
+• Сказал всё подряд — Такт сам расставит дела по свободным окнам.
+• «Сейчас» и таймер фокуса для текущего дела.
+• «Когда я свободен в пятницу?» — покажет окна.
 • Видно, какие дни перегружены.
 • Работает с Календарём iPhone: iCloud, Google, Outlook.
 
@@ -63,7 +65,7 @@
 Кажи справи своїми словами — Такт поставить їх у день, нагадає й знайде вільний час. Без реєстрації, усе на телефоні.
 
 **Ключові слова (96):**
-календар,щоденник,планувальник,розклад,задачі,нагадування,справи,органайзер,зустрічі,розшифровка
+календар,щоденник,планувальник,розклад,задачі,нагадування,справи,сдуг,фокус,зустрічі,розшифровка
 
 **Опис:**
 
@@ -72,7 +74,9 @@
 ГОЛОВНЕ
 • Скажи: «Завтра о 9 зарядка, о 5 забрати замовлення» — обидві справи вже в дні.
 • Такт нагадає вчасно.
-• Справи без часу сам розставить у вільні вікна.
+• Сказав усе підряд — Такт сам розставить справи у вільні вікна.
+• «Зараз» і таймер фокусу для поточної справи.
+• «Коли я вільний у п'ятницю?» — покаже вікна.
 • Видно, які дні перевантажені.
 • Працює з Календарем iPhone: iCloud, Google, Outlook.
 
@@ -105,7 +109,7 @@
 Say your plans in your own words — Takt puts them in your day, reminds you and finds free time. No sign-up, everything on your phone.
 
 **Keywords (92):**
-calendar,planner,schedule,tasks,reminders,todo,organizer,agenda,meetings,transcription,daily
+calendar,planner,schedule,tasks,reminders,todo,adhd,focus,timer,meetings,transcription,daily
 
 **Description:**
 
@@ -114,7 +118,9 @@ Takt runs your schedule. You talk — it plans.
 THE MAIN THING
 • Say “Tomorrow at 9 workout, at 5 pick up the order” — both are in your day.
 • Takt reminds you on time.
-• Tasks without a time go into your free slots.
+• Say everything at once — Takt fits it into your free slots.
+• “Now” and a focus timer for the current task.
+• “When am I free on Friday?” — see the windows.
 • See which days are overloaded.
 • Works with iPhone Calendar: iCloud, Google, Outlook.
 

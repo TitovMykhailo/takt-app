@@ -114,6 +114,7 @@ fun DayScreen(modifier: Modifier = Modifier) {
             IconButton(TaktIcon.Plan, tr("Спланировать день"), { m.openPlan("plan") }, Modifier.returnFocus("plan"))
         }
         WeekStrip(day, m.today, data.events.map { it.date }.toSet(), onPick = { m.day = it }, load = remember(data.events) { app.takt.logic.Load.minutes(data.events) })
+        if (day == m.today) NowStrip(list)
         m.answer?.takeIf { it.date == day }?.let { Answer(it, list) }
         // «Не успел раньше»: what the last days left undone, on today only.
         if (day == m.today) {

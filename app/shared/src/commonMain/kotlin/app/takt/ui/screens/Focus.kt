@@ -1,0 +1,164 @@
+package app.takt.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.takt.domain.model.TaktEvent
+import app.takt.domain.text.Ru
+import app.takt.domain.text.tr
+import app.takt.logic.Now
+import app.takt.ui.art.Icon
+import app.takt.ui.art.TaktIcon
+import app.takt.ui.art.icon
+import app.takt.ui.components.*
+import app.takt.ui.theme.*
+
+/** «12:05» or «1:02:05» from seconds. */
+private fun clock(seconds: Int): String {
+    val h = seconds / 3600
+    val m = seconds % 3600 / 60
+    val s = seconds % 60
+    fun two(n: Int) = n.toString().padStart(2, '0')
+    return if (h > 0) "$h:${two(m)}:${two(s)}" else "${two(m)}:${two(s)}"
+}
+
+/** The second of the day, refreshed every [everyMs]. */
+@Composable
+private fun ticking(everyMs: Long): State<Int> {
+    val m = LocalModel.current
+    return produceState(m.secondOfDay()) {
+        while (true) { value = m.secondOfDay(); kotlinx.coroutines.delay(everyMs) }
+    }
+}
+
+/**
+ * «Сейчас» on today: the event going on with the time left and a thin bar; a tap opens the focus timer.
+ * With nothing going on, the next event within two hours in one line.
+ */
+@Composable
+fun NowStrip(events: List<TaktEvent>) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    val second by ticking(20_000)
+    val minute = second / 60
+    val now = Now.current(events, m.today, minute)
+    if (now != null) {
+        val left = Now.secondsLeft(now, second)
+        val part = 1f - left / (now.durationMin * 60f)
+        Column(
+            Modifier.fillMaxWidth().appear(0, "now-${now.id}").card(color = Palette.fill(now.color))
+                .clickable(onClickLabel = tr("Фокус")) { m.openFocus(now.id, "now") }.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
+                    Icon(now.symbol.icon(), Palette.deep(now.color), 24.dp)
+                }
+                Column(Modifier.weight(1f)) {
+                    BasicText(tr("Сейчас"), style = TaktType.smallStrong.copy(color = Palette.onPaint2))
+                    BasicText(now.title, style = TaktType.h3.copy(color = Palette.onPaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(
+                    Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.8f)).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(TaktIcon.Play, Palette.onPaint, 14.dp)
+                    BasicText(tr("Фокус"), style = TaktType.smallStrong.copy(color = Palette.onPaint))
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.6f))) {
+                Box(Modifier.fillMaxWidth(part.coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(Palette.deep(now.color)))
+            }
+            BasicText(tr("ещё {0}", Ru.duration(maxOf(1, (left + 59) / 60))), style = TaktType.small.copy(color = Palette.onPaint2))
+        }
+        return
+    }
+    val next = Now.next(events, m.today, minute) ?: return
+    Row(
+        Modifier.fillMaxWidth().appear(0, "next-${next.id}").card().clickable { m.openDetail(next.id, "next") }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.deep(next.color)))
+        BasicText(
+            tr("Дальше: {0} в {1}", next.title, Ru.time(next.startMinute!!)),
+            style = TaktType.body.copy(color = c.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        BasicText(tr("через {0}", Ru.duration(next.startMinute - minute)), style = TaktType.small)
+    }
+}
+
+/** The focus timer: one event, the time left in a big ring, «Готово» and «+10 минут». Nothing else on screen. */
+@Composable
+fun FocusScreen(id: String) {
+    val m = LocalModel.current
+    val data by m.data.collectAsState()
+    val e = data.events.firstOrNull { it.id == id }
+    if (e == null || e.startMinute == null) { LaunchedEffect(Unit) { m.back() }; return }
+    val second by ticking(1_000)
+    // The timer stays in sight: the screen does not dim while it is open.
+    DisposableEffect(Unit) { m.services.keepAwake(true); onDispose { m.services.keepAwake(false) } }
+    val total = e.durationMin * 60
+    // Before the start the timer shows the whole length; after the end it says the time is up.
+    val left = if (second < e.startMinute * 60) total else Now.secondsLeft(e, second)
+    val part = 1f - left / total.toFloat()
+    val ink = Palette.onPaint
+    val track = Color.White.copy(alpha = 0.55f)
+    val arc = Palette.deep(e.color)
+    Column(
+        Modifier.fillMaxSize().background(Palette.fill(e.color)).safeDrawingPadding().padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(TaktIcon.Close, tr("Закрыть"), m::back, style = IconStyle.Card)
+            Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(280.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = 18.dp.toPx()
+                val inset = w / 2
+                val size = Size(this.size.width - w, this.size.height - w)
+                drawArc(track, 0f, 360f, false, Offset(inset, inset), size, style = Stroke(w))
+                drawArc(arc, -90f, 360f * part.coerceIn(0f, 1f), false, Offset(inset, inset), size, style = Stroke(w, cap = StrokeCap.Round))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(e.symbol.icon(), arc, 32.dp)
+                BasicText(
+                    if (left == 0) tr("Время вышло") else clock(left),
+                    style = TaktType.title.copy(color = ink, fontSize = if (left == 0) 28.sp else 52.sp, textAlign = TextAlign.Center),
+                    modifier = Modifier.semantics { contentDescription = if (left == 0) tr("Время вышло") else tr("Осталось {0}", Ru.duration(maxOf(1, (left + 59) / 60))); liveRegion = LiveRegionMode.Polite },
+                )
+                BasicText(Ru.range(e), style = TaktType.small.copy(color = Palette.onPaint2))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        BasicText(e.title, style = TaktType.h2.copy(color = ink, textAlign = TextAlign.Center), modifier = Modifier.semantics { heading() })
+        Spacer(Modifier.weight(1f))
+        Column(Modifier.widthIn(max = 540.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(tr("Готово"), { m.finishFocus(id) }, icon = TaktIcon.Tick)
+            TextAction(tr("+10 минут"), { m.extendFocus(id) }, Modifier.align(Alignment.CenterHorizontally), color = ink)
+        }
+    }
+}

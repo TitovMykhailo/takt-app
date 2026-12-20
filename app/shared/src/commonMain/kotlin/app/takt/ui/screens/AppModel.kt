@@ -837,6 +837,28 @@ class AppModel(
     var cheers by mutableStateOf(0)
         private set
 
+    // ---------- now and focus ----------
+
+    /** Seconds since midnight now, for the timers. */
+    fun secondOfDay(): Int = clock.localNow().let { it.hour * 3600 + it.minute * 60 + it.second }
+
+    fun openFocus(id: String, from: String) = nav.push(Route.Focus(id), from)
+
+    /** «Готово» in the focus timer: the event is done, with the sound and the day's joy. */
+    fun finishFocus(id: String) {
+        val e = byId(id)
+        if (e != null && !e.done) toggleDone(id)
+        back()
+    }
+
+    /** «+10 минут»: the event goes on longer (the next ones do not move). */
+    fun extendFocus(id: String, minutes: Int = 10) {
+        scope.launch {
+            repo.update { d -> d.copy(events = d.events.map { if (it.id == id) it.copy(durationMin = (it.durationMin + minutes).coerceAtMost(1440 - (it.startMinute ?: 0))) else it }) }
+            sound(app.takt.platform.Sound.Added)
+        }
+    }
+
     fun toggleDone(id: String) {
         val e = byId(id) ?: return
         scope.launch {

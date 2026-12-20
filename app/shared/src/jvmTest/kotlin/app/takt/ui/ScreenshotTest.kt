@@ -37,11 +37,13 @@ class ScreenshotTest {
         phone: Boolean = false,
         /** The phone's language: with the setting «auto» it picks the interface and the demo day's language. */
         system: String = "ru",
+        /** The time on the phone. */
+        at: Pair<Int, Int> = 8 to 0,
         setup: (AppModel) -> Unit = {},
     ) {
         val services = PlatformServices(
             PlatformStorage(MemoryDocumentStore(document), MemoryBlobStore(), "Данные хранятся только на этом устройстве, в памяти приложения."),
-            clock = Fixtures.clock(8, 0),
+            clock = Fixtures.clock(at.first, at.second),
             // A phone-like set of services for the screens that exist only there.
             sound = if (phone) app.takt.platform.SoundPlayer { _, _ -> } else null,
             reminders = if (phone) PhoneReminders else null,
@@ -85,6 +87,8 @@ class ScreenshotTest {
     @Test fun dayAnswer() = shoot("02-day-answer", phone = true) { m -> m.phrase = "Когда я свободен сегодня?"; m.parsePhrase() }
     @Test fun dayAgenda() = shoot("02-day-agenda", phone = true) { m -> m.phrase = "Что у меня сегодня?"; m.parsePhrase() }
     @Test fun reviewArrange() = shoot("06-review-arrange", phone = true) { m -> m.phrase = "Завтра купить молоко. Позвонить маме. Написать отчёт на час"; m.parsePhrase(); Thread.sleep(300) }
+    @Test fun dayNow() = shoot("02-day-now", phone = true, at = 9 to 20)
+    @Test fun focus() = shoot("40-focus", phone = true, at = 9 to 20) { m -> m.openFocus(m.firstId("Чтение"), "x") }
     @Test fun meetingExample() = shoot("32-meeting-example", phone = true, height = 2200) { m -> m.openExampleMeeting() }
     @Test fun day() = listOf(320, 375, 390, 430).forEach { w -> shoot("02-day-$w", width = w) }
     @Test fun dayDark() = shoot("02-day-dark", dark = true)

@@ -27,6 +27,8 @@ sealed interface Route {
     data object Review : Route { override val key = "review" }
     data object Edit : Route { override val key = "edit" }
     data class Detail(val id: String) : Route { override val key = "detail" }
+    /** The focus timer of one event. */
+    data class Focus(val id: String) : Route { override val key = "focus" }
     data object Files : Route { override val key = "files" }
     data object Stickers : Route { override val key = "stickers" }
     data object Scan : Route { override val key = "scan" }
