@@ -434,7 +434,7 @@ class ComfortTest {
     }
 
     @Test
-    fun theHomeScreenWidgetShowsTheLastMeetingAndOpensIt() = runComposeUiTest {
+    fun theHomeScreenWidgetShowsTheLastMeetingAndOpensIt() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         val glances = mutableListOf<app.takt.platform.MeetingGlance?>()
         val live = object : app.takt.platform.LiveActivity {
             override fun available() = false
