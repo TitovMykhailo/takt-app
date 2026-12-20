@@ -89,6 +89,7 @@ class AndroidPlatform(private val activity: ComponentActivity) {
                 PickKind.Calendar ->
                     listOfNotNull(launch(openDoc, arrayOf("text/calendar", "text/x-vcalendar", "application/octet-stream", "text/plain")) as? Uri)
                 PickKind.Photo -> listOfNotNull(pickPhotoOrCamera())
+                PickKind.Audio -> listOfNotNull(launch(openDoc, arrayOf("audio/*")) as? Uri)
             }
             return withContext(Dispatchers.IO) { uris.mapNotNull(::read) }
         }
