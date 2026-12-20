@@ -110,10 +110,70 @@ class MacCapture(private val helper: File) : MeetingRecorder {
 
     companion object {
         /** The helper next to the app's resources on a Mac (Compose puts them in compose.application.resources.dir). */
-        fun find(): MacCapture? {
+        fun find(): MacCapture? = helper()?.let { MacCapture(it) }
+
+        fun helper(): File? {
             if (!System.getProperty("os.name").startsWith("Mac")) return null
             val dir = System.getProperty("compose.application.resources.dir") ?: return null
-            return File(dir, "takt-capture").takeIf { it.canExecute() }?.let { MacCapture(it) }
+            return File(dir, "takt-capture").takeIf { it.canExecute() }
         }
     }
 }
+
+/** The meeting player on a Mac: `takt-capture --play` (AVAudioPlayer) reports where it is five times a second. */
+class MacPlayer(private val helper: File) : app.takt.domain.contracts.SoundPlayer {
+    private var process: Process? = null
+    private var file: File? = null
+    @Volatile private var at = 0.0
+    @Volatile private var on = false
+    /** Reports sent before the last command reached the helper are stale: skipped for a moment. */
+    @Volatile private var commandAt = 0L
+
+    override suspend fun load(bytes: ByteArray, name: String): Double? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        close()
+        val ext = name.substringAfterLast('.', "m4a").take(8).ifBlank { "m4a" }
+        val f = File.createTempFile("takt-play-", ".$ext").apply { writeBytes(bytes) }
+        file = f
+        val p = ProcessBuilder(helper.absolutePath, "--play", f.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        process = p
+        val json = Json { ignoreUnknownKeys = true }
+        val lines = p.inputStream.bufferedReader()
+        val first = kotlinx.coroutines.withTimeoutOrNull(5_000) { kotlinx.coroutines.runInterruptible { lines.readLine() } }
+        val o = first?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        val length = o?.takeIf { it["e"]?.jsonPrimitive?.content == "loaded" }?.get("d")?.jsonPrimitive?.content?.toDoubleOrNull()
+        if (length == null) { close(); return@withContext null }
+        at = 0.0; on = false
+        Thread {
+            runCatching {
+                for (line in lines.lineSequence()) {
+                    val e = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
+                    if (e["e"]?.jsonPrimitive?.content == "pos" && System.currentTimeMillis() - commandAt > 500) {
+                        at = e["t"]?.jsonPrimitive?.content?.toDoubleOrNull() ?: at
+                        on = e["on"]?.jsonPrimitive?.content == "true"
+                    }
+                }
+            }
+            on = false
+        }.apply { isDaemon = true }.start()
+        length
+    }
+
+    private fun send(command: String) {
+        val p = process ?: return
+        runCatching { p.outputStream.write((command + "\n").toByteArray()); p.outputStream.flush() }
+    }
+
+    override fun play(fromSecond: Double, rate: Float) { commandAt = System.currentTimeMillis(); at = fromSecond; on = true; send("play $fromSecond $rate") }
+    override fun pause() { commandAt = System.currentTimeMillis(); on = false; send("pause") }
+    override fun position(): Double = at
+    override fun isPlaying(): Boolean = on
+
+    override fun close() {
+        send("close")
+        process?.let { p -> if (p.isAlive) p.destroy() }
+        process = null
+        file?.delete(); file = null
+        on = false
+    }
+}
+

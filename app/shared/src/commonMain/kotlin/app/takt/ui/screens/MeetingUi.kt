@@ -1,6 +1,10 @@
 package app.takt.ui.screens
 
 import androidx.compose.animation.core.*
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -48,6 +52,8 @@ fun MeetingScreen() {
         return
     }
     val audio = remember(mt, data) { if (m.canTranscribe) m.meetingAudio(mt, data) else emptyList() }
+    // The sound stops when the meeting closes.
+    DisposableEffect(mt.id) { onDispose { m.stopPlayback() } }
     val reading = m.transcribing
     val bottom: (@Composable () -> Unit)? = when {
         reading != null || mt.pieces.isNotEmpty() -> null
@@ -83,7 +89,8 @@ fun MeetingScreen() {
         }
         HandNotes(mt)
         Transcript(mt)
-        if (mt.audio.isNotEmpty()) NavRow(
+        if (mt.audio.isNotEmpty() && reading == null && m.canPlay) Player(mt)
+        else if (mt.audio.isNotEmpty()) NavRow(
             TaktIcon.Play, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Аудио"), Meetings.duration(mt.seconds),
             { m.openAttachment(Attachment.File(mt.audio, tr("Запись встречи") + ".m4a", mt.audioMime, mt.audioSize)) },
         )
@@ -297,16 +304,81 @@ private fun Ask(mt: Meeting) {
     }
 }
 
+/**
+ * One piece of the transcript. Where the sound can play, a tap plays it from this second; the piece being heard
+ * is tinted with the accent (a marked one keeps its yellow).
+ */
 @Composable
-private fun Line(p: app.takt.domain.model.MeetingPiece, marked: Boolean, modifier: Modifier = Modifier) {
+private fun Line(p: app.takt.domain.model.MeetingPiece, marked: Boolean, modifier: Modifier = Modifier, now: Boolean = false) {
+    val m = LocalModel.current
     val c = LocalTaktColors.current
+    val canPlay = m.canPlay && m.meeting()?.audio?.isNotEmpty() == true
+    val tint by animateColorAsState(
+        when { now -> c.accent.copy(alpha = 0.12f); marked -> Palette.fill(EventColor.Yellow).copy(alpha = 0.45f); else -> Color.Transparent },
+        if (LocalTaktSettings.current.reduceMotion) snap() else tween(350), label = "line",
+    )
+    val shape = RoundedCornerShape(Radius.inner)
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.inner)).background(if (marked) Palette.fill(EventColor.Yellow).copy(alpha = 0.45f) else Color.Transparent)
+        modifier.fillMaxWidth().clip(shape).background(tint)
+            .then(if (canPlay) Modifier.tactile(shape, label = tr("Слушать с {0}", Meetings.clock(p.at)), scale = 1f) { m.playMeeting(p.at.toDouble()) } else Modifier)
             .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        BasicText(Meetings.clock(p.at), style = TaktType.small.copy(color = c.muted), modifier = Modifier.widthIn(min = 40.dp))
+        BasicText(Meetings.clock(p.at), style = TaktType.small.copy(color = if (now) c.accentText else c.muted), modifier = Modifier.widthIn(min = 40.dp))
         BasicText(p.text, style = TaktType.body, modifier = Modifier.weight(1f))
+    }
+}
+
+/** The piece heard now: the last one that started before the player's second. */
+@Composable
+private fun heard(mt: Meeting): Int? {
+    val m = LocalModel.current
+    if (!m.playing && m.playAt <= 0.0) return null
+    val at = m.playAt
+    return mt.pieces.indexOfLast { it.at <= at + 0.5 }.takeIf { it >= 0 }?.let { mt.pieces[it].at }
+}
+
+/** «Аудио»: play and pause, a line to move along, the time, and the speed in one button. */
+@Composable
+private fun Player(mt: Meeting) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    val total = if (m.playTotal > 0) m.playTotal else mt.seconds.toDouble()
+    val f = if (total > 0) (m.playAt / total).toFloat().coerceIn(0f, 1f) else 0f
+    Card(padding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconButton(if (m.playing) TaktIcon.Pause else TaktIcon.Play, if (m.playing) tr("Пауза") else tr("Слушать"), m::togglePlayback, style = IconStyle.Accent)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                var width by remember { mutableStateOf(1) }
+                Box(
+                    Modifier.fillMaxWidth().height(28.dp).onSizeChanged { width = it.width.coerceAtLeast(1) }
+                        .pointerInput(total) { detectTapGestures { o -> if (total > 0) m.playMeeting(total * (o.x / width).coerceIn(0f, 1f)) } }
+                        .semantics {
+                            progressBarRangeInfo = ProgressBarRangeInfo(f, 0f..1f)
+                            contentDescription = tr("Аудио")
+                        },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(Radius.capsule)).background(c.sunken)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(c.accent))
+                    }
+                    Box(Modifier.fillMaxWidth(f).padding(end = 0.dp), contentAlignment = Alignment.CenterEnd) {
+                        Box(Modifier.size(12.dp).clip(CircleShape).background(c.accent))
+                    }
+                }
+                Row {
+                    BasicText(Meetings.clock(m.playAt.toInt()), style = TaktType.small.copy(color = c.muted), modifier = Modifier.weight(1f))
+                    BasicText(Meetings.clock(total.toInt()), style = TaktType.small.copy(color = c.muted))
+                }
+            }
+            val rate = when (m.playRate) { 1.5f -> "1,5×"; 2f -> "2×"; else -> "1×" }.let { if (app.takt.domain.text.Lang.en) it.replace(',', '.') else it }
+            BasicText(
+                rate, style = TaktType.smallStrong.copy(color = c.accentText),
+                modifier = Modifier.clip(RoundedCornerShape(Radius.capsule)).background(c.sunken)
+                    .tactile(RoundedCornerShape(Radius.capsule), label = tr("Скорость {0}", rate)) { m.cyclePlayRate() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 
@@ -339,9 +411,15 @@ private fun Transcript(mt: Meeting) {
             Tag(Ru.plural(mt.pieces.size, Ru.PIECES))
             Icon(if (open) TaktIcon.Down else TaktIcon.Right, c.muted, 20.dp)
         }
-        val shown = if (open) mt.pieces else mt.pieces.take(2)
-        shown.forEach { p -> Line(p, mt.marks.any { it in (p.at - 20)..(p.at + 70) }) }
-        if (!open && mt.pieces.size > 2) Note(tr("…ещё {0}", mt.pieces.size - 2), Modifier.padding(horizontal = 4.dp))
+        val now = heard(mt)
+        // While listening, the closed transcript shows the piece being heard and the next one.
+        val shown = when {
+            open -> mt.pieces
+            now != null -> mt.pieces.indexOfFirst { it.at == now }.let { i -> mt.pieces.subList(i, (i + 2).coerceAtMost(mt.pieces.size)) }
+            else -> mt.pieces.take(2)
+        }
+        shown.forEach { p -> Line(p, mt.marks.any { it in (p.at - 20)..(p.at + 70) }, now = p.at == now) }
+        if (!open && mt.pieces.size > shown.size) Note(tr("…ещё {0}", mt.pieces.size - shown.size), Modifier.padding(horizontal = 4.dp))
     }
 }
 

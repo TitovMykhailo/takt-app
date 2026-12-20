@@ -4,7 +4,8 @@
 // both are mixed into one .m4a. Takt (the JVM app) starts this program and talks to it in lines:
 //   stdin:  pause | resume | stop
 //   stdout: JSON, one object a line: started, partial, piece, level, audio, error, done.
-// `takt-capture --file <locale> <path>` turns a sound file into text instead (piece, progress, error, done).
+// `takt-capture --file <locale> <path>` turns a sound file into text instead (piece, progress, error, done);
+// `takt-capture --play <path>` plays a recording (loaded, pos; input: play <s> <rate> | pause | close).
 // Build: swiftc -O -target arm64-apple-macos13.0 -o takt-capture TaktCapture.swift
 import AVFoundation
 import CoreMedia
@@ -372,7 +373,40 @@ func transcribe(locale: String, path: String) {
     }
 }
 
+/// `--play <sound file>`: the meeting player. Prints loaded (length) or error, then pos every 0.2 s;
+/// takes «play <second> <rate>», «pause», «close» on its input.
+func play(path: String) {
+    guard let player = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) else { emit(["e": "error", "code": 5]); emit(["e": "done"]); exit(0) }
+    player.enableRate = true
+    player.prepareToPlay()
+    emit(["e": "loaded", "d": player.duration])
+    let t = Timer(timeInterval: 0.2, repeats: true) { _ in emit(["e": "pos", "t": player.currentTime, "on": player.isPlaying]) }
+    RunLoop.main.add(t, forMode: .common)
+    DispatchQueue.global().async {
+        while let line = readLine() {
+            let parts = line.split(separator: " ")
+            DispatchQueue.main.async {
+                switch parts.first.map(String.init) ?? "" {
+                case "play":
+                    if parts.count >= 3, let at = Double(parts[1]), let rate = Float(parts[2]) {
+                        player.currentTime = max(0, min(at, player.duration)); player.rate = rate
+                    }
+                    player.play()
+                case "pause": player.pause()
+                case "close": player.stop(); emit(["e": "done"]); exit(0)
+                default: break
+                }
+            }
+        }
+        DispatchQueue.main.async { exit(0) }
+    }
+}
+
 let args = CommandLine.arguments
+if args.count >= 3 && args[1] == "--play" {
+    play(path: args[2])
+    RunLoop.main.run()
+}
 if args.count >= 4 && args[1] == "--file" {
     transcribe(locale: args[2], path: args[3])
     RunLoop.main.run()

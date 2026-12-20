@@ -68,6 +68,40 @@ final class MeetingBridge: NSObject, IosMeetingBridge {
 
     func stopTranscribing() { fileJob.cancel() }
 
+    // MARK: listening to a meeting
+
+    private var player: AVAudioPlayer?
+
+    func loadSound(data: Data) -> Double {
+        player?.stop()
+        guard let p = try? AVAudioPlayer(data: data) else { player = nil; return -1 }
+        p.enableRate = true
+        p.prepareToPlay()
+        player = p
+        return p.duration
+    }
+
+    func playSound(from: Double, rate: Float) {
+        guard let p = player, !running else { return }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio)
+        try? session.setActive(true)
+        p.currentTime = max(0, min(from, p.duration))
+        p.rate = rate
+        p.play()
+    }
+
+    func pauseSound() { player?.pause() }
+    func soundPosition() -> Double { player?.currentTime ?? 0 }
+    func soundPlaying() -> Bool { player?.isPlaying ?? false }
+
+    func closeSound() {
+        guard let p = player else { return }
+        p.stop()
+        player = nil
+        if !running { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    }
+
     func isAvailable(locale: String) -> Bool { SFSpeechRecognizer(locale: Locale(identifier: locale))?.isAvailable ?? false }
     func isOnDevice(locale: String) -> Bool { SFSpeechRecognizer(locale: Locale(identifier: locale))?.supportsOnDeviceRecognition ?? false }
 

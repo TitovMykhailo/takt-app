@@ -75,6 +75,18 @@ interface MeetingRecorder {
     fun transcribe(bytes: ByteArray, name: String, locale: String): Flow<MeetingEvent> = kotlinx.coroutines.flow.emptyFlow()
 }
 
+/** Plays one sound file of a meeting from any second (a transcript line starts it there). */
+interface SoundPlayer {
+    /** Loads a sound file; its length in seconds, or null when it cannot be played here. */
+    suspend fun load(bytes: ByteArray, name: String): Double?
+    fun play(fromSecond: Double, rate: Float)
+    fun pause()
+    /** Seconds from the start of the loaded file. */
+    fun position(): Double
+    fun isPlaying(): Boolean
+    fun close()
+}
+
 sealed interface MeetingEvent {
     data object Started : MeetingEvent
     /** What is being said now (not final). */

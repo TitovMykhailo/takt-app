@@ -55,6 +55,7 @@ enum class TaktIcon(val d: String, val solid: Boolean = false) {
     People("M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.3a4 4 0 0 1 0 7.4M22 21a7 7 0 0 0-4.5-6.5"),
     Link("m10 14 4-4m-3-3 3-3a4.3 4.3 0 0 1 6 6l-3 3m-4 4-3 3a4.3 4.3 0 0 1-6-6l3-3"),
     Play("M8 5.5v13l11-6.5z", solid = true),
+    Pause("M6.5 5h4v14h-4zM13.5 5h4v14h-4z", solid = true),
     Book("M5 2h13a1 1 0 0 1 1 1v14H7a1.5 1.5 0 0 0 0 3h12v2H7a4 4 0 0 1-4-4V4a2 2 0 0 1 2-2", solid = true),
     Sport("M5 4h3v16H5zM1.4 7H4v10H1.4zM9 10h6v4H9zM16 4h3v16h-3zM20 7h2.6v10H20z", solid = true),
     Screen("M2 3h20v14H2zM10 18h4v2h3v2H7v-2h3zM5 6v1h6V6z", solid = true),

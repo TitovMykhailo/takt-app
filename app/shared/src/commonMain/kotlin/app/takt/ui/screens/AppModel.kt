@@ -1016,6 +1016,7 @@ class AppModel(
         if (av is Availability.Unavailable) { recError = av.reason; return }
         val mt = meeting() ?: return
         if (recording) return
+        stopPlayback()
         val offset = mt.seconds
         recording = true; recPaused = false; recSeconds = offset; recPartial = ""; recError = null
         recFrom = clock.now().epochSeconds - offset
@@ -1232,6 +1233,115 @@ class AppModel(
         val e = byId(mt.eventId)
         val text = Meetings.markdown(mt, e)
         scope.launch { services.files.share(text.lines().take(12).joinToString("\n"), (e?.title ?: tr("Встреча")) + " " + Ru.numeric(e?.date ?: today) + ".md", "text/markdown", text.encodeToByteArray()) }
+    }
+
+    // ---------- listening to a meeting ----------
+
+    /** The meeting's sound is playing; [playAt] is the second of the whole meeting, [playTotal] its length. */
+    var playing by mutableStateOf(false)
+        private set
+    var playAt by mutableStateOf(0.0)
+        private set
+    var playTotal by mutableStateOf(0.0)
+        private set
+    var playRate by mutableStateOf(1f)
+        private set
+    /** The meeting whose sound is loaded, its parts with their lengths, and the part in the player now. */
+    private var playFor: String? = null
+    private var playParts: List<Pair<Attachment.File, Double>> = emptyList()
+    private var playPart = -1
+    private var playJob: Job? = null
+    private var playLoad: Job? = null
+
+    val canPlay: Boolean get() = services.player != null
+
+    /** The parts of the meeting's sound with their lengths (each loaded once to learn it). */
+    private suspend fun playParts(mt: app.takt.domain.model.Meeting): List<Pair<Attachment.File, Double>> {
+        if (playFor == mt.id && playParts.isNotEmpty()) return playParts
+        val player = services.player ?: return emptyList()
+        val parts = meetingAudio(mt).mapNotNull { f ->
+            val bytes = repo.blobs.get(f.blobId) ?: return@mapNotNull null
+            player.load(bytes, f.name)?.let { f to it }
+        }
+        playFor = mt.id
+        playParts = parts
+        playPart = if (parts.isEmpty()) -1 else parts.lastIndex
+        playTotal = parts.sumOf { it.second }
+        return parts
+    }
+
+    /** Plays the open meeting from [second] (a transcript line), or goes on from where it stopped. */
+    fun playMeeting(second: Double? = null) {
+        val player = services.player ?: return
+        val mt = meeting() ?: return
+        if (recording) return
+        playLoad?.cancel()
+        playLoad = scope.launch {
+            val parts = playParts(mt)
+            if (parts.isEmpty()) { toast.show(tr("Аудио этой встречи не открывается.")); return@launch }
+            var from = (second ?: playAt.takeIf { it < playTotal - 0.5 } ?: 0.0).coerceIn(0.0, playTotal)
+            var i = 0
+            while (i < parts.lastIndex && from >= parts[i].second) { from -= parts[i].second; i++ }
+            if (i != playPart) {
+                val bytes = repo.blobs.get(parts[i].first.blobId) ?: return@launch
+                player.load(bytes, parts[i].first.name) ?: return@launch
+                playPart = i
+            }
+            player.play(from, playRate)
+            playing = true
+            playAt = parts.take(i).sumOf { it.second } + from
+            follow()
+        }
+    }
+
+    /** Moves the second shown with the player; at the end of a part the next one goes on. */
+    private fun follow() {
+        val player = services.player ?: return
+        playJob?.cancel()
+        playJob = scope.launch {
+            while (playing) {
+                kotlinx.coroutines.delay(200)
+                val start = playParts.take(playPart.coerceAtLeast(0)).sumOf { it.second }
+                if (player.isPlaying()) { playAt = start + player.position(); continue }
+                // Stopped before the end (a call, headphones out): paused where it was.
+                if (player.position() < (playParts.getOrNull(playPart)?.second ?: 0.0) - 0.6) { playing = false; break }
+                if (playPart in 0 until playParts.lastIndex) {
+                    val next = playParts[playPart + 1]
+                    val bytes = repo.blobs.get(next.first.blobId)
+                    if (bytes != null && player.load(bytes, next.first.name) != null) {
+                        playPart++
+                        player.play(0.0, playRate)
+                        continue
+                    }
+                }
+                playing = false
+                playAt = 0.0
+            }
+        }
+    }
+
+    fun pausePlayback() {
+        if (!playing) return
+        services.player?.pause()
+        playing = false
+        playJob?.cancel()
+    }
+
+    fun togglePlayback() { if (playing) pausePlayback() else playMeeting() }
+
+    /** 1× → 1,5× → 2× → 1×: one button, the meeting goes on at the new speed. */
+    fun cyclePlayRate() {
+        playRate = when (playRate) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+        if (playing) playMeeting(playAt)
+    }
+
+    /** Leaving the meeting (or starting a recording) stops the sound and frees it. */
+    fun stopPlayback() {
+        playLoad?.cancel(); playJob?.cancel()
+        playing = false
+        playAt = 0.0
+        playFor = null; playParts = emptyList(); playPart = -1; playTotal = 0.0
+        services.player?.close()
     }
 
     // ---------- sound files to text ----------

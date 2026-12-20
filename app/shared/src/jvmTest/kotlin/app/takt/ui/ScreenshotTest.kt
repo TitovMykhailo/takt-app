@@ -49,6 +49,7 @@ class ScreenshotTest {
             systemCalendar = if (phone) PhoneCalendar else null,
             store = if (phone) PhoneStore else null,
             meeting = if (phone) FakeMeeting() else null,
+            player = if (phone) FakePlayer() else null,
             phoneAi = if (phone) FakePhoneAi() else null,
             hasShortcuts = phone,
             systemLanguage = system,
@@ -100,6 +101,10 @@ class ScreenshotTest {
     }
     @Test fun meetingFromFile() = shoot("32-meeting-file", phone = true) { m ->
         m.receiveAudio("Планёрка_март.m4a", ByteArray(4000) { 2 }); Thread.sleep(400); m.transcribing = 50 to 140
+    }
+    @Test fun meetingListening() = shoot("32-meeting-play", phone = true, height = 1900) { m ->
+        m.openMeeting(m.firstId("Планёрка"), "x"); Thread.sleep(150); m.startRecording()
+        Thread.sleep(200); m.stopRecording(); Thread.sleep(300); m.playMeeting(62.0); Thread.sleep(300)
     }
     @Test fun meetingEmpty() = shoot("32-meeting-empty", phone = true) { m -> m.openMeeting(m.firstId("Йога"), "x") }
     @Test fun month320() = shoot("03-month-320", width = 320) { it.openMonth("month") }
@@ -263,6 +268,19 @@ object PhoneStore : app.takt.platform.Store {
     override suspend fun buy(id: String) = app.takt.platform.BuyResult.Bought
     override suspend fun owned() = emptySet<String>()
     override suspend fun restore() = emptySet<String>()
+}
+
+/** A player that is always at the second it was told, for screenshots and tests. */
+class FakePlayer : app.takt.domain.contracts.SoundPlayer {
+    var at = 0.0
+    var on = false
+    var loads = 0
+    override suspend fun load(bytes: ByteArray, name: String): Double? { loads++; return 140.0 }
+    override fun play(fromSecond: Double, rate: Float) { at = fromSecond; on = true }
+    override fun pause() { on = false }
+    override fun position() = at
+    override fun isPlaying() = on
+    override fun close() { on = false }
 }
 
 /** The phone model before it is downloaded. */

@@ -291,6 +291,33 @@ class ComfortTest {
     }
 
     @Test
+    fun aTranscriptLinePlaysTheMeetingFromThatSecond() = runComposeUiTest {
+        val player = FakePlayer()
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), meeting = FakeMeeting(), player = player, clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        m.openMeeting(null, "test")
+        waitUntil(timeoutMillis = 5_000) { m.recording }
+        m.stopRecording()
+        waitUntil(timeoutMillis = 5_000) { !m.recording && m.meeting()?.audio?.isNotEmpty() == true }
+        waitForIdle()
+        onAllNodesWithText("0:50", useUnmergedTree = true).onFirst().performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { m.playing }
+        assertEquals(50.0, player.at)
+        player.at = 70.0
+        waitUntil(timeoutMillis = 2_000) { m.playAt == 70.0 }
+        m.cyclePlayRate()
+        assertEquals(1.5f, m.playRate)
+        m.pausePlayback()
+        assertFalse(player.on)
+        // Leaving the meeting stops the sound.
+        m.back(); waitForIdle()
+        assertFalse(m.playing)
+    }
+
+    @Test
     fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))

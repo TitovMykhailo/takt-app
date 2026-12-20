@@ -164,6 +164,13 @@ interface IosMeetingBridge {
     /** A sound file to text; [onFileDone] gets 0 when done, 1 not allowed, 4 no recogniser, 5 unreadable. */
     fun transcribeFile(data: NSData, name: String, locale: String, onFilePiece: (String, Int) -> Unit, onFileProgress: (Int, Int) -> Unit, onFileDone: (Int) -> Unit)
     fun stopTranscribing()
+    /** The meeting player: the file's length in seconds, or a negative number when it cannot be played. */
+    fun loadSound(data: NSData): Double
+    fun playSound(from: Double, rate: Float)
+    fun pauseSound()
+    fun soundPosition(): Double
+    fun soundPlaying(): Boolean
+    fun closeSound()
 }
 
 /** The Apple Pencil canvas (PencilBridge.swift): a PNG of the page, or null when closed empty. */
@@ -363,6 +370,14 @@ fun MainViewController(
         systemCalendar = IosCalendar(calendar),
         store = IosStore(store),
         meeting = IosMeeting(meeting),
+        player = object : app.takt.domain.contracts.SoundPlayer {
+            override suspend fun load(bytes: ByteArray, name: String): Double? = meeting.loadSound(bytes.toNSData()).takeIf { it >= 0 }
+            override fun play(fromSecond: Double, rate: Float) = meeting.playSound(fromSecond, rate)
+            override fun pause() = meeting.pauseSound()
+            override fun position() = meeting.soundPosition()
+            override fun isPlaying() = meeting.soundPlaying()
+            override fun close() = meeting.closeSound()
+        },
         phoneAi = IosPhoneAi(phoneAi),
         screenAwake = { on -> platform.UIKit.UIApplication.sharedApplication.idleTimerDisabled = on },
         pencil = object : PencilPad {

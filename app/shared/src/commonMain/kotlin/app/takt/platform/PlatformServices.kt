@@ -36,6 +36,8 @@ class PlatformServices(
     val planner: DayPlanner = LocalDayPlanner(),
     /** Long recordings of meetings with the text as it is said (iOS); null where there is none. */
     val meeting: app.takt.domain.contracts.MeetingRecorder? = null,
+    /** Plays a meeting's recording from a transcript line (iPhone, iPad, Mac); elsewhere the file opens instead. */
+    val player: app.takt.domain.contracts.SoundPlayer? = null,
     /** Keeps the screen on while a meeting is recorded (iOS); a no-op elsewhere. */
     val screenAwake: ((Boolean) -> Unit)? = null,
     /** Handwriting with Apple Pencil (iPad); null where there is none. */

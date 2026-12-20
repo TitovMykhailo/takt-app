@@ -820,5 +820,9 @@ internal object En {
         "{0} из {1} · на устройстве" to "{0} of {1} · on device",
         "Открываю файл…" to "Opening the file…",
         "Расшифровать аудиофайл" to "Transcribe an audio file",
+        "Аудио этой встречи не открывается." to "This meeting's audio can't be opened.",
+        "Слушать с {0}" to "Listen from {0}",
+        "Слушать" to "Listen",
+        "Скорость {0}" to "Speed {0}",
     )
 }
