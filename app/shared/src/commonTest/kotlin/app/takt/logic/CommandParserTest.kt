@@ -31,6 +31,12 @@ class CommandParserTest {
     private fun drafts(phrase: String, selected: LocalDate = today) = parse(phrase, selected).drafts.map { Triple(it.title, it.date, it.startMinute) }
 
     @Test
+    fun theVoiceScreenExamplesWork() {
+        assertEquals(listOf("Дописать отчёт", "Спортзал"), drafts("Сегодня дописать отчёт, вечером спортзал").map { it.first })
+        assertEquals(listOf("Йога"), drafts("Каждый вторник в 19 йога").map { it.first })
+    }
+
+    @Test
     fun aBrainDumpBecomesOneTaskPerThing() {
         assertEquals(
             listOf(Triple("Стоматолог", tomorrow, 600), Triple("Купить хлеб", tomorrow, null), Triple("Позвонить маме", tomorrow, null)),
@@ -193,6 +199,7 @@ class CommandParserTest {
     fun weekdaysDatesAndDaysAhead() {
         assertEquals(listOf(Triple("Бассейн", LocalDate(2026, 12, 21), 19 * 60)), drafts("В понедельник вечером бассейн"))
         assertEquals(listOf(Triple("Кино", LocalDate(2026, 12, 25), 20 * 60)), drafts("В пятницу в 8 вечера кино"), "today's weekday means next week")
+        assertEquals(listOf(Triple("Кино", LocalDate(2026, 12, 18), 20 * 60)), drafts("В эту пятницу в 8 вечера кино"), "«эту» on that weekday is today")
         assertEquals(listOf(Triple("Стоматолог", LocalDate(2027, 1, 5), 10 * 60 + 30)), drafts("5 января в 10:30 стоматолог"), "a passed date is next year")
         assertEquals(listOf(Triple("Отчёт", LocalDate(2026, 12, 21), null)), drafts("Через 3 дня отчёт"))
         assertEquals(listOf(Triple("Созвон", LocalDate(2026, 12, 25), 13 * 60)), drafts("Через неделю днём созвон"))

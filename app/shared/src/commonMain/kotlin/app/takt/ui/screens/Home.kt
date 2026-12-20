@@ -179,6 +179,8 @@ fun DayScreen(modifier: Modifier = Modifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     flex.forEachIndexed { i, e -> DayTile(e, i + timed.size, day, drag, drop) }
                 }
+                // The planner with its own hours and order, for those who want to choose.
+                if (day >= m.today && flex.count { !it.done } > 1) TextAction(tr("Свои часы и порядок"), { m.openPlan("plan") }, Modifier.align(Alignment.CenterHorizontally))
             }
             if (list.all { it.done }) AllDone(day)
         }

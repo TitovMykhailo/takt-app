@@ -86,6 +86,8 @@ object CommandParser {
         }
     }
 
+    private val thisRx = Regex("""(?:^|\s)эт\p{L}*\s""", opts)
+
     private val partOfDayRx = Regex(B + """(утром|утра|дн[её]м|вечером|вечера|ночью|ночи)""" + E, opts)
 
     /** The date a [relativeRx] match names, counted from [today]. */
@@ -96,7 +98,8 @@ object CommandParser {
             g[2].isNotEmpty() -> {
                 val target = listOf("пон", "вто", "сре", "чет", "пят", "суб", "вос").indexOf(g[2].lowercase().take(3))
                 var ahead = (target - today.dayOfWeek.ordinal + 7) % 7
-                if (ahead == 0) ahead = 7
+                // «во вторник» said on a Tuesday is the next one; «в этот вторник» is today.
+                if (ahead == 0 && !thisRx.containsMatchIn(m.value)) ahead = 7
                 Days.shift(today, ahead)
             }
             g[4].isNotEmpty() -> {

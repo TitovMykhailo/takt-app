@@ -47,9 +47,9 @@ import kotlin.math.sin
 fun AddSheet() {
     val m = LocalModel.current
     BottomSheet(tr("Добавить"), onClose = m::back, autoFocus = m.services.keyboardFirst) {
-        NavRow(TaktIcon.Mic, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Голосом"), tr("Скажи — Такт запишет"), m::openVoice)
+        NavRow(TaktIcon.Mic, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Голосом"), tr("Скажи всё сразу — Такт расставит по времени"), m::openVoice)
         NavRow(TaktIcon.Pencil, Palette.fill(EventColor.Lime), Palette.deep(EventColor.Lime), tr("Вручную"), tr("Название, дата, время"), m::newEvent)
-        NavRow(TaktIcon.Camera, Palette.fill(EventColor.Pink), Palette.deep(EventColor.Pink), tr("Фото заметки"), tr("Список дел со снимка"), m::openScan)
+        NavRow(TaktIcon.Camera, Palette.fill(EventColor.Pink), Palette.deep(EventColor.Pink), tr("Фото списка"), tr("Дела с бумажки или доски"), m::openScan)
         if (m.services.meeting != null) NavRow(TaktIcon.Screen, Palette.fill(EventColor.Yellow), Palette.deep(EventColor.Yellow), tr("Запись встречи"), tr("Текст, итоги и задачи"), { m.openMeeting(null, "add") })
     }
 }
@@ -90,7 +90,7 @@ fun VoiceScreen() {
         }
         TaktTextField(
             m.phrase, { m.phrase = it; m.voiceError = null }, null,
-            placeholder = tr("Завтра в 19:00 скалодром на 90 минут, выдели синим. И в 17:00 забрать заказ"),
+            placeholder = tr("Например: завтра в 10 стоматолог, купить хлеб, позвонить маме"),
             singleLine = false, minLines = 3, surface = FieldSurface.Paint, labelColor = Color.White, maxLength = 500,
         )
         ErrorText(m.voiceError, onCobalt = true)
@@ -107,7 +107,7 @@ fun VoiceScreen() {
 /** Tap-to-try phrases instead of a paragraph of instructions. */
 @Composable
 private fun Examples(onPick: (String) -> Unit) {
-    val list = listOf(tr("Завтра в 9 утра зарядка"), tr("В 13:00 обед, выдели жёлтым"), tr("Когда я свободен завтра?"), tr("Запомни: код домофона 4512"))
+    val list = listOf(tr("Завтра стоматолог в 10, купить хлеб и позвонить маме"), tr("Сегодня дописать отчёт, вечером спортзал"), tr("Каждый вторник в 19 йога"), tr("Когда я свободен завтра?"))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             list.forEach { t ->

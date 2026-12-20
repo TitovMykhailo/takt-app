@@ -70,7 +70,7 @@ fun TikScreen() {
             Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.sunken).semantics { contentDescription = tr("Прогресс до костюма {0}: {1} из {2}", next.name, minOf(streak, next.days), next.days) }) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(minOf(1f, streak.toFloat() / next.days)).clip(CircleShape).background(c.accent))
             }
-            Disclosure(tr("Что такое серия")) { Note(tr("Серия — дни подряд, когда сделано хотя бы одно дело. Вечер без отметок ещё не прерывает её.")) }
+            Disclosure(tr("Что такое серия")) { Note(tr("Серия — дни, когда сделано хотя бы одно дело. Один день отдыха её не прерывает, костюмы остаются навсегда.")) }
         }
         Card(padding = 16.dp) {
             CardTitle(tr("Гардероб"))

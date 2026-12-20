@@ -41,8 +41,9 @@ class FunFeaturesTest {
             event("d", 600, done = true, date = Days.shift(today, -4)),
         )
         // Today has nothing done yet, so the streak still counts from yesterday.
-        assertEquals(2, Stats.streak(events, today))
-        assertEquals(3, Stats.streak(events + event("e", 700, done = true), today))
+        // A single day off (−3) does not break it: −1, −2 and −4 count.
+        assertEquals(3, Stats.streak(events, today))
+        assertEquals(4, Stats.streak(events + event("e", 700, done = true), today))
         assertEquals(0, Stats.streak(emptyList(), today))
     }
 

@@ -90,6 +90,26 @@ object EnglishParser {
         """[;\n!?]+|\.(?!\d)|,?\s+(?:and|then|also)\s+(?=at\s|on\s|in\s|tomorrow|today|tonight|\d)|,\s*(?=at\s+\d|tomorrow|today|tonight)""",
         opts,
     )
+    /** A chunk after a comma that only adds to the one before: a colour, a length, «make it…». */
+    private val addOnRx = Regex("""^(?:make it|colou?r it|paint it|highlight|mark it|in\s+(?:$colorWords)|for\s+(?:\d|an?\s|half|one|two|three)|lasting)\b""", opts)
+    private val verbs = "call|buy|go|pick up|pick|send|write|finish|clean|pay|book|email|text|meet|visit|take|get|do|read|cook|walk|wash|fix|order|check|prepare|plan|study|learn|practice|practise|work on|reply|answer|ask|bring|return|drop off|grab|make|see|watch|feed|water"
+    private val andVerbRx = Regex(""",?\s+(?:and|then)\s+(?=(?:$verbs)\b)""", opts)
+    private val numberComma = Regex("""(\d),(\d)""")
+
+    /** «Dentist tomorrow at 10, buy bread and call mum» → three pieces; colours and lengths stay with their task. */
+    private fun pieces(clean: String): List<String> {
+        val out = mutableListOf<String>()
+        for (part in clean.split(splitRx).map { it.trim() }.filter { it.isNotEmpty() }) {
+            val chunks = numberComma.replace(part) { it.groupValues[1] + "\u0000" + it.groupValues[2] }.split(Regex(""",\s*""")).map { it.replace('\u0000', ',').trim() }.filter { it.isNotEmpty() }
+            val merged = mutableListOf<String>()
+            for (c in chunks) {
+                if (merged.isNotEmpty() && addOnRx.containsMatchIn(c)) merged[merged.size - 1] = merged.last() + ", " + c else merged += c
+            }
+            merged.forEach { m -> out += m.split(andVerbRx).map { it.trim() }.filter { it.isNotEmpty() } }
+        }
+        return out
+    }
+
     private val leadingJoin = Regex("""^(?:and|then|also)\s+""", opts)
     private val leadingVerb = Regex("""^(?:please\s+)?(?:add|schedule|plan|create|put|book|set up|remind me to|i need to|i have to|i have)\s+""", opts)
     private val spaces = Regex("""\s+""")
@@ -268,7 +288,7 @@ object EnglishParser {
 
         var baseDay = r.selectedDay
         var dayNamed = false
-        val drafts = clean.split(splitRx).map { it.trim() }.filter { it.isNotEmpty() }.map { part ->
+        val drafts = pieces(clean).map { part ->
             var s = leadingJoin.replaceFirst(part, "")
             val rm = repeatRx.find(s)
             val repeat = rm?.let(::repeatOf)

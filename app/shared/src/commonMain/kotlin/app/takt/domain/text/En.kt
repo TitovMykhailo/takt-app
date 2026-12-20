@@ -984,5 +984,13 @@ internal object En {
         "В {0} уже есть «{1}». Сохранить всё равно?" to "«{1}» is already at {0}. Save anyway?",
         "Поместилось {0} из {1}. Остальное подождёт во входящих." to "{0} of {1} fit. The rest will wait in the inbox.",
         "Свободного окна нет — подождёт во входящих" to "No free window — it will wait in the inbox",
+        "Скажи всё сразу — Такт расставит по времени" to "Say it all at once — Takt will schedule it",
+        "Дела с бумажки или доски" to "Tasks from paper or a whiteboard",
+        "Свои часы и порядок" to "Choose hours and order",
+        "Серия — дни, когда сделано хотя бы одно дело. Один день отдыха её не прерывает, костюмы остаются навсегда." to "A streak is days with at least one task done. One day off doesn't break it, and outfits stay forever.",
+        "Завтра стоматолог в 10, купить хлеб и позвонить маме" to "Dentist tomorrow at 10, buy bread and call mum",
+        "Сегодня дописать отчёт, вечером спортзал" to "Finish the report today, gym in the evening",
+        "Каждый вторник в 19 йога" to "Yoga every Tuesday at 7 pm",
+        "Например: завтра в 10 стоматолог, купить хлеб, позвонить маме" to "For example: dentist tomorrow at 10, buy bread, call mum",
     )
 }

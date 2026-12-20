@@ -18,6 +18,13 @@ class EnglishParserTest {
     private fun parse(p: String) = CommandParser.parse(InterpretRequest(p, locale = "en-US", today = today, selectedDay = today, timeZone = "Europe/Berlin", defaultDurationMin = 30, existing = listOf(yoga)))
 
     @Test
+    fun voiceScreenExamples() {
+        assertEquals(listOf("Dentist", "Buy bread", "Call mum"), parse("Dentist tomorrow at 10, buy bread and call mum").drafts.map { it.title })
+        assertEquals(listOf("Finish the report", "Gym"), parse("Finish the report today, gym in the evening").drafts.map { it.title })
+        assertEquals("Yoga", parse("Yoga every Tuesday at 7 pm").drafts.single().title)
+    }
+
+    @Test
     fun timeDayAndTitle() {
         val d = parse("Tomorrow at 9 am workout").drafts.single()
         assertEquals("Workout", d.title)

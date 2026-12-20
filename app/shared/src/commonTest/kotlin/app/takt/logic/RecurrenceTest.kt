@@ -46,8 +46,8 @@ class RecurrenceTest {
 
     @Test
     fun ukrainianAndEnglish() {
-        val uk = parse("Щовівторка йога").drafts.single() // no such word: stays a plain event
-        assertNull(uk.repeat)
+        // «щопонеділка», «щовівторка»… are everyday Ukrainian: every Tuesday.
+        assertEquals(Repeat(RepeatKind.Weekly, listOf(2)), parse("Щовівторка йога").drafts.single().repeat)
         assertEquals(Repeat(RepeatKind.Weekly, listOf(2)), parse("Кожного вівторка о 19 йога").drafts.single().repeat)
         assertEquals(Repeat(RepeatKind.Daily), parse("Щодня о 7 пробіжка").drafts.single().repeat)
         assertEquals(Repeat(RepeatKind.Weekly, listOf(1, 3)), parse("По понеділках і середах басейн").drafts.single().repeat)

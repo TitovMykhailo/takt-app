@@ -58,7 +58,7 @@ fun ScanScreen() {
             else PrimaryButton(if (m.ocrBusy) tr("Распознаю…") else tr("Распознать текст"), m::recognize, enabled = !m.ocrBusy)
         },
     ) {
-        TopBar(tr("Фото заметки"), m::back)
+        TopBar(tr("Фото списка"), m::back)
         Box(
             Modifier.fillMaxWidth().aspectRatio(0.82f).clip(RoundedCornerShape(Radius.card)).background(c.photoBg)
                 .semantics { contentDescription = if (photo == null) tr("Снимок не выбран") else tr("Выбранный снимок") },

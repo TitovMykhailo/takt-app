@@ -16,6 +16,15 @@ class UkrainianParserTest {
     private fun parse(p: String) = CommandParser.parse(InterpretRequest(p, locale = "uk-UA", today = today, selectedDay = today, timeZone = "Europe/Kyiv", defaultDurationMin = 30, existing = listOf(yoga)))
 
     @Test
+    fun voiceScreenExamples() {
+        assertEquals(listOf("Стоматолог", "Купити хліб", "Подзвонити мамі"), parse("Завтра стоматолог о 10, купити хліб і подзвонити мамі").drafts.map { it.title })
+        assertEquals(listOf("Дописати звіт", "Спортзал"), parse("Сьогодні дописати звіт, увечері спортзал").drafts.map { it.title })
+        val yoga = parse("Щовівторка о 19 йога").drafts.single()
+        assertEquals("Йога", yoga.title)
+        assertEquals(19 * 60, yoga.startMinute)
+    }
+
+    @Test
     fun dayTimeAndTitleStayUkrainian() {
         val d = parse("Завтра о 9 ранку зарядка").drafts.single()
         assertEquals("Зарядка", d.title)

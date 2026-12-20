@@ -136,18 +136,23 @@ object Stats {
         val doneDays = events.filter { it.done }.map { it.date }.toSet()
         var d = if (today in doneDays) today else Days.shift(today, -1)
         var n = 0
-        while (d in doneDays) { n++; d = Days.shift(d, -1) }
+        var missed = 0
+        // One day off in a row is forgiven (it does not count, it does not break the run); two in a row end it.
+        while (missed < 2) {
+            if (d in doneDays) { n++; missed = 0 } else missed++
+            d = Days.shift(d, -1)
+        }
         return n
     }
 
-    /** The longest run of days in a row with at least one done event, up to [today]. */
+    /** The longest run up to [today], with the same rule: a single day off does not break it. */
     fun bestStreak(events: List<TaktEvent>, today: LocalDate): Int {
         val days = events.filter { it.done && it.date <= today }.map { it.date }.distinct().sorted()
         var best = 0
         var run = 0
         var prev: LocalDate? = null
         for (d in days) {
-            run = if (prev != null && Days.shift(prev, 1) == d) run + 1 else 1
+            run = if (prev != null && Days.shift(prev, 2) >= d) run + 1 else 1
             best = maxOf(best, run)
             prev = d
         }
