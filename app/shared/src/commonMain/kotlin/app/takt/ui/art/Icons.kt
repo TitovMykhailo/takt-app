@@ -25,6 +25,8 @@ enum class TaktIcon(val d: String, val solid: Boolean = false) {
     Plus("M5 12h14M12 5v14"),
     Palette("M12 3a9 9 0 0 0 0 18c1.5 0 2.2-1 2.2-2.1 0-1.3-1-1.7-1-2.9 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.3 17 3 12 3zM7.5 12h.01M9.5 7.5h.01M14.5 7.5h.01"),
     Minus("M5 12h14"),
+    /** Sound to text: a short wave, then lines. */
+    Transcribe("M3 10v4M6 7v10M9 9.5v5M13 8h8M13 12h8M13 16h5"),
     Search("M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5"),
     RotateLeft("M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 3.5v5h5"),
     RotateRight("M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5"),

@@ -98,6 +98,9 @@ class ScreenshotTest {
         m.openMeeting(m.firstId("Планёрка"), "x"); Thread.sleep(150); m.startRecording()
         Thread.sleep(200); m.stopRecording(); Thread.sleep(300); m.back(); m.nav.push(Route.Meetings)
     }
+    @Test fun meetingFromFile() = shoot("32-meeting-file", phone = true) { m ->
+        m.receiveAudio("Планёрка_март.m4a", ByteArray(4000) { 2 }); Thread.sleep(400); m.transcribing = 50 to 140
+    }
     @Test fun meetingEmpty() = shoot("32-meeting-empty", phone = true) { m -> m.openMeeting(m.firstId("Йога"), "x") }
     @Test fun month320() = shoot("03-month-320", width = 320) { it.openMonth("month") }
     @Test fun week() = shoot("03-week", height = 1800) { it.openMonth("month"); it.weekMode = true }
@@ -296,4 +299,17 @@ class FakeMeeting(
     override fun pause() {}
     override fun resume() {}
     override fun stop() { done?.complete(Unit) }
+
+    /** A sound file: the same pieces, with progress; an empty file has no speech. */
+    var filesRead = 0
+    override val transcribesFiles = true
+    override fun transcribe(bytes: ByteArray, name: String, locale: String) = kotlinx.coroutines.flow.flow {
+        filesRead++
+        if (bytes.isEmpty()) return@flow
+        emit(app.takt.domain.contracts.MeetingEvent.Progress(0, 140))
+        pieces.forEach { (at, text) ->
+            emit(app.takt.domain.contracts.MeetingEvent.Piece(at, text))
+            emit(app.takt.domain.contracts.MeetingEvent.Progress(minOf(140, at + 50), 140))
+        }
+    }
 }

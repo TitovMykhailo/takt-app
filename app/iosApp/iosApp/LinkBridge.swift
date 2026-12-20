@@ -49,7 +49,10 @@ final class LinkBridge: NSObject, IosLinkBridge {
         if url.isFileURL {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url), data.count <= 5 * 1024 * 1024 else { return }
+            // Calendars are small; a sound file (a voice memo to turn into text) may be long.
+            let ext = url.pathExtension.lowercased()
+            let limit = ext == "ics" ? 5 * 1024 * 1024 : 300 * 1024 * 1024
+            guard let data = try? Data(contentsOf: url), data.count <= limit else { return }
             let name = url.lastPathComponent
             DispatchQueue.main.async {
                 if let l = self.fileListener { l(name, data) } else { self.pendingFile = (name, data) }

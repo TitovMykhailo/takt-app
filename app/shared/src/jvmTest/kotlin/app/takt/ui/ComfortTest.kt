@@ -259,6 +259,38 @@ class ComfortTest {
     }
 
     @Test
+    fun aVoiceMemoSharedToTaktBecomesAMeetingWithText() = runComposeUiTest {
+        var file: ((String, ByteArray) -> Unit)? = null
+        val inbox = object : app.takt.platform.Inbox {
+            override fun listen(onText: (String) -> Unit) {}
+            override fun listenFiles(onFile: (String, ByteArray) -> Unit) { file = onFile }
+        }
+        val rec = FakeMeeting()
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), inbox = inbox, meeting = rec, clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        file!!.invoke("Планёрка_март.m4a", ByteArray(4000) { 2 })
+        waitUntil(timeoutMillis = 5_000) { m.meeting()?.summary != null }
+        assertEquals(app.takt.ui.nav.Route.Meeting, m.nav.current)
+        val mt = m.meeting()!!
+        val e = m.data.value.events.first { it.id == mt.eventId }
+        assertEquals("Планёрка март", e.title)
+        assertEquals(3, mt.pieces.size)
+        assertEquals(140, mt.seconds)
+        assertTrue(e.attachments.any { it is app.takt.domain.model.Attachment.File && it.blobId == mt.audio && it.mime == "audio/mp4" })
+        assertEquals(null, m.transcribing)
+        // «Расшифровать заново» reads the same sound again; the text is replaced, not doubled.
+        m.retranscribe()
+        waitForIdle()
+        onNodeWithText("Расшифровать", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) { rec.filesRead == 2 && m.transcribing == null }
+        assertEquals(3, m.meeting()!!.pieces.size)
+        onNodeWithText("Расшифровать заново", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))

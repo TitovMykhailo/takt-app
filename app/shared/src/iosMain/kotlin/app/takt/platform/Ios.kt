@@ -161,6 +161,9 @@ interface IosMeetingBridge {
     /** Ends the recording; [onDone] gets the file and its length in seconds after the last piece. */
     fun stop(onDone: (NSData?, Int) -> Unit)
     fun cancel()
+    /** A sound file to text; [onFileDone] gets 0 when done, 1 not allowed, 4 no recogniser, 5 unreadable. */
+    fun transcribeFile(data: NSData, name: String, locale: String, onFilePiece: (String, Int) -> Unit, onFileProgress: (Int, Int) -> Unit, onFileDone: (Int) -> Unit)
+    fun stopTranscribing()
 }
 
 /** The Apple Pencil canvas (PencilBridge.swift): a PNG of the page, or null when closed empty. */
@@ -248,6 +251,23 @@ private class IosMeeting(private val b: IosMeetingBridge) : app.takt.domain.cont
     override fun pause() = b.pause()
     override fun resume() = b.resume()
     override fun stop() { stopSignal?.invoke() }
+
+    override val transcribesFiles: Boolean get() = true
+
+    override fun transcribe(bytes: ByteArray, name: String, locale: String): Flow<app.takt.domain.contracts.MeetingEvent> = callbackFlow {
+        var done = false
+        b.transcribeFile(
+            bytes.toNSData(), name, locale,
+            onFilePiece = { text, at -> trySend(app.takt.domain.contracts.MeetingEvent.Piece(at, text)) },
+            onFileProgress = { d, total -> trySend(app.takt.domain.contracts.MeetingEvent.Progress(d, total)) },
+            onFileDone = { code ->
+                done = true
+                fileError(code)?.let { trySend(app.takt.domain.contracts.MeetingEvent.Failed(it)) }
+                close()
+            },
+        )
+        awaitClose { if (!done) b.stopTranscribing() }
+    }
 }
 
 private class IosOcr(private val b: IosOcrBridge) : TextRecognizer {
@@ -295,6 +315,14 @@ private fun topController(): UIViewController? {
     var vc = UIApplication.sharedApplication.keyWindow?.rootViewController
     while (vc?.presentedViewController != null) vc = vc.presentedViewController
     return vc
+}
+
+internal fun fileError(code: Int): SpeechError? = when (code) {
+    0 -> null
+    1 -> SpeechError.Denied
+    4 -> SpeechError.Unavailable
+    5 -> SpeechError.BadFile
+    else -> SpeechError.Other
 }
 
 /** UIAlertController: the main action and the safe one (preferred, so it is bold and gets focus). */

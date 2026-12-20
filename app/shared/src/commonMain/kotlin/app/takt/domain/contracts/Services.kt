@@ -36,6 +36,8 @@ enum class SpeechError(private val ru: String) {
     Unavailable("Запись речи здесь недоступна."),
     /** Mac: recording a call needs «Запись экрана и системного звука». */
     ScreenDenied("Нет доступа к звуку компьютера: Системные настройки → Конфиденциальность и безопасность → Запись экрана и системного звука → включи «Такт», потом открой его заново."),
+    /** A sound file the system cannot read (Telegram's .oga, for one). */
+    BadFile("Этот файл не читается. Подойдут m4a, mp3, wav и записи Диктофона."),
     Other("Не удалось распознать речь.");
 
     val message: String get() = tr(ru)
@@ -61,6 +63,16 @@ interface MeetingRecorder {
     fun resume()
     /** Ends the recording: the last piece, then [MeetingEvent.Audio], then the flow completes. */
     fun stop()
+
+    /** True when [transcribe] works here. */
+    val transcribesFiles: Boolean get() = false
+
+    /**
+     * Text from a sound file (a saved meeting, a voice memo, a Telegram voice note saved as a file):
+     * [MeetingEvent.Piece] and [MeetingEvent.Progress], then the flow completes; [MeetingEvent.Failed] when it cannot.
+     * Cancelling the collection stops the work.
+     */
+    fun transcribe(bytes: ByteArray, name: String, locale: String): Flow<MeetingEvent> = kotlinx.coroutines.flow.emptyFlow()
 }
 
 sealed interface MeetingEvent {
@@ -72,6 +84,8 @@ sealed interface MeetingEvent {
     /** Loudness 0..1 for the wave, a few times a second. */
     data class Level(val value: Float) : MeetingEvent
     data class Audio(val bytes: ByteArray, val mime: String, val seconds: Int) : MeetingEvent
+    /** A sound file being read: [done] of [total] seconds. */
+    data class Progress(val done: Int, val total: Int) : MeetingEvent
     data class Failed(val error: SpeechError) : MeetingEvent
 }
 
@@ -133,7 +147,7 @@ class PickedFile(val name: String, val mime: String, val bytes: ByteArray) {
     val size: Long get() = bytes.size.toLong()
 }
 
-enum class PickKind { Photo, PhotosAndVideos, StickerImage, Calendar }
+enum class PickKind { Photo, PhotosAndVideos, StickerImage, Calendar, Audio }
 
 /** System pickers, saving and opening. Every call starts from a tap. */
 interface PlatformFiles {

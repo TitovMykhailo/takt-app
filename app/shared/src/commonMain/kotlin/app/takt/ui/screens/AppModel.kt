@@ -174,7 +174,7 @@ class AppModel(
     init {
         // Siri, Shortcuts or a takt://add link: straight to the review of that phrase.
         services.inbox?.listen { text -> receivePhrase(text) }
-        services.inbox?.listenFiles { _, bytes -> receiveIcs(bytes) }
+        services.inbox?.listenFiles { name, bytes -> if (isAudioName(name)) receiveAudio(name, bytes) else receiveIcs(bytes) }
         // A tapped notification: the event, the day or the journal page it was about.
         services.inbox?.listenOpen { target -> openTarget(target) }
         services.reminders?.let { r ->
@@ -250,6 +250,7 @@ class AppModel(
     fun afterLoad() {
         pendingPhrase?.let { pendingPhrase = null; scope.launch { receivePhrase(it) } }
         pendingIcs?.let { pendingIcs = null; scope.launch { receiveIcs(it) } }
+        pendingAudio?.let { pendingAudio = null; scope.launch { receiveAudio(it.first, it.second) } }
         pendingTarget?.let { pendingTarget = null; openTarget(it) }
         if (cloudSync != null) scope.launch { syncCloud() }
         services.secrets?.let { store ->
@@ -507,6 +508,10 @@ class AppModel(
     }
 
     private var pendingIcs: ByteArray? = null
+    private var pendingAudio: Pair<String, ByteArray>? = null
+
+    private fun isAudioName(name: String): Boolean = app.takt.platform.mimeFromName(name).startsWith("audio/") ||
+        name.substringAfterLast('.').lowercase() in setOf("m4a", "mp3", "wav", "aac", "caf", "aiff", "aif")
 
     // ---------- connections: invitations, phone calendars, phrases from outside ----------
 
@@ -1033,7 +1038,7 @@ class AppModel(
                         is app.takt.domain.contracts.MeetingEvent.Level -> recLevel = ev.value
                         is app.takt.domain.contracts.MeetingEvent.Audio -> saveMeetingAudio(ev, offset)
                         is app.takt.domain.contracts.MeetingEvent.Failed -> recError = ev.error.message
-                        app.takt.domain.contracts.MeetingEvent.Started -> {}
+                        app.takt.domain.contracts.MeetingEvent.Started, is app.takt.domain.contracts.MeetingEvent.Progress -> {}
                     }
                 }
             } catch (e: Throwable) {
@@ -1228,6 +1233,115 @@ class AppModel(
         val text = Meetings.markdown(mt, e)
         scope.launch { services.files.share(text.lines().take(12).joinToString("\n"), (e?.title ?: tr("Встреча")) + " " + Ru.numeric(e?.date ?: today) + ".md", "text/markdown", text.encodeToByteArray()) }
     }
+
+    // ---------- sound files to text ----------
+
+    /** Reading a sound file: seconds done of all; null when nothing is being read. */
+    var transcribing by mutableStateOf<Pair<Int, Int>?>(null)
+    private var transcribeJob: Job? = null
+
+    /** True when a sound file can be turned into text here (iPhone, iPad, Mac). */
+    val canTranscribe: Boolean get() = services.meeting?.transcribesFiles == true
+
+    /** The sound files of a meeting: its recording parts (in the event's materials) in order. */
+    fun meetingAudio(mt: app.takt.domain.model.Meeting, data: CalendarData = cal): List<Attachment.File> {
+        val files = data.events.firstOrNull { it.id == mt.eventId }?.attachments.orEmpty().filterIsInstance<Attachment.File>()
+            .filter { it.mime.startsWith("audio/") || it.blobId == mt.audio }
+        return files.ifEmpty { if (mt.audio.isNotEmpty()) listOf(Attachment.File(mt.audio, tr("Запись встречи") + ".m4a", mt.audioMime, mt.audioSize)) else emptyList() }
+    }
+
+    /** «Расшифровать заново»: the meeting's sound read again; the new text replaces the old one only as it comes. */
+    fun retranscribe() {
+        val mt = meeting() ?: return
+        val files = meetingAudio(mt)
+        if (files.isEmpty() || transcribing != null) return
+        scope.launch {
+            if (mt.pieces.isNotEmpty() && !alert.confirm(tr("Расшифровать заново?"), tr("Текст встречи прочитается из аудио ещё раз, итоги соберутся снова. Отметки останутся."), tr("Расшифровать"), tr("Оставить"))) return@launch
+            transcribe(mt.id, files)
+        }
+    }
+
+    /** «Расшифровать аудиофайл»: a voice memo or a recording from another app becomes a meeting with text. */
+    fun importAudio() {
+        scope.launch {
+            val f = runCatching { services.files.pick(app.takt.domain.contracts.PickKind.Audio, multiple = false) }.getOrNull()?.firstOrNull() ?: return@launch
+            receiveAudio(f.name, f.bytes)
+        }
+    }
+
+    /** A sound file shared to Takt or picked: a new meeting today, the file in its materials, then the text. */
+    fun receiveAudio(name: String, bytes: ByteArray) {
+        if (repo.state.value != app.takt.data.LoadState.Ready) { pendingAudio = name to bytes; return }
+        if (!canTranscribe) { toast.show(tr("Расшифровка аудио работает на iPhone, iPad и Mac.")); return }
+        if (bytes.isEmpty()) return
+        scope.launch {
+            val blob = newId()
+            runCatching { repo.blobs.put(blob, bytes) }.onFailure { toast.show(tr("Не хватает места для аудио.")); return@launch }
+            val mime = app.takt.platform.mimeFromName(name).takeIf { it.startsWith("audio/") } ?: "audio/mp4"
+            val file = Attachment.File(blob, name, mime, bytes.size.toLong())
+            val title = name.substringBeforeLast('.').replace('_', ' ').trim().take(60).ifBlank { tr("Встреча") }
+            val now = clock.minuteOfDay()
+            val e = TaktEvent(newId(), title, today, (now / 5) * 5, 30, zone, symbol = EventSymbol.Screen, color = EventColor.Sky, attachments = listOf(file))
+            val mt = app.takt.domain.model.Meeting(newId(), e.id, audio = blob, audioMime = mime, audioSize = bytes.size.toLong())
+            repo.update { it.copy(events = it.events + e, meetings = it.meetings + mt) }
+            quick = null
+            meetingId = mt.id
+            meetingFocus = null
+            meetingAnswer = null
+            recError = null
+            nav.push(Route.Meeting, "meetings")
+            transcribe(mt.id, listOf(file))
+        }
+    }
+
+    fun cancelTranscribe() { transcribeJob?.cancel() }
+
+    private fun transcribe(id: String, files: List<Attachment.File>) {
+        val rec = services.meeting?.takeIf { it.transcribesFiles } ?: return
+        if (transcribeJob?.isActive == true) return
+        recError = null
+        transcribing = 0 to 0
+        transcribeJob = scope.launch {
+            val pieces = mutableListOf<app.takt.domain.model.MeetingPiece>()
+            var offset = 0
+            var failed: String? = null
+            suspend fun edit(f: (app.takt.domain.model.Meeting) -> app.takt.domain.model.Meeting) = repo.update { d -> d.copy(meetings = d.meetings.map { if (it.id == id) f(it) else it }) }
+            try {
+                for (file in files) {
+                    val bytes = repo.blobs.get(file.blobId) ?: continue
+                    var total = 0
+                    rec.transcribe(bytes, file.name, app.takt.domain.text.Lang.speechLocale).collect { ev ->
+                        when (ev) {
+                            is app.takt.domain.contracts.MeetingEvent.Piece -> if (ev.text.isNotBlank()) {
+                                pieces += app.takt.domain.model.MeetingPiece(offset + ev.at, ev.text.trim())
+                                val list = pieces.toList()
+                                edit { it.copy(pieces = list, summary = null, seconds = maxOf(it.seconds, offset + ev.at)) }
+                            }
+                            is app.takt.domain.contracts.MeetingEvent.Progress -> {
+                                total = ev.total
+                                transcribing = (offset + ev.done) to maxOf(offset + ev.total, offset + ev.done)
+                            }
+                            is app.takt.domain.contracts.MeetingEvent.Failed -> failed = ev.error.message
+                            else -> {}
+                        }
+                    }
+                    offset += total
+                }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) { transcribing = null; if (pieces.isNotEmpty()) summarizeAfterText(id); throw e }
+                failed = tr("Не удалось расшифровать аудио.")
+            }
+            transcribing = null
+            if (offset > 0) edit { it.copy(seconds = maxOf(it.seconds, offset)) }
+            when {
+                pieces.isNotEmpty() -> { sound(app.takt.platform.Sound.Done); summarizeAfterText(id) }
+                failed != null -> recError = failed
+                else -> recError = tr("В аудио не нашлось речи.")
+            }
+        }
+    }
+
+    private fun summarizeAfterText(id: String) { if (meetingId == id) summarize() }
 
     fun deleteMeeting() {
         val mt = meeting() ?: return

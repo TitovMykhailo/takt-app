@@ -43,6 +43,30 @@ final class MeetingBridge: NSObject, IosMeetingBridge {
     /// Paused by the system (a phone call, Siri), not by the person: resumed by itself afterwards.
     private var interrupted = false
     private var observers: [NSObjectProtocol] = []
+    private let fileJob = FileTranscriber()
+
+    /// A sound file to text (MeetingRecorder.transcribe): codes 0 done, 1 not allowed, 4 no recogniser, 5 unreadable.
+    func transcribeFile(data: Data, name: String, locale: String, onFilePiece: @escaping (String, KotlinInt) -> Void,
+                        onFileProgress: @escaping (KotlinInt, KotlinInt) -> Void, onFileDone: @escaping (KotlinInt) -> Void) {
+        SFSpeechRecognizer.requestAuthorization { status in
+            DispatchQueue.main.async {
+                guard status == .authorized else { onFileDone(KotlinInt(int: 1)); return }
+                guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)) else { onFileDone(KotlinInt(int: 4)); return }
+                let ext = (name as NSString).pathExtension.isEmpty ? "m4a" : (name as NSString).pathExtension
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("transcribe-\(UUID().uuidString).\(ext)")
+                guard (try? data.write(to: url)) != nil else { onFileDone(KotlinInt(int: 5)); return }
+                self.fileJob.run(url: url, recognizer: recognizer,
+                    onPiece: { text, at in DispatchQueue.main.async { onFilePiece(text, KotlinInt(int: Int32(at))) } },
+                    onProgress: { done, total in DispatchQueue.main.async { onFileProgress(KotlinInt(int: Int32(done)), KotlinInt(int: Int32(total))) } },
+                    onDone: { code in
+                        try? FileManager.default.removeItem(at: url)
+                        DispatchQueue.main.async { onFileDone(KotlinInt(int: Int32(code))) }
+                    })
+            }
+        }
+    }
+
+    func stopTranscribing() { fileJob.cancel() }
 
     func isAvailable(locale: String) -> Bool { SFSpeechRecognizer(locale: Locale(identifier: locale))?.isAvailable ?? false }
     func isOnDevice(locale: String) -> Bool { SFSpeechRecognizer(locale: Locale(identifier: locale))?.supportsOnDeviceRecognition ?? false }
@@ -279,5 +303,69 @@ final class MeetingBridge: NSObject, IosMeetingBridge {
         paused = false
         pendingTasks = 0
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+/// Text from a sound file (a saved meeting, a voice memo): read in 50-second parts, one after another, since Apple's
+/// recogniser takes about a minute at a time. On the device when the language allows it. Calls come on its own queue.
+final class FileTranscriber {
+    private let queue = DispatchQueue(label: "app.takt.file-transcriber")
+    private var cancelled = false
+    private var task: SFSpeechRecognitionTask?
+
+    func cancel() { queue.async { self.cancelled = true; self.task?.cancel() } }
+
+    /// onPiece(text, second), onProgress(seconds done, seconds in all), onDone(code): 0 done, 4 no recogniser, 5 unreadable.
+    func run(url: URL, recognizer: SFSpeechRecognizer, onPiece: @escaping (String, Int) -> Void,
+             onProgress: @escaping (Int, Int) -> Void, onDone: @escaping (Int) -> Void) {
+        queue.async {
+            self.cancelled = false
+            guard recognizer.isAvailable else { onDone(4); return }
+            guard let file = try? AVAudioFile(forReading: url), file.length > 0 else { onDone(5); return }
+            let rate = file.processingFormat.sampleRate
+            let total = Int(Double(file.length) / rate)
+            let step = AVAudioFramePosition(50 * rate)
+            onProgress(0, total)
+            self.part(file, from: 0, step: step, rate: rate, total: total, recognizer: recognizer, onPiece: onPiece, onProgress: onProgress, onDone: onDone)
+        }
+    }
+
+    private func part(_ file: AVAudioFile, from start: AVAudioFramePosition, step: AVAudioFramePosition, rate: Double, total: Int,
+                      recognizer: SFSpeechRecognizer, onPiece: @escaping (String, Int) -> Void,
+                      onProgress: @escaping (Int, Int) -> Void, onDone: @escaping (Int) -> Void) {
+        if cancelled || start >= file.length { onDone(0); return }
+        let end = min(file.length, start + step)
+        let r = SFSpeechAudioBufferRecognitionRequest()
+        r.shouldReportPartialResults = false
+        r.taskHint = .dictation
+        if #available(iOS 16.0, macOS 13.0, *) { r.addsPunctuation = true }
+        if recognizer.supportsOnDeviceRecognition { r.requiresOnDeviceRecognition = true }
+        let at = Int(Double(start) / rate)
+        var last = ""
+        var finished = false
+        let next = { [weak self] in
+            guard let self, !finished else { return }
+            finished = true
+            let text = last.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { onPiece(text, at) }
+            onProgress(min(total, Int(Double(end) / rate)), total)
+            self.part(file, from: end, step: step, rate: rate, total: total, recognizer: recognizer, onPiece: onPiece, onProgress: onProgress, onDone: onDone)
+        }
+        task = recognizer.recognitionTask(with: r) { [weak self] result, error in
+            self?.queue.async {
+                if let result { last = result.bestTranscription.formattedString; if !result.isFinal && error == nil { return } }
+                next()
+            }
+        }
+        file.framePosition = start
+        while file.framePosition < end && !cancelled {
+            let n = AVAudioFrameCount(min(16384, end - file.framePosition))
+            guard let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: n),
+                  (try? file.read(into: buf, frameCount: n)) != nil, buf.frameLength > 0 else { break }
+            r.append(buf)
+        }
+        r.endAudio()
+        // A part the recogniser never answers does not stop the rest.
+        queue.asyncAfter(deadline: .now() + 120) { next() }
     }
 }

@@ -46,6 +46,7 @@ class DesktopFiles(private val window: () -> Frame?) : PlatformFiles {
         PickKind.StickerImage to listOf("png", "jpg", "jpeg", "webp"),
         PickKind.PhotosAndVideos to listOf("png", "jpg", "jpeg", "webp", "gif", "mp4", "webm", "ogg", "mov"),
         PickKind.Calendar to listOf("ics"),
+        PickKind.Audio to listOf("m4a", "mp3", "wav", "aac", "caf", "aiff", "aif", "mp4", "mov"),
     )
 
     override suspend fun pick(kind: PickKind, multiple: Boolean): List<PickedFile> {

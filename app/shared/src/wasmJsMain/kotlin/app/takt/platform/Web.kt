@@ -171,6 +171,7 @@ object WebFiles : PlatformFiles {
             PickKind.PhotosAndVideos -> "image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/ogg,video/quicktime"
             PickKind.StickerImage -> "image/png,image/jpeg,image/webp"
             PickKind.Calendar -> ".ics,text/calendar"
+            PickKind.Audio -> "audio/*"
         }
         val arr = pickFiles(accept, multiple, kind == PickKind.Photo).await<JsArray<JsAny>>()
         return (0 until arr.length).mapNotNull { arr[it] }.map { o ->

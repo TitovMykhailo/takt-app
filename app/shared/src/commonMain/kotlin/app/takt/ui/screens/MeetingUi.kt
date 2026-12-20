@@ -47,8 +47,15 @@ fun MeetingScreen() {
         Recording(mt, title)
         return
     }
-    ScreenColumn(bottom = if (mt.pieces.isEmpty()) ({ PrimaryButton(tr("Начать запись"), m::startRecording, icon = TaktIcon.Mic) }) else null) {
-        TopBar(title, m::back, trailing = if (mt.pieces.isNotEmpty()) ({ IconButton(TaktIcon.Upload, tr("Поделиться итогами"), m::shareMeeting) }) else null)
+    val audio = remember(mt, data) { if (m.canTranscribe) m.meetingAudio(mt, data) else emptyList() }
+    val reading = m.transcribing
+    val bottom: (@Composable () -> Unit)? = when {
+        reading != null || mt.pieces.isNotEmpty() -> null
+        audio.isNotEmpty() -> ({ PrimaryButton(tr("Расшифровать аудио"), m::retranscribe, icon = TaktIcon.Transcribe) })
+        else -> ({ PrimaryButton(tr("Начать запись"), m::startRecording, icon = TaktIcon.Mic) })
+    }
+    ScreenColumn(bottom = bottom) {
+        TopBar(title, m::back, trailing = if (mt.pieces.isNotEmpty() && reading == null) ({ IconButton(TaktIcon.Upload, tr("Поделиться итогами"), m::shareMeeting) }) else null)
         e?.let {
             BasicText(
                 Ru.weekday(it.date) + ", " + Ru.dayMonth(it.date) + (it.startMinute?.let { s -> " · " + Ru.time(s) } ?: "") +
@@ -57,26 +64,62 @@ fun MeetingScreen() {
             )
         }
         m.recError?.let { ErrorText(it) }
+        reading?.let { Reading(it) }
         if (mt.pieces.isEmpty()) {
-            EmptyState(tr("Запиши встречу"), tr("Текст появляется по ходу, итоги и задачи — в конце"))
-            m.services.meeting?.takeIf { it.sendsAudioOffDevice }?.let { Note(tr("Речь распознаёт Apple: звук уходит на их сервер и не хранится."), Modifier.padding(horizontal = 4.dp), align = TextAlign.Center) }
+            when {
+                reading != null -> {}
+                audio.isNotEmpty() -> EmptyState(tr("Текста пока нет"), tr("Он прочитается из записи прямо на устройстве"))
+                else -> {
+                    EmptyState(tr("Запиши встречу"), tr("Текст появляется по ходу, итоги и задачи — в конце"))
+                    m.services.meeting?.takeIf { it.sendsAudioOffDevice }?.let { Note(tr("Речь распознаёт Apple: звук уходит на их сервер и не хранится."), Modifier.padding(horizontal = 4.dp), align = TextAlign.Center) }
+                }
+            }
             return@ScreenColumn
         }
         m.meetingFocus?.let { Moment(mt, it) }
-        Summary(mt)
-        Ask(mt)
+        if (reading == null) {
+            Summary(mt)
+            Ask(mt)
+        }
         HandNotes(mt)
         Transcript(mt)
         if (mt.audio.isNotEmpty()) NavRow(
             TaktIcon.Play, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Аудио"), Meetings.duration(mt.seconds),
             { m.openAttachment(Attachment.File(mt.audio, tr("Запись встречи") + ".m4a", mt.audioMime, mt.audioSize)) },
         )
+        if (reading != null) return@ScreenColumn
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickAction(TaktIcon.Mic, tr("Дописать"), Modifier.weight(1f), m::startRecording)
             // Sharing is the button in the top bar; «again» only means something when an AI writes them.
             if (m.meetingAiReady && mt.summary?.summary?.isNotBlank() == true) QuickAction(TaktIcon.Plan, tr("Итоги заново"), Modifier.weight(1f), m::summarize)
         }
+        if (audio.isNotEmpty()) TextAction(tr("Расшифровать заново"), m::retranscribe, Modifier.align(Alignment.CenterHorizontally), icon = TaktIcon.Transcribe)
         TextAction(tr("Удалить запись"), m::deleteMeeting, Modifier.align(Alignment.CenterHorizontally), color = c.danger, icon = TaktIcon.Trash)
+    }
+}
+
+/** A sound file being read: a thin bar, the minutes and «Остановить». The text below grows as it comes. */
+@Composable
+private fun Reading(p: Pair<Int, Int>) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    val (done, total) = p
+    val target = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+    val f by animateFloatAsState(target, if (LocalTaktSettings.current.reduceMotion) snap() else tween(600, easing = FastOutSlowInEasing), label = "reading")
+    Card(Modifier.appear(0, "reading")) {
+        BasicText(tr("Расшифровываю аудио"), style = TaktType.bodyStrong)
+        Box(
+            Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(Radius.capsule)).background(c.sunken)
+                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(f, 0f..1f) },
+        ) { Box(Modifier.fillMaxHeight().fillMaxWidth(f).clip(RoundedCornerShape(Radius.capsule)).background(c.accent)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Note(
+                if (total > 0) tr("{0} из {1} · на устройстве", Meetings.clock(done), Meetings.clock(total)) else tr("Открываю файл…"),
+                Modifier.weight(1f).padding(horizontal = 4.dp),
+            )
+            BasicText(tr("Остановить"), style = TaktType.smallStrong.copy(color = c.accentText),
+                modifier = Modifier.clip(RoundedCornerShape(Radius.capsule)).tactile(RoundedCornerShape(Radius.capsule), label = tr("Остановить"), scale = 1f) { m.cancelTranscribe() }.padding(8.dp))
+        }
     }
 }
 
@@ -94,6 +137,7 @@ fun MeetingsScreen() {
         TopBar(tr("Встречи"), m::back)
         if (list.isEmpty()) {
             EmptyState(tr("Записей пока нет"), tr("Текст появляется по ходу, итоги и задачи — в конце"))
+            if (m.canTranscribe) TextAction(tr("Расшифровать аудиофайл"), m::importAudio, Modifier.align(Alignment.CenterHorizontally), icon = TaktIcon.Transcribe)
             return@ScreenColumn
         }
         Card {
@@ -116,6 +160,7 @@ fun MeetingsScreen() {
                 }
             }
         }
+        if (m.canTranscribe) TextAction(tr("Расшифровать аудиофайл"), m::importAudio, Modifier.align(Alignment.CenterHorizontally), icon = TaktIcon.Transcribe)
     }
 }
 

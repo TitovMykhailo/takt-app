@@ -15,6 +15,8 @@ final class FilesBridge: NSObject, IosFilesBridge, PHPickerViewControllerDelegat
 
     func hasCamera() -> Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
+    private var audioPick = false
+
     func pick(kind: Int32, multiple: Bool, onResult: @escaping ([IosPickedFile]) -> Void) {
         finish([])
         onPick = onResult
@@ -29,7 +31,15 @@ final class FilesBridge: NSObject, IosFilesBridge, PHPickerViewControllerDelegat
             present(sheet)
         case 1: presentPhotoPicker(filter: .any(of: [.images, .videos]), limit: multiple ? 20 : 1)
         case 2: presentPhotoPicker(filter: .images, limit: 1)
+        case 4:
+            // Voice memos, Telegram audio saved to Files, any recording.
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.audio, .mpeg4Audio, .mp3, .wav, .aiff, .movie], asCopy: true)
+            picker.allowsMultipleSelection = false
+            picker.delegate = self
+            audioPick = true
+            present(picker)
         default:
+            audioPick = false
             let types = [UTType(filenameExtension: "ics"), UTType("public.calendar-event")].compactMap { $0 }
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: types.isEmpty ? [.data] : types, asCopy: true)
             picker.allowsMultipleSelection = false
@@ -109,7 +119,8 @@ final class FilesBridge: NSObject, IosFilesBridge, PHPickerViewControllerDelegat
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first, let data = try? Data(contentsOf: url) else { finish([]); return }
-        finish([IosPickedFile(name: url.lastPathComponent, mime: "text/calendar", data: data)])
+        let mime = audioPick ? (UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "audio/mp4") : "text/calendar"
+        finish([IosPickedFile(name: url.lastPathComponent, mime: mime, data: data)])
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish([]) }

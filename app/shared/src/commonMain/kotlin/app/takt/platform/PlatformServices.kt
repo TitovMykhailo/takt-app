@@ -109,6 +109,13 @@ fun mimeFromName(name: String): String = when (name.substringAfterLast('.').lowe
     "ogg" -> "video/ogg"
     "mov" -> "video/quicktime"
     "ics" -> "text/calendar"
+    "m4a" -> "audio/mp4"
+    "mp3" -> "audio/mpeg"
+    "wav" -> "audio/wav"
+    "aac" -> "audio/aac"
+    "caf" -> "audio/x-caf"
+    "oga", "opus" -> "audio/ogg"
+    "aiff", "aif" -> "audio/aiff"
     else -> "application/octet-stream"
 }
 

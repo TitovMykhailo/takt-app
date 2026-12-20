@@ -65,10 +65,37 @@ class MacCapture(private val helper: File) : MeetingRecorder {
         awaitClose { if (p.isAlive) p.destroy() }
     }.flowOn(Dispatchers.IO)
 
+    override val transcribesFiles: Boolean get() = helper.canExecute()
+
+    /** `takt-capture --file`: the same recogniser reads a sound file, in parts. */
+    override fun transcribe(bytes: ByteArray, name: String, locale: String): Flow<MeetingEvent> = callbackFlow {
+        val ext = name.substringAfterLast('.', "m4a").take(8).ifBlank { "m4a" }
+        val input = File.createTempFile("takt-file-", ".$ext").apply { writeBytes(bytes) }
+        val p = ProcessBuilder(helper.absolutePath, "--file", locale, input.absolutePath).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val json = Json { ignoreUnknownKeys = true }
+        launch(Dispatchers.IO) { try {
+            p.inputStream.bufferedReader().useLines { lines ->
+                for (line in lines) {
+                    val o = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
+                    fun int(k: String) = o[k]?.jsonPrimitive?.intOrNull ?: 0
+                    when (o["e"]?.jsonPrimitive?.content) {
+                        "piece" -> trySend(MeetingEvent.Piece(int("at"), o["t"]?.jsonPrimitive?.content ?: ""))
+                        "progress" -> trySend(MeetingEvent.Progress(int("done"), int("total")))
+                        "error" -> trySend(MeetingEvent.Failed(error(o)))
+                        "done" -> break
+                    }
+                }
+            }
+        } finally { input.delete() }
+        close() }
+        awaitClose { if (p.isAlive) p.destroy() }
+    }.flowOn(Dispatchers.IO)
+
     private fun error(o: JsonObject): SpeechError = when (o["code"]?.jsonPrimitive?.intOrNull) {
         1 -> SpeechError.Denied
         3 -> SpeechError.ScreenDenied
         4 -> SpeechError.Unavailable
+        5 -> SpeechError.BadFile
         else -> SpeechError.Other
     }
 
