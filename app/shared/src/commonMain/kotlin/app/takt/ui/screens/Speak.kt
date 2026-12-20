@@ -64,16 +64,18 @@ fun VoiceScreen() {
     DisposableEffect(Unit) { onDispose { m.stopListening() } }
     // Start listening at once when the screen opens (switch in Профиль → Умный разбор).
     LaunchedEffect(Unit) {
-        if (m.data.value.settings.voiceAuto && av !is Availability.Unavailable && m.phrase.isBlank() && !m.listening) m.toggleMic()
+        if (m.data.value.settings.voiceAuto && !m.typeFirst && av !is Availability.Unavailable && m.phrase.isBlank() && !m.listening) m.toggleMic()
     }
     ScreenColumn(
         Modifier.cobalt(c),
         background = Color.Transparent,
-        bottom = { PrimaryButton(if (m.thinking) tr("Думаю…") else tr("Разобрать"), m::parsePhrase, enabled = m.phrase.isNotBlank() && !m.thinking, style = ButtonStyle.OnCobalt) },
+        bottom = { PrimaryButton(if (m.thinking) tr("Составляю план…") else tr("Составить план"), m::parsePhrase, enabled = m.phrase.isNotBlank() && !m.thinking, style = ButtonStyle.OnCobalt) },
     ) {
         TopBar("", m::back, kind = NavKind.Close, style = IconStyle.OnCobalt, titleColor = Color.White)
-        BasicText(if (m.data.value.events.isEmpty()) tr("Скажи первое дело") else tr("Скажи, что в планах"), style = TaktType.title.copy(color = Color.White), modifier = Modifier.semantics { heading() })
-        Wave(listening, Modifier.fillMaxWidth().height(96.dp))
+        if (m.onboarding) StepLabel(2)
+        BasicText(tr("Что нужно сделать?"), style = TaktType.title.copy(color = Color.White), modifier = Modifier.semantics { heading() })
+        BasicText(tr("Говори как удобно: время и порядок не обязательны."), style = TaktType.body.copy(color = Color.White.copy(alpha = 0.9f)))
+        Wave(listening, Modifier.fillMaxWidth().height(if (m.typeFirst) 48.dp else 96.dp))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             MicButton(listening, enabled = av !is Availability.Unavailable, onClick = m::toggleMic)
             BasicText(
@@ -94,6 +96,11 @@ fun VoiceScreen() {
         ErrorText(m.voiceError, onCobalt = true)
         if (m.services.speech.sendsAudioOffDevice) Note(tr("Браузер может отправлять звук в свой сервис распознавания."), color = Color.White)
         if (m.phrase.isBlank()) Examples { m.phrase = it; m.voiceError = null }
+        // Other ways to add, kept off the main path.
+        if (!m.onboarding) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            TextAction(tr("Вручную"), m::newEvent, color = Color.White, icon = TaktIcon.Pencil)
+            TextAction(tr("Фото списка"), m::openScan, color = Color.White, icon = TaktIcon.Camera)
+        }
     }
 }
 
@@ -186,31 +193,26 @@ fun ReviewScreen() {
     val n = rv.items.size
     ScreenColumn(
         bottom = {
-            // A brain dump in one go: tasks without a time land in free windows of their day.
+            // The plan is ready on this screen: said times stay, the rest already sit in free windows.
             val plain = !rv.isEdit && !rv.isRecolor && n > 0
-            val allLoose = plain && rv.items.all { it.start.isBlank() }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PrimaryButton(
                     when {
                         rv.isEdit -> editVerb(rv.edit!!.kind)
                         rv.isRecolor -> tr("Применить цвет")
-                        allLoose -> tr("Расставить по времени")
-                        n == 1 -> tr("Добавить событие")
-                        else -> tr("Добавить ") + Ru.plural(n)
+                        m.onboarding -> tr("Сохранить мой день")
+                        else -> tr("Сохранить план")
                     },
-                    { m.acceptReview(arrange = allLoose) },
+                    { m.acceptReview() },
                     enabled = if (rv.isRecolor || rv.isEdit) rv.chosen != null else n > 0,
-                    icon = if (allLoose) TaktIcon.Plan else null,
+                    icon = if (plain) TaktIcon.Tick else null,
                 )
-                when {
-                    allLoose -> TextAction(tr("Добавить без времени"), { m.acceptReview() }, Modifier.align(Alignment.CenterHorizontally))
-                    plain && rv.items.any { it.start.isBlank() } ->
-                        TextAction(tr("Добавить и расставить по времени"), { m.acceptReview(arrange = true) }, Modifier.align(Alignment.CenterHorizontally), icon = TaktIcon.Plan)
-                }
+                if (plain && rv.items.any { it.proposed }) TextAction(tr("Оставить без времени"), m::keepUntimed, Modifier.align(Alignment.CenterHorizontally))
             }
         },
     ) {
-        TopBar(if (rv.isEdit) editTitle(rv.edit!!.kind) else if (rv.isRecolor) tr("Смена цвета") else tr("Проверь события"), m::back)
+        TopBar(if (rv.isEdit) editTitle(rv.edit!!.kind) else if (rv.isRecolor) tr("Смена цвета") else if (m.onboarding) "" else tr("Проверь план"), m::back)
+        if (!rv.isEdit && !rv.isRecolor && n > 0) PlanHeader(rv.items)
         m.reviewSource?.let { Tag(tr("Помогла модель {0} на устройстве", it), icon = TaktIcon.Plan, bg = Palette.lime, ink = Palette.limeText) }
         rv.from?.let { from ->
             Row(
@@ -264,8 +266,14 @@ fun ReviewScreen() {
             }
             Note(tr("Изменится только цвет выбранного события: {0} → {1}.", rv.recolor.first().color.label.lowercase(), rv.recolorTo.label.lowercase()))
         } else {
-            if (n == 0) EmptyState(tr("Записей не осталось"), tr("Вернись к фразе, чтобы разобрать её снова"))
-            rv.items.forEachIndexed { i, it -> ReviewCard(i, it, n) }
+            if (n == 0) EmptyState(tr("Дел не осталось"), tr("Вернись к фразе и скажи ещё раз"))
+            // The plan as it will look: by day, then by time; tasks without a time last.
+            val sorted = rv.items.withIndex().sortedWith(compareBy({ Ru.parseDate(it.value.date, m.today.year) ?: m.today }, { Ru.parseTime(it.value.start) ?: 2000 }))
+            val days = sorted.map { Ru.parseDate(it.value.date, m.today.year) }.distinct()
+            sorted.groupBy { Ru.parseDate(it.value.date, m.today.year) }.forEach { (d, list) ->
+                if (d != null && (days.size > 1 || d != m.day)) BasicText(dayLabel(d, m.today), style = TaktType.h3, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp).semantics { heading() })
+                list.forEach { (i, it) -> ReviewCard(i, it, n) }
+            }
         }
         ErrorText(m.reviewError)
     }
@@ -284,33 +292,38 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
     val with = it.event.people.mapNotNull { id -> known.firstOrNull { p -> p.id == id } }
     Card(padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SymbolSquare(it.event.symbol.icon(), if (it.event.color == EventColor.Gray) c.sunken else c.paint(it.event.color), c.deep(it.event.color), 44.dp)
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.inner))
                     .tactile(RoundedCornerShape(Radius.inner), label = if (open) tr("Свернуть") else tr("Изменить"), scale = 1f) { open = !open }
                     .semantics(mergeDescendants = true) { heading() },
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (it.event.color == EventColor.Gray) c.accent else c.deep(it.event.color)))
+                    BasicText(if (start == null) tr("Без времени") else Ru.range(start, minutes), style = TaktType.time.copy(color = c.ink2))
+                }
                 BasicText(it.title.ifBlank { tr("Без названия") }, style = TaktType.h3)
+                // Where the time came from: said, found by Takt, or none yet.
                 BasicText(
-                    listOfNotNull(
-                        day?.let { d -> Ru.dayMonth(d) } ?: it.date,
-                        if (start == null) tr("Без времени") else Ru.range(start, minutes),
-                    ).joinToString(" · "),
-                    style = TaktType.small.copy(color = c.ink2),
+                    when {
+                        it.proposed -> tr("Предложенное время")
+                        start != null -> tr("Время указано тобой")
+                        it.repeat != null -> tr("Повторяется")
+                        else -> tr("Свободного окна нет — останется без времени")
+                    },
+                    style = TaktType.caption.copy(color = if (it.proposed) c.accentText else c.muted),
                 )
                 val extra = listOfNotNull(
                     it.repeat?.let { r -> app.takt.logic.Recurrence.describe(r, day ?: it.event.date) },
                     with.takeIf { w -> w.isNotEmpty() }?.let { w -> tr("С ") + w.joinToString(", ") { p -> p.name } },
+                    if (day == null) it.date else null,
                 )
                 if (extra.isNotEmpty()) BasicText(extra.joinToString(" · "), style = TaktType.small.copy(color = c.accentText))
             }
+            IconButton(TaktIcon.Pencil, tr("Изменить дело {0}", i + 1), { open = !open }, style = IconStyle.Plain, tint = c.accentText)
             IconButton(TaktIcon.Trash, tr("Исключить событие {0}", i + 1), { m.removeReviewItem(i) }, style = IconStyle.Plain, tint = c.muted)
         }
-        if (!open && m.reviewError == null) {
-            TextAction(tr("Изменить"), { open = true }, icon = TaktIcon.Pencil)
-            return@Card
-        }
+        if (!open && m.reviewError == null) return@Card
         TaktTextField(it.title, { v -> m.updateReviewItem(i) { r -> r.copy(title = v) } }, tr("Название"), surface = FieldSurface.Card, maxLength = 80)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TaktTextField(it.date, { v -> m.updateReviewItem(i) { r -> r.copy(date = v) } }, tr("Дата"), Modifier.weight(1.2f), surface = FieldSurface.Card, placeholder = tr("ДД.ММ.ГГГГ"), keyboardType = KeyboardType.Number, maxLength = 10)
@@ -328,6 +341,31 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
             }
         }
         ColorPicker(it.event.color, { col -> m.updateReviewItem(i) { r -> r.copy(event = r.event.copy(color = col)) } }, framed = false)
+    }
+}
+
+/** «Завтра, суббота 19 декабря», «Сегодня», or the weekday and date. */
+fun dayLabel(d: kotlinx.datetime.LocalDate, today: kotlinx.datetime.LocalDate): String = when (d) {
+    today -> tr("Сегодня") + ", " + Ru.dayMonth(d)
+    Days.shift(today, 1) -> tr("Завтра") + ", " + Ru.dayMonth(d)
+    else -> Ru.capitalize(Ru.weekday(d)) + ", " + Ru.dayMonth(d)
+}
+
+/** «Твой день готов» (first run) or «Нашёл время для 3 дел», with the step on the first run. */
+@Composable
+private fun PlanHeader(items: List<ReviewItem>) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    val found = items.count { it.proposed }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
+        if (m.onboarding) {
+            BasicText(tr("{0} из 3", 3), style = TaktType.smallStrong.copy(color = c.muted))
+            BasicText(tr("Твой день готов"), style = TaktType.title, modifier = Modifier.semantics { heading() })
+        }
+        BasicText(
+            if (found > 0) tr("Расставил по времени: {0}. Всё можно изменить.", Ru.plural(found, Ru.TASKS)) else tr("Проверь и сохрани. Всё можно изменить."),
+            style = TaktType.body.copy(color = c.ink2),
+        )
     }
 }
 

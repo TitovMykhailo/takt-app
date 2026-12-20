@@ -77,6 +77,8 @@ class ScreenshotTest {
 
     @Test fun start() = shoot("01-start", demo = false)
     @Test fun startPhone() = shoot("01-start-phone", demo = false, phone = true)
+    @Test fun startVoice() = shoot("01-start-voice", demo = false, phone = true) { it.start(typed = true) }
+    @Test fun startPlan() = shoot("01-start-plan", demo = false, phone = true) { m -> m.start(typed = true); m.phrase = "Завтра стоматолог в 10, купить хлеб и позвонить маме"; m.parsePhrase(); Thread.sleep(300) }
     @Test fun dayIntro() = shoot("02-day-intro", phone = true, height = 2000)
     @Test fun dayLeftovers() = shoot("02-day-leftovers", phone = true) { m ->
         val y = app.takt.domain.time.Days.shift(m.today, -1)

@@ -33,7 +33,7 @@ class EndToEndTest {
             else TaktApp(services(), appearance = Appearance(dark = false, reduceMotion = true)) { model = it }
         }
         waitForIdle()
-        onNodeWithText("Начать").performClick()
+        onNodeWithText("Пропустить").performClick()
         waitForIdle()
         onNodeWithText("Свободный день").assertExists()
         onNodeWithContentDescription("Добавить").performClick()
@@ -48,6 +48,7 @@ class EndToEndTest {
 
         restarted = true
         waitForIdle()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Бассейн").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Бассейн").assertExists()
         onNodeWithText("07:30–08:00").assertExists()
         assertEquals(1, model!!.data.value.events.size)
@@ -57,14 +58,12 @@ class EndToEndTest {
     fun voicePhraseThroughReview() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         setContent { TaktApp(services(), appearance = Appearance(dark = false, reduceMotion = true)) }
         waitForIdle()
-        onNodeWithText("Начать").performClick()
-        onNodeWithContentDescription("Добавить").performClick()
-        onNodeWithText("Голосом").performClick()
+        onNodeWithText("Ввести текстом").performClick()
         waitForIdle()
         onNode(hasSetTextAction()).performTextInput("Завтра в семь вечера скалодром на полтора часа, выдели синим. И в пять вечера забрать заказ")
-        onNodeWithText("Разобрать").performClick()
+        onNodeWithText("Составить план").performClick()
         waitForIdle()
-        onNodeWithText("Добавить 2 события").performClick()
+        onNodeWithText("Сохранить мой день").performClick()
         waitForIdle()
         // The day after the reference date opens with both events.
         onNodeWithText("19 декабря").assertExists()

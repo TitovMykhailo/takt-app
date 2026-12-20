@@ -38,7 +38,10 @@ import androidx.compose.ui.layout.positionInRoot
 import app.takt.ui.art.Icon
 import kotlinx.datetime.LocalDate
 
-/** 01 Первый запуск: cobalt, one title, Tik with a microphone, a white tactile «Начать». */
+/**
+ * 01 Первый запуск, step 1 of 3: what Takt does in one line, an example of a spoken phrase turning into a
+ * day, and one action — «Рассказать о делах» (or type). No sign-up, no settings, no tour.
+ */
 @Composable
 fun StartScreen() {
     val m = LocalModel.current
@@ -48,32 +51,69 @@ fun StartScreen() {
     BoxWithConstraints(Modifier.fillMaxSize().cobalt(c)) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
-                .padding(top = s.calculateTopPadding() + 24.dp, bottom = s.calculateBottomPadding() + 16.dp)
+                .padding(top = s.calculateTopPadding() + 12.dp, bottom = s.calculateBottomPadding() + 16.dp)
                 .padding(horizontal = pad),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(Modifier.widthIn(max = 540.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StepLabel(1, Modifier.weight(1f))
+                    TextAction(tr("Пропустить"), m::skipStart, color = Color.White)
+                }
                 // The promise in one line: Takt keeps the schedule. Meetings and the rest are extras found later.
                 BasicText(tr("Скажи — и день\nрасписан"), style = TaktType.title.copy(color = Color.White), modifier = Modifier.semantics { heading() })
                 BasicText(
-                    tr("Говори дела своими словами. Такт поставит их в день, напомнит и найдёт свободное время."),
+                    tr("Расскажи, что нужно сделать. Такт сам распределит дела по времени."),
                     style = TaktType.body.copy(color = Color.White.copy(alpha = 0.9f)),
                 )
             }
-            Box(Modifier.padding(vertical = 24.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(320.dp).background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)), CircleShape))
-                // The artwork already carries the three sparks around Tik.
-                Tik(Modifier.bob(7f).widthIn(max = 320.dp).fillMaxWidth(0.84f).aspectRatio(330f / 316f))
-            }
-            Column(Modifier.widthIn(max = 540.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                PrimaryButton(tr("Начать"), m::start, style = ButtonStyle.OnCobalt)
+            StartExample(Modifier.padding(vertical = 24.dp).widthIn(max = 420.dp).fillMaxWidth())
+            Column(Modifier.widthIn(max = 540.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                PrimaryButton(tr("Рассказать о делах"), { m.start() }, style = ButtonStyle.OnCobalt, icon = TaktIcon.Mic)
+                TextAction(tr("Ввести текстом"), { m.start(typed = true) }, color = Color.White, icon = TaktIcon.Pencil)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(TaktIcon.Lock, Color.White, 18.dp)
                     BasicText(tr("Твои записи хранятся на этом устройстве"), style = TaktType.small.copy(color = Color.White))
                 }
             }
         }
+    }
+}
+
+/** «1 из 3» over the cobalt steps of the first run. */
+@Composable
+fun StepLabel(n: Int, modifier: Modifier = Modifier) {
+    BasicText(tr("{0} из 3", n), style = TaktType.smallStrong.copy(color = Color.White.copy(alpha = 0.85f)), modifier = modifier)
+}
+
+/** A said phrase and the day it becomes: the value shown, not described. Tik peeks over the card. */
+@Composable
+private fun StartExample(modifier: Modifier) {
+    val c = LocalTaktColors.current
+    Box(modifier.semantics(mergeDescendants = true) {}) {
+        Column(Modifier.padding(top = 28.dp).fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.clip(RoundedCornerShape(Radius.inner)).background(c.accentSoft).padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(TaktIcon.Mic, c.accentText, 18.dp)
+                BasicText(tr("«Завтра стоматолог в 10, купить хлеб и позвонить маме»"), style = TaktType.small.copy(color = c.accentText), modifier = Modifier.weight(1f))
+            }
+            listOf(
+                Triple("10:00", tr("Стоматолог"), EventColor.Sky),
+                Triple("12:30", tr("Купить хлеб"), EventColor.Lime),
+                Triple("18:00", tr("Позвонить маме"), EventColor.Yellow),
+            ).forEach { (time, title, col) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BasicText(time, style = TaktType.time.copy(color = c.ink2), modifier = Modifier.width(52.dp))
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(Radius.inner)).background(c.paint(col)).padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) { BasicText(title, style = TaktType.bodyStrong.copy(color = Palette.onPaint)) }
+                }
+            }
+        }
+        Tik(Modifier.align(Alignment.TopEnd).padding(end = 8.dp).size(60.dp, 57.dp).bob(4f))
     }
 }
 

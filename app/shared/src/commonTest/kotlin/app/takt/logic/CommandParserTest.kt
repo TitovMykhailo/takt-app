@@ -31,6 +31,27 @@ class CommandParserTest {
     private fun drafts(phrase: String, selected: LocalDate = today) = parse(phrase, selected).drafts.map { Triple(it.title, it.date, it.startMinute) }
 
     @Test
+    fun aBrainDumpBecomesOneTaskPerThing() {
+        assertEquals(
+            listOf(Triple("Стоматолог", tomorrow, 600), Triple("Купить хлеб", tomorrow, null), Triple("Позвонить маме", tomorrow, null)),
+            drafts("Завтра стоматолог в 10, купить хлеб и позвонить маме"),
+        )
+        // A list of things after a verb stays one task; «и» between things does not split.
+        assertEquals(listOf("Купить хлеб, молоко и яйца", "Забрать посылку"), drafts("Купить хлеб, молоко и яйца, забрать посылку").map { it.first })
+        assertEquals(listOf("Зарядка", "Обед с Лизой", "Спортзал"), drafts("Зарядка, обед с Лизой, спортзал").map { it.first })
+        // A colour after a comma still belongs to its task.
+        assertEquals(listOf("Скалодром"), drafts("Скалодром в 19:00, выдели синим").map { it.first })
+    }
+
+    @Test
+    fun speechFillersAndAsidesAreDropped() {
+        assertEquals(
+            listOf(Triple("Купить хлеб", tomorrow, null), Triple("Позвонить маме", tomorrow, null), Triple("Стоматолог", tomorrow, 600)),
+            drafts("Так, завтра надо где-то купить хлеб, потом позвонить маме, а ещё я забыл, у меня стоматолог в десять утра"),
+        )
+    }
+
+    @Test
     fun referencePhrase() = runTest {
         // 18.12.2026, Europe/Berlin, default 30 minutes.
         val r = LocalCommandInterpreter().interpret(

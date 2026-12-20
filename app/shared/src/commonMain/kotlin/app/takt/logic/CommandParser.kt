@@ -131,6 +131,37 @@ object CommandParser {
         opts,
     )
     private val leadingJoin = Regex("""^(?:и|а|потом|затем)\s+""", opts)
+    /** «купить», «позвонить», «сходить», «забрать», «помыться»: an infinitive starts a new task in a list. */
+    private val infinitive = Regex("""^\p{L}{3,}(?:ть|ти|чь|ться|тись)$""", opts)
+    private val andVerb = Regex("""\s+(?:и|а|потом|затем)\s+(?=\p{L}{3,}(?:ть|ти|чь|ться|тись)(?:[\s,.]|$))""", opts)
+    /** A comma, but not the one inside «1,5 часа». */
+    private val numberComma = Regex("""(?<!\d),|,(?!\d)""")
+    private val words = Regex("""[\p{L}\p{N}:]+""")
+
+    private fun startsWithVerb(s: String): Boolean = words.find(s)?.value?.let(infinitive::matches) ?: false
+
+    /**
+     * A brain dump into tasks: «Стоматолог в 10, купить хлеб и позвонить маме» → three. Besides the sentence
+     * marks and day/time joins of [splitRx], a comma starts a new task, unless it continues a list of things
+     * after a verb («купить хлеб, молоко и яйца») or names a colour («…, выдели синим»); «и» before a verb
+     * («… и позвонить маме») starts one too.
+     */
+    internal fun pieces(phrase: String): List<String> = phrase.split(splitRx).flatMap { part ->
+        val merged = mutableListOf<String>()
+        for (chunk in part.split(numberComma).map { it.trim() }.filter { it.isNotEmpty() }) {
+            val prev = merged.lastOrNull()
+            val n = words.findAll(chunk).count()
+            val listItem = prev != null && startsWithVerb(prev) && !startsWithVerb(chunk) && n <= 3 && clockRx.find(chunk) == null && !relativeRx.containsMatchIn(chunk)
+            val colour = prev != null && colorCommand(", " + chunk)?.let { m -> m.range.first <= 3 } == true
+            if (listItem || colour) merged[merged.size - 1] = prev + ", " + chunk else merged += chunk
+        }
+        merged.flatMap { it.split(andVerb) }.map { filler.replace(it.trim(), "") }.filter { it.isNotBlank() && !aside.matches(it.trim()) }
+    }
+
+    /** Speech fillers before a task: «так», «ну», «надо», «ещё», «у меня»… */
+    private val filler = Regex("""^(?:(?:так|ну|вот|короче|значит|ладно|а|и|ещё|еще|также|также ещё|потом|мне|у меня|я)\s+)*(?:(?:надо|нужно|не забыть|хочу|бы)\s+)*(?:где-то\s+)?""", opts)
+    /** Asides that are no task: «я забыл», «так», «вроде всё». */
+    private val aside = Regex("""^(?:(?:а|и|ещё|еще|я|вроде|кажется|ну|так|вот|всё|все|это)\s*)*(?:забыл\p{L}*|всё|все|так|ну|вот)?[.!?]*$""", opts)
     private val leadingVerb = Regex("""^(?:добавь|поставь|запланируй|создай)\s+""", opts)
     private val spaces = Regex("""\s+""")
 
@@ -315,7 +346,7 @@ object CommandParser {
         editCommand(clean, r)?.let { return it }
 
         var dayNamed = false
-        val drafts = r.phrase.split(splitRx).map { it.trim() }.filter { it.isNotEmpty() }.map { v ->
+        val drafts = pieces(r.phrase).map { it.trim() }.filter { it.isNotEmpty() }.map { v ->
             var s = spaces.replace(leadingJoin.replaceFirst(v, ""), " ")
             val rm = repeatRx.find(s)
             val repeat = rm?.let(::repeatOf)
@@ -341,7 +372,11 @@ object CommandParser {
                 s = without(s, m)
             }
             val clock = speechTime(s)
-            val title = Regex("""[,.\s]+""").replace(leadingVerb.replaceFirst(clock.text.trim(), ""), " ").trim()
+            // Commas inside a title stay («Купить хлеб, молоко и яйца»); fillers before it go («надо купить…» → «Купить…»).
+            val title = filler.replace(
+                Regex("""\s*,[\s,]*""").replace(Regex("""[.\s]+""").replace(leadingVerb.replaceFirst(clock.text.trim(), ""), " "), ", ").trim(' ', ','),
+                "",
+            ).trim(' ', ',')
             val date = if (repeat == null) baseDay
                 else Recurrence.first(repeat, if (dayNamed) baseDay else maxOf(r.today, r.selectedDay))
             EventDraft(

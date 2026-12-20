@@ -75,6 +75,8 @@ data class EditorDraft(
 data class ReviewItem(
     val event: TaktEvent, val durationNamed: Boolean, val title: String, val date: String, val start: String, val duration: String,
     val repeat: app.takt.domain.model.Repeat? = null,
+    /** The time was found by Takt in a free window, not said by the person («Предложенное время»). */
+    val proposed: Boolean = false,
 )
 
 @Immutable
@@ -293,7 +295,7 @@ class AppModel(
         if (cal.settings.remindersAsked) return
         repo.update { it.copy(settings = it.settings.copy(remindersAsked = true)) }
         if (r.allowed()) return
-        val yes = alert.confirm(tr("Напоминать о делах?"), tr("Тихо за {0} минут до начала и утром — план на день.", cal.settings.remindBefore), tr("Напоминать"))
+        val yes = alert.confirm(tr("Напоминать о делах?"), tr("Такт тихо напомнит за {0} минут, когда пора начинать следующее дело, и утром покажет план.", cal.settings.remindBefore), tr("Напоминать"))
         if (yes && r.allow()) syncReminders()
     }
 
@@ -724,13 +726,36 @@ class AppModel(
     // ---------- start, days, tabs ----------
 
     /** A tool chosen in the «Добавить» sheet replaces the sheet; from a menu or shortcut it opens on top. */
-    private fun fromAdd(route: Route) = if (nav.current == Route.Add) nav.replace(route) else nav.push(route)
+    private fun fromAdd(route: Route) = if (nav.current == Route.Add || nav.current == Route.Voice) { stopListening(); nav.replace(route) } else nav.push(route)
 
-    fun start() {
-        scope.launch { repo.update { it.copy(settings = it.settings.copy(started = true)) } }
+    /**
+     * First run, step 1 → 2: the voice screen opens over the start screen. The microphone is asked for only
+     * when the person taps it ([typed] opens the text field first). The app counts as started once the first
+     * plan is saved ([finishOnboarding]); closing the voice screen returns to the start.
+     */
+    var onboarding by mutableStateOf(false)
+        private set
+    /** The voice screen opened for typing: no automatic listening. */
+    var typeFirst by mutableStateOf(false)
+        private set
+
+    fun start(typed: Boolean = false) {
+        onboarding = true
+        phrase = ""
+        voiceError = null
+        typeFirst = typed || services.speech.availability() is Availability.Unavailable
+        nav.push(Route.Voice, "start")
+    }
+
+    /** «Пропустить»: straight to the (empty) day. */
+    fun skipStart() {
+        finishOnboarding()
         nav.reset(Route.Day)
-        // The first success is saying the first plans (the microphone is asked for exactly here, with a reason on screen).
-        if (cal.settings.voiceAuto && services.speech.availability() !is Availability.Unavailable) nav.push(Route.Voice, "add")
+    }
+
+    private fun finishOnboarding() {
+        onboarding = false
+        if (!cal.settings.started) scope.launch { repo.update { it.copy(settings = it.settings.copy(started = true)) } }
     }
 
     /**
@@ -1874,9 +1899,10 @@ class AppModel(
     var review by mutableStateOf(ReviewState())
     var reviewError by mutableStateOf<String?>(null)
 
-    fun openVoice() {
+    fun openVoice(typed: Boolean = false) {
         phrase = ""
         voiceError = null
+        typeFirst = typed
         fromAdd(Route.Voice)
     }
 
@@ -1912,9 +1938,10 @@ class AppModel(
 
     /** Opens the voice screen; with «voiceAuto» it starts listening by itself (long press on «+» too). */
     fun quickVoice() {
-        if (nav.current != Route.Day && nav.current != Route.Profile) return
+        if (!nav.current.isRoot || nav.current == Route.Start) return
         phrase = ""
         voiceError = null
+        typeFirst = false
         nav.push(Route.Voice, "add")
     }
 
@@ -1933,6 +1960,7 @@ class AppModel(
         // «Запомни: …» goes to today's journal page at once, with «Отменить».
         app.takt.logic.Notes.extract(phrase)?.let { note ->
             phrase = ""
+            if (onboarding) finishOnboarding()
             nav.reset(Route.Day)
             scope.launch { keepNote(note) }
             return
@@ -1942,6 +1970,7 @@ class AppModel(
             phrase = ""
             day = q.date
             answer = q
+            if (onboarding) finishOnboarding()
             nav.reset(Route.Day)
             return
         }
@@ -1949,6 +1978,7 @@ class AppModel(
         app.takt.ui.theme.Backdrop.fromPhrase(phrase)?.let { b ->
             setBackground(b.key, announce = true)
             phrase = ""
+            if (onboarding) finishOnboarding()
             nav.reset(Route.Day)
             return
         }
@@ -1991,11 +2021,11 @@ class AppModel(
                 }
                 InterpretAction.Create -> {
                     review = ReviewState(
-                        items = r.drafts.map { d ->
+                        items = proposeTimes(r.drafts.map { d ->
                             val e = TaktEvent(newId(), d.title, d.date, d.startMinute, d.durationMin.coerceIn(1, 1440), zone, color = d.color, symbol = d.symbol,
                                 people = app.takt.logic.People.mentioned(d.title, cal.people).map { it.id })
                             ReviewItem(e, d.durationNamed, e.title, Ru.numeric(e.date), e.startMinute?.let(Ru::time) ?: "", e.durationMin.toString(), d.repeat)
-                        },
+                        }),
                     )
                     reviewError = null
                     nav.push(Route.Review, "parse")
@@ -2062,14 +2092,14 @@ class AppModel(
     }
 
     fun updateReviewItem(i: Int, f: (ReviewItem) -> ReviewItem) {
-        review = review.copy(items = review.items.mapIndexed { j, it -> if (j == i) f(it) else it })
+        review = review.copy(items = review.items.mapIndexed { j, it -> if (j == i) f(it).let { n -> if (n.start != it.start) n.copy(proposed = false) else n } else it })
         reviewError = null
     }
 
     fun removeReviewItem(i: Int) { review = review.copy(items = review.items.filterIndexed { j, _ -> j != i }) }
 
-    /** [arrange]: tasks without a time go straight into free windows of their day («Добавить и расставить»). */
-    fun acceptReview(arrange: Boolean = false) {
+    /** Saves the checked plan: said times stay as said, proposed ones as shown («Сохранить план»). */
+    fun acceptReview() {
         val rv = review
         if (rv.isEdit) {
             val change = rv.edit ?: return
@@ -2123,36 +2153,41 @@ class AppModel(
             sound(app.takt.platform.Sound.Added)
             day = events.first().date
             phrase = ""
+            val first = onboarding
+            if (onboarding) finishOnboarding()
             nav.reset(Route.Day)
-            if (arrange) arrange(events.filter { it.startMinute == null && it.seriesId.isEmpty() && repeats[it.id] == null })
+            if (first) toast.show(tr("Твой день сохранён"))
+            // Reminders are asked for after the first plan, when they make sense.
             if (events.any { it.startMinute != null }) offerReminders()
         }
     }
 
     /**
-     * Puts [tasks] (just added, without a time) into free windows of their days with the same planner as
-     * «Спланировать день» (9:00–21:00, 10 minutes apart; today from now). What does not fit stays without a time.
+     * The plan before it is saved: tasks said without a time get a free window of their day with the same
+     * planner as «Спланировать день» (9:00–21:00, 10 minutes apart; today from now). Said times are never
+     * moved. Repeating tasks, past days and what does not fit keep no time.
      */
-    private suspend fun arrange(tasks: List<TaktEvent>) {
-        if (tasks.isEmpty()) return
+    private suspend fun proposeTimes(items: List<ReviewItem>): List<ReviewItem> {
+        val loose = items.filter { it.start.isBlank() && it.repeat == null && it.event.date >= today }
+        if (loose.isEmpty()) return items
         val defaults = PlanState()
         val from = Ru.parseTime(defaults.from) ?: 540
         val to = Ru.parseTime(defaults.to) ?: 1260
         val gap = defaults.gap.toIntOrNull() ?: 10
         val placed = mutableMapOf<String, Int>()
-        for ((date, list) in tasks.groupBy { it.date }) {
-            if (date < today) continue
-            val fixed = cal.events.filter { it.date == date && it.startMinute != null }
-            val r = services.planner.propose(PlanRequest(date, fixed, list, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null))
+        for ((date, list) in loose.groupBy { it.event.date }) {
+            // Busy: the calendar of that day and the times said in this same phrase.
+            val fixed = cal.events.filter { it.date == date && it.startMinute != null } +
+                items.filter { it.event.date == date && it.start.isNotBlank() }.mapNotNull { r -> Ru.parseTime(r.start)?.let { r.event.copy(startMinute = it) } }
+            val r = services.planner.propose(PlanRequest(date, fixed, list.map { it.event }, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null))
             r.placed.forEach { placed[it.eventId] = it.startMinute }
         }
-        if (placed.isEmpty()) { toast.show(tr("Свободных окон не нашлось — дела остались без времени.")); return }
-        val snap = repo.update { c -> c.copy(events = c.events.map { e -> placed[e.id]?.let { e.copy(startMinute = it) } ?: e }) }
-        val rest = tasks.size - placed.size
-        toast.show(
-            if (rest == 0) tr("Расставил по времени: {0}", Ru.plural(placed.size, Ru.TASKS))
-            else tr("Расставил по времени: {0}, без времени осталось {1}", Ru.plural(placed.size, Ru.TASKS), rest),
-        ) { scope.launch { repo.restore(snap) } }
+        return items.map { r -> placed[r.event.id]?.let { r.copy(start = Ru.time(it), proposed = true) } ?: r }
+    }
+
+    /** «Оставить без времени»: drops the proposed times, the tasks wait in «Без времени». */
+    fun keepUntimed() {
+        review = review.copy(items = review.items.map { if (it.proposed) it.copy(start = "", proposed = false) else it })
     }
 
     // ---------- photo note ----------

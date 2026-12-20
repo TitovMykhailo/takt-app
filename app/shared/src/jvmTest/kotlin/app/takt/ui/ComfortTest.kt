@@ -56,13 +56,16 @@ class ComfortTest {
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), speech = speech, clock = Fixtures.clock(8, 0))
         setContent { TaktApp(services, appearance = Appearance(dark = false, reduceMotion = true)) }
         waitForIdle()
-        // First launch: «Начать» goes straight to the voice screen.
-        onNodeWithText("Начать").performClick()
+        // First launch: «Рассказать о делах» goes straight to the voice screen.
+        onNodeWithText("Рассказать о делах").performClick()
         waitForIdle()
-        // No taps: listening started on its own, and after the final text the review opened.
+        // No taps: listening started on its own, and after the final text the plan opened: step 3 of 3.
         assertEquals(1, speech.started)
         onNodeWithText("Скалодром").assertExists()
-        onNodeWithText("Добавить событие").assertExists()
+        onNodeWithText("Твой день готов").assertExists()
+        onNodeWithText("Сохранить мой день").performClick()
+        waitForIdle()
+        onNodeWithText("Скалодром").assertExists()
     }
 
     @Test
@@ -139,7 +142,7 @@ class ComfortTest {
         deliver!!.invoke("Завтра в семь вечера скалодром")
         waitForIdle()
         onNodeWithText("Скалодром").assertExists()
-        onNodeWithText("Добавить событие").assertExists()
+        onNodeWithText("Сохранить план").assertExists()
     }
 
     @Test
@@ -186,7 +189,7 @@ class ComfortTest {
         waitForIdle()
         onNodeWithText("Приглашение от Миша").assertExists()
         onNodeWithText("С Миша, Оля").assertExists()
-        onNodeWithText("Добавить событие").performClick()
+        onNodeWithText("Сохранить план").performClick()
         waitForIdle()
         val m = model!!
         assertEquals(listOf("Миша", "Оля"), m.data.value.people.map { it.name })
@@ -392,7 +395,7 @@ class ComfortTest {
     }
 
     @Test
-    fun aBrainDumpLandsInFreeWindowsWithOneTap() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+    fun aBrainDumpIsPlannedBeforeSavingAndSavedWithOneTap() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
@@ -401,7 +404,9 @@ class ComfortTest {
         m.phrase = "Завтра купить молоко. Позвонить маме. Написать отчёт на час"
         m.parsePhrase()
         waitUntil(timeoutMillis = 5_000) { m.nav.current == app.takt.ui.nav.Route.Review }
-        onNodeWithText("Расставить по времени", useUnmergedTree = true).performClick()
+        // The plan is ready on the review: every task already has a suggested time.
+        assertEquals(3, m.review.items.count { it.proposed })
+        onNodeWithText("Сохранить план", useUnmergedTree = true).performClick()
         waitUntil(timeoutMillis = 5_000) {
             val tomorrow = app.takt.domain.time.Days.shift(m.today, 1)
             val added = m.data.value.events.filter { it.date == tomorrow }
