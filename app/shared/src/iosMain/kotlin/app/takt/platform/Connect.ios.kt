@@ -206,5 +206,5 @@ internal class IosCloud(private val bridge: IosCloudBridge) : app.takt.domain.co
         bridge.listNames { list -> if (c.isActive) c.resumeWith(Result.success(list?.toSet())) }
     }
 
-    override fun listen(onChange: () -> Unit) = bridge.listenChanges(onChange)
+    override fun listenChanges(onCloudChange: () -> Unit) = bridge.listenChanges(onCloudChange)
 }

@@ -12,5 +12,5 @@ interface CloudDrive {
     /** Every file in the folder, also those not downloaded yet; null while the cloud cannot say (then nothing is written). */
     suspend fun names(): Set<String>?
     /** Another device changed something; called on any thread. */
-    fun listen(onChange: () -> Unit)
+    fun listenChanges(onCloudChange: () -> Unit)
 }

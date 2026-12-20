@@ -56,7 +56,7 @@ class CloudSyncTest {
         override suspend fun read(name: String) = files[name]
         override suspend fun write(name: String, bytes: ByteArray): Boolean { files[name] = bytes; writes++; return true }
         override suspend fun names(): Set<String>? = files.keys.toSet()
-        override fun listen(onChange: () -> Unit) {}
+        override fun listenChanges(onCloudChange: () -> Unit) {}
     }
 
     private suspend fun device(): CalendarRepository {
@@ -96,7 +96,7 @@ class CloudSyncTest {
             override suspend fun read(name: String): ByteArray? = null
             override suspend fun write(name: String, bytes: ByteArray): Boolean { wrote = true; return true }
             override suspend fun names(): Set<String>? = setOf(CloudSync.FILE)
-            override fun listen(onChange: () -> Unit) {}
+            override fun listenChanges(onCloudChange: () -> Unit) {}
         }
         val ipad = device()
         ipad.update { it.copy(events = listOf(a)) }

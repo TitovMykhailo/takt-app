@@ -210,7 +210,7 @@ class AppModel(
         }
         // iCloud: a few seconds after any change here, and whenever another device wrote.
         if (cloudSync != null) {
-            services.cloud?.listen { scope.launch { syncCloud() } }
+            services.cloud?.listenChanges { scope.launch { syncCloud() } }
             scope.launch {
                 repo.data.map { app.takt.logic.CloudMerge.shared(it) to it.settings.icloud }.distinctUntilChanged().collectLatest { (_, on) ->
                     if (!on || repo.state.value != app.takt.data.LoadState.Ready) return@collectLatest
