@@ -242,8 +242,8 @@ class ComfortTest {
         open!!.invoke("meeting:new")
         waitUntil(timeoutMillis = 5_000) { m.recording }
         assertEquals(app.takt.ui.nav.Route.Meeting, m.nav.current)
+        waitUntil(timeoutMillis = 5_000) { cards.lastOrNull()?.recording == true }
         val card = cards.last()!!
-        assertTrue(card.recording)
         assertEquals("Встреча", card.title)
         // A second tap while recording only brings the recording back.
         m.back(); waitForIdle()
@@ -252,10 +252,10 @@ class ComfortTest {
         assertEquals(app.takt.ui.nav.Route.Meeting, m.nav.current)
         assertEquals(1, m.data.value.meetings.size)
         m.pauseRecording()
-        assertEquals("Пауза", cards.last()!!.next)
+        waitUntil(timeoutMillis = 5_000) { cards.last()?.next == "Пауза" }
         m.stopRecording()
         waitUntil(timeoutMillis = 5_000) { !m.recording }
-        assertTrue(cards.last()?.recording != true)
+        waitUntil(timeoutMillis = 5_000) { cards.last()?.recording != true }
     }
 
     @Test
