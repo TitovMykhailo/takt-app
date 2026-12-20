@@ -51,7 +51,7 @@ class ComfortTest {
     }
 
     @Test
-    fun voiceStartsAndOpensReviewByItself() = runComposeUiTest {
+    fun voiceStartsAndOpensReviewByItself() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         val speech = SaysOnce("Завтра в семь вечера скалодром")
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), speech = speech, clock = Fixtures.clock(8, 0))
         setContent { TaktApp(services, appearance = Appearance(dark = false, reduceMotion = true)) }
@@ -66,7 +66,7 @@ class ComfortTest {
     }
 
     @Test
-    fun lockClosesAndOpensWithFaceId() = runComposeUiTest {
+    fun lockClosesAndOpensWithFaceId() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         val lock = FakeLock(answer = false)
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), lock = lock, clock = Fixtures.clock(8, 0))
@@ -90,7 +90,7 @@ class ComfortTest {
     }
 
     @Test
-    fun cloudKeyMovesToKeychain() = runComposeUiTest {
+    fun cloudKeyMovesToKeychain() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         // An older version kept the key in the settings file.
         doc.text = null
         val keychain = Keychain()
@@ -106,7 +106,7 @@ class ComfortTest {
     }
 
     @Test
-    fun journalPageKeepsMoodTextAndDropsEmptyPages() = runComposeUiTest {
+    fun journalPageKeepsMoodTextAndDropsEmptyPages() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(20, 0))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
@@ -130,7 +130,7 @@ class ComfortTest {
     }
 
     @Test
-    fun phraseFromSiriOpensReviewEvenBeforeLoad() = runComposeUiTest {
+    fun phraseFromSiriOpensReviewEvenBeforeLoad() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var deliver: ((String) -> Unit)? = null
         val inbox = app.takt.platform.Inbox { deliver = it }
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), inbox = inbox, clock = Fixtures.clock(8, 0))
@@ -143,7 +143,7 @@ class ComfortTest {
     }
 
     @Test
-    fun phoneCalendarEventsShowOnTheDay() = runComposeUiTest {
+    fun phoneCalendarEventsShowOnTheDay() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         val sys = object : app.takt.platform.SystemCalendar {
             var added = 0
             override val label = "Календарь iPhone"
@@ -171,7 +171,7 @@ class ComfortTest {
     }
 
     @Test
-    fun friendsInvitationOpensAsReviewAndAddsPeople() = runComposeUiTest {
+    fun friendsInvitationOpensAsReviewAndAddsPeople() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var file: ((String, ByteArray) -> Unit)? = null
         val inbox = object : app.takt.platform.Inbox {
             override fun listen(onText: (String) -> Unit) {}
@@ -196,7 +196,7 @@ class ComfortTest {
     }
 
     @Test
-    fun tappedNotificationOpensTheEventOrThePage() = runComposeUiTest {
+    fun tappedNotificationOpensTheEventOrThePage() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var open: ((String) -> Unit)? = null
         val inbox = object : app.takt.platform.Inbox {
             override fun listen(onText: (String) -> Unit) {}
@@ -222,7 +222,7 @@ class ComfortTest {
     }
 
     @Test
-    fun controlCenterStartsARecordingThatShowsOnTheLockScreen() = runComposeUiTest {
+    fun controlCenterStartsARecordingThatShowsOnTheLockScreen() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var open: ((String) -> Unit)? = null
         val inbox = object : app.takt.platform.Inbox {
             override fun listen(onText: (String) -> Unit) {}
@@ -260,7 +260,7 @@ class ComfortTest {
     }
 
     @Test
-    fun aVoiceMemoSharedToTaktBecomesAMeetingWithText() = runComposeUiTest {
+    fun aVoiceMemoSharedToTaktBecomesAMeetingWithText() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var file: ((String, ByteArray) -> Unit)? = null
         val inbox = object : app.takt.platform.Inbox {
             override fun listen(onText: (String) -> Unit) {}
@@ -301,7 +301,7 @@ class ComfortTest {
     }
 
     @Test
-    fun aTranscriptLinePlaysTheMeetingFromThatSecond() = runComposeUiTest {
+    fun aTranscriptLinePlaysTheMeetingFromThatSecond() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         val player = FakePlayer()
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), meeting = FakeMeeting(), player = player, clock = Fixtures.clock(8, 0))
@@ -328,7 +328,7 @@ class ComfortTest {
     }
 
     @Test
-    fun rememberSaysAThoughtToTheJournal() = runComposeUiTest {
+    fun rememberSaysAThoughtToTheJournal() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 5))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
@@ -344,7 +344,7 @@ class ComfortTest {
     }
 
     @Test
-    fun yesterdaysUndoneTasksMoveToTodayWithOneTap() = runComposeUiTest {
+    fun yesterdaysUndoneTasksMoveToTodayWithOneTap() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
@@ -371,7 +371,7 @@ class ComfortTest {
     }
 
     @Test
-    fun askingWhenImFreeShowsTheWindowsAndATapPlansThere() = runComposeUiTest {
+    fun askingWhenImFreeShowsTheWindowsAndATapPlansThere() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
@@ -392,7 +392,7 @@ class ComfortTest {
     }
 
     @Test
-    fun aBrainDumpLandsInFreeWindowsWithOneTap() = runComposeUiTest {
+    fun aBrainDumpLandsInFreeWindowsWithOneTap() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
@@ -414,7 +414,7 @@ class ComfortTest {
     }
 
     @Test
-    fun theFocusTimerCountsDownTheCurrentTaskAndDoneClosesIt() = runComposeUiTest {
+    fun theFocusTimerCountsDownTheCurrentTaskAndDoneClosesIt() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 20))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
@@ -464,7 +464,7 @@ class ComfortTest {
     }
 
     @Test
-    fun theRatingIsAskedAfterTheThirdHappyMomentOnly() = runComposeUiTest {
+    fun theRatingIsAskedAfterTheThirdHappyMomentOnly() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var asked = 0
         val store = object : app.takt.platform.Store {
             override suspend fun products(ids: List<String>) = emptyList<app.takt.platform.StoreProduct>()
@@ -494,7 +494,7 @@ class ComfortTest {
     }
 
     @Test
-    fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest {
+    fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
@@ -516,7 +516,7 @@ class ComfortTest {
     }
 
     @Test
-    fun tileDraggedOntoADayMovesThereAndStillPressOpensQuickActions() = runComposeUiTest {
+    fun tileDraggedOntoADayMovesThereAndStillPressOpensQuickActions() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }

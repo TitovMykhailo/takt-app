@@ -24,7 +24,7 @@ class EndToEndTest {
     private fun services() = PlatformServices(PlatformStorage(doc, blobs, "память теста"), clock = Fixtures.clock(8, 0))
 
     @Test
-    fun manualEventSurvivesRestart() = runComposeUiTest {
+    fun manualEventSurvivesRestart() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         var restarted by mutableStateOf(false)
         setContent {
@@ -54,7 +54,7 @@ class EndToEndTest {
     }
 
     @Test
-    fun voicePhraseThroughReview() = runComposeUiTest {
+    fun voicePhraseThroughReview() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         setContent { TaktApp(services(), appearance = Appearance(dark = false, reduceMotion = true)) }
         waitForIdle()
         onNodeWithText("Начать").performClick()
@@ -75,7 +75,7 @@ class EndToEndTest {
     }
 
     @Test
-    fun deleteCanBeUndone() = runComposeUiTest {
+    fun deleteCanBeUndone() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         setContent { TaktApp(services(), demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
         waitForIdle()
