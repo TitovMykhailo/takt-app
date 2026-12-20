@@ -839,5 +839,7 @@ internal object En {
         "Главное из сделанного" to "Biggest things done",
         "Пишу…" to "Writing…",
         "Пересказать коротко" to "Sum it up",
+        "Открыто: {0}" to "Open: {0}",
+        "Все задачи сделаны" to "All tasks done",
     )
 }

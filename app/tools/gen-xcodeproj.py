@@ -15,9 +15,9 @@ APP = oid("product.app"); SRC = oid("phase.sources"); RES = oid("phase.resources
 PCL = oid("cl.project"); TCL = oid("cl.target")
 PDBG, PREL, TDBG, TREL = oid("cfg.p.debug"), oid("cfg.p.release"), oid("cfg.t.debug"), oid("cfg.t.release")
 # The «Сказать дело» widget: an app extension embedded in the app.
-wswift = ["TaktWidget.swift", "NowAttributes.swift", "NowLiveActivity.swift", "OpenIntents.swift", "Controls.swift"]
+wswift = ["TaktWidget.swift", "NowAttributes.swift", "NowLiveActivity.swift", "OpenIntents.swift", "Controls.swift", "SharedGlance.swift", "LastMeetingWidget.swift"]
 # Files of the widget folder compiled into the app too (the Live Activity attributes).
-shared_w = ["NowAttributes.swift", "OpenIntents.swift"]
+shared_w = ["NowAttributes.swift", "OpenIntents.swift", "SharedGlance.swift"]
 wother = ["Info.plist"]
 WT = oid("w.target"); WG = oid("w.group"); WAPPEX = oid("w.product"); WSRC = oid("w.phase.sources"); WFW = oid("w.phase.frameworks"); WRES = oid("w.phase.resources")
 WCL = oid("w.cl"); WDBG, WREL = oid("w.cfg.debug"), oid("w.cfg.release")
@@ -171,6 +171,11 @@ wtgt = {
     "SKIP_INSTALL": "YES", "SUPPORTED_PLATFORMS": "\"iphoneos iphonesimulator\"", "SUPPORTS_MACCATALYST": "NO",
     "TARGETED_DEVICE_FAMILY": "\"1,2\"", "SWIFT_EMIT_LOC_STRINGS": "NO",
     "\"EXCLUDED_ARCHS[sdk=iphonesimulator*]\"": "x86_64",
+    # The App Group of «Последняя встреча»: with a paid account only, together with iCloud.
+    "TAKT_ICLOUD": "NO",
+    "CODE_SIGN_ENTITLEMENTS": "\"$(TAKT_WENTITLEMENTS_$(TAKT_ICLOUD))\"",
+    "TAKT_WENTITLEMENTS_YES": "TaktWidget/Widget.entitlements",
+    "TAKT_WENTITLEMENTS_NO": "\"\"",
 }
 cfg(PDBG, "Debug", proj(True)); cfg(PREL, "Release", proj(False)); cfg(TDBG, "Debug", tgt); cfg(TREL, "Release", tgt)
 cfg(WDBG, "Debug", wtgt); cfg(WREL, "Release", wtgt)

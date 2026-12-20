@@ -4,6 +4,8 @@
 <dict>
 	<key>TaktICloud</key>
 	<string>$(TAKT_ICLOUD)</string>
+	<key>TaktAppGroup</key>
+	<string>group.$(APP_BUNDLE_ID)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>ru</string>
 	<key>CFBundleDisplayName</key>

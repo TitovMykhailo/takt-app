@@ -10,6 +10,7 @@
 4. **Запись приложения**: App Store Connect → Приложения → «+» → Новое приложение. Платформа iOS, имя «Такт» (если занято — «Такт — календарь»), основной язык — русский, Bundle ID из шага 3, SKU — любой, например `takt`.
 5. **Ключ API**: App Store Connect → Пользователи и доступ → Интеграции → App Store Connect API → «+». Роль **Admin** (нужна, чтобы Xcode мог сам создать сертификат и профиль). Скачай файл `AuthKey_XXXXXXXXXX.p8` — его дают скачать один раз. Запиши Key ID и Issuer ID с той же страницы.
 6. **iCloud** (календарь на всех устройствах): Identifiers → «+» → **iCloud Containers** → `iCloud.` + Bundle ID из шага 3 (например `iCloud.app.takt`). Потом открой App ID из шага 3 → включи **iCloud** → CloudKit/Documents → отметь этот контейнер → Save. Сборка TestFlight включает iCloud сама (`TAKT_ICLOUD=YES`). Чтобы включить его в сборке из Xcode: Build Settings → User-Defined → `TAKT_ICLOUD` = `YES` (только с платным аккаунтом; с бесплатным Apple ID оставь `NO`, иначе Xcode не подпишет приложение).
+7. **App Group** (виджет «Последняя встреча»): Identifiers → «+» → **App Groups** → `group.` + Bundle ID (например `group.app.takt`). Потом в App ID приложения и в App ID виджета (`… .widget`) включи **App Groups** и отметь эту группу → Save. Включается тем же `TAKT_ICLOUD=YES`; без него виджет — просто кнопка «Записать встречу».
 
 ## Один раз: секреты в GitHub
 

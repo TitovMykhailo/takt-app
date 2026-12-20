@@ -178,6 +178,15 @@ class AppModel(
         // Siri, Shortcuts or a takt://add link: straight to the review of that phrase.
         services.inbox?.listen { text -> receivePhrase(text) }
         services.inbox?.listenFiles { name, bytes -> if (isAudioName(name)) receiveAudio(name, bytes) else receiveIcs(bytes) }
+        // «Последняя встреча» on the Home Screen follows the meetings (and the language).
+        services.liveActivity?.let { live ->
+            scope.launch {
+                repo.data.map { d -> app.takt.domain.text.Lang.current to lastMeetingGlance(d) }.distinctUntilChanged().collectLatest { (_, g) ->
+                    kotlinx.coroutines.delay(400)
+                    runCatching { live.lastMeeting(g) }
+                }
+            }
+        }
         // A tapped notification: the event, the day or the journal page it was about.
         services.inbox?.listenOpen { target -> openTarget(target) }
         services.reminders?.let { r ->
@@ -436,6 +445,8 @@ class AppModel(
             "meeting" -> when {
                 recording || value == "current" -> if (meetingId != null && nav.current != Route.Meeting) nav.push(Route.Meeting, "live")
                 value == "new" && services.meeting != null -> { day = today; nav.reset(Route.Day); openMeeting(null, "widget") }
+                // «Последняя встреча» on the Home Screen: that meeting.
+                meetingFor(value) != null -> { byId(value)?.let { day = it.date }; nav.reset(Route.Day); openMeeting(value, "widget") }
             }
         }
     }
@@ -1111,6 +1122,22 @@ class AppModel(
         val at = recSeconds
         scope.launch { editMeeting { it.copy(marks = it.marks + at) } }
         toast.show(tr("Отмечено: {0}", Meetings.clock(at)))
+    }
+
+    /** The newest meeting with text, as the Home Screen widget shows it. */
+    fun lastMeetingGlance(d: CalendarData): app.takt.platform.MeetingGlance? {
+        val events = d.events.associateBy { it.id }
+        val (mt, e) = d.meetings.filter { it.pieces.isNotEmpty() }.mapNotNull { mt -> events[mt.eventId]?.let { mt to it } }
+            .maxWithOrNull(compareBy({ it.second.date }, { it.second.startMinute ?: 0 })) ?: return null
+        val line = mt.summary?.takeaways?.firstOrNull() ?: mt.summary?.summary?.ifBlank { null } ?: mt.text.take(160)
+        val open = mt.openActions.size
+        return app.takt.platform.MeetingGlance(
+            title = e.title.ifBlank { tr("Встреча") },
+            date = Ru.dayMonth(e.date) + (e.startMinute?.let { " · " + Ru.time(it) } ?: ""),
+            line = line,
+            tasks = if (open > 0) tr("Открыто: {0}", Ru.plural(open, Ru.ACTIONS)) else if (mt.summary?.actions?.isNotEmpty() == true) tr("Все задачи сделаны") else "",
+            eventId = e.id,
+        )
     }
 
     // ---------- the week at a glance ----------

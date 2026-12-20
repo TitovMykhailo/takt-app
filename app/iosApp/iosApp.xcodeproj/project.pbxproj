@@ -29,8 +29,11 @@
 		96A65A4B4DDA26793F3BA764 /* NowLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6695A3AC2182F07A5AE54D84 /* NowLiveActivity.swift */; };
 		16A3F26515F17EAE659DB79D /* OpenIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE79FC02AEF6F0DD8606A67 /* OpenIntents.swift */; };
 		D03EAA826AB16422B328AFEC /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 780A73AB805D3C496DF7493C /* Controls.swift */; };
+		A4B218716767AE66B613E16B /* SharedGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6579C1FAB3AFDB96A248FE60 /* SharedGlance.swift */; };
+		CD58B9ABEEA4ED9259623543 /* LastMeetingWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F52BEB3D7B609475714BE585 /* LastMeetingWidget.swift */; };
 		9126B0BF4F6E3921A79D68B0 /* NowAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0440601C7D31C545E7F58188 /* NowAttributes.swift */; };
 		02A33D98D54E27D0FD856493 /* OpenIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE79FC02AEF6F0DD8606A67 /* OpenIntents.swift */; };
+		0A507B2CC2E813A316F7D0A6 /* SharedGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6579C1FAB3AFDB96A248FE60 /* SharedGlance.swift */; };
 		82E1488724D982A422911C16 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A4E26204F8DBC6087D3E8C30 /* InfoPlist.strings */; };
 		A1C23DB887C927A04D3889AC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D48CB4FD134F901E86D5944E /* Localizable.strings */; };
 		BEDF160E43AB5B62B15A2D00 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 55DCF6F6589E1944FFF279B7 /* AppShortcuts.strings */; };
@@ -88,6 +91,8 @@
 		6695A3AC2182F07A5AE54D84 /* NowLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowLiveActivity.swift; sourceTree = "<group>"; };
 		CEE79FC02AEF6F0DD8606A67 /* OpenIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenIntents.swift; sourceTree = "<group>"; };
 		780A73AB805D3C496DF7493C /* Controls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
+		6579C1FAB3AFDB96A248FE60 /* SharedGlance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedGlance.swift; sourceTree = "<group>"; };
+		F52BEB3D7B609475714BE585 /* LastMeetingWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LastMeetingWidget.swift; sourceTree = "<group>"; };
 		E6742078134F893717EC2E6D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BB767D17E0C73B2C78C620A3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		E8D5445DEB6D23337354D996 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -165,6 +170,8 @@
 				6695A3AC2182F07A5AE54D84 /* NowLiveActivity.swift */,
 				CEE79FC02AEF6F0DD8606A67 /* OpenIntents.swift */,
 				780A73AB805D3C496DF7493C /* Controls.swift */,
+				6579C1FAB3AFDB96A248FE60 /* SharedGlance.swift */,
+				F52BEB3D7B609475714BE585 /* LastMeetingWidget.swift */,
 				E6742078134F893717EC2E6D /* Info.plist */,
 				3B4D2261FF388AE20B977B2D /* Localizable.strings */,
 			);
@@ -358,6 +365,7 @@
 				3D3E3B6B9D57A0C1E5A601B1 /* LlamaBridge.swift in Sources */,
 				9126B0BF4F6E3921A79D68B0 /* NowAttributes.swift in Sources */,
 				02A33D98D54E27D0FD856493 /* OpenIntents.swift in Sources */,
+				0A507B2CC2E813A316F7D0A6 /* SharedGlance.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -370,6 +378,8 @@
 				96A65A4B4DDA26793F3BA764 /* NowLiveActivity.swift in Sources */,
 				16A3F26515F17EAE659DB79D /* OpenIntents.swift in Sources */,
 				D03EAA826AB16422B328AFEC /* Controls.swift in Sources */,
+				A4B218716767AE66B613E16B /* SharedGlance.swift in Sources */,
+				CD58B9ABEEA4ED9259623543 /* LastMeetingWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -588,6 +598,7 @@
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(TAKT_WENTITLEMENTS_$(TAKT_ICLOUD))";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -606,6 +617,9 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				TAKT_ICLOUD = NO;
+				TAKT_WENTITLEMENTS_NO = "";
+				TAKT_WENTITLEMENTS_YES = TaktWidget/Widget.entitlements;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -615,6 +629,7 @@
 			buildSettings = {
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(TAKT_WENTITLEMENTS_$(TAKT_ICLOUD))";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -633,6 +648,9 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				TAKT_ICLOUD = NO;
+				TAKT_WENTITLEMENTS_NO = "";
+				TAKT_WENTITLEMENTS_YES = TaktWidget/Widget.entitlements;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;

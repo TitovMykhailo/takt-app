@@ -78,6 +78,8 @@ interface IosLiveBridge {
     /** Starts or updates the activity; times are seconds since 1970, [color] is 0xRRGGBB, [symbol] an SF Symbol. */
     fun show(title: String, symbol: String, start: Double, end: Double, color: Long, next: String, recording: Boolean)
     fun end()
+    fun showLastMeeting(title: String, date: String, line: String, tasks: String, eventId: String)
+    fun clearLastMeeting()
 }
 
 /** Phrases that arrive from Siri, Shortcuts or a takt://add link; Swift keeps one until Kotlin listens. */

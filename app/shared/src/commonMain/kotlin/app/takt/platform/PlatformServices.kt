@@ -221,7 +221,12 @@ interface Store {
 interface LiveActivity {
     fun available(): Boolean
     fun show(card: app.takt.logic.NowCard?)
+    /** The «Последняя встреча» Home Screen widget (iOS, paid builds); null when there is no meeting. */
+    fun lastMeeting(glance: MeetingGlance?) {}
 }
+
+/** The last meeting as the widget shows it; the text is ready, in the app's language. */
+data class MeetingGlance(val title: String, val date: String, val line: String, val tasks: String, val eventId: String)
 
 /** Phrases arriving from outside the app. */
 fun interface Inbox {

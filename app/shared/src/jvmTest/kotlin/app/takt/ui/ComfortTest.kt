@@ -343,6 +343,36 @@ class ComfortTest {
     }
 
     @Test
+    fun theHomeScreenWidgetShowsTheLastMeetingAndOpensIt() = runComposeUiTest {
+        val glances = mutableListOf<app.takt.platform.MeetingGlance?>()
+        val live = object : app.takt.platform.LiveActivity {
+            override fun available() = false
+            override fun show(card: app.takt.logic.NowCard?) {}
+            override fun lastMeeting(glance: app.takt.platform.MeetingGlance?) { glances += glance }
+        }
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), liveActivity = live, meeting = FakeMeeting(), clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        m.openMeeting(null, "test")
+        waitUntil(timeoutMillis = 10_000) { m.recording }
+        m.stopRecording()
+        waitUntil(timeoutMillis = 10_000) { glances.lastOrNull()?.tasks == "Открыто: 2 задачи" }
+        val g = glances.last()!!
+        assertEquals("Встреча", g.title)
+        assertEquals("Договорились, что релиз будет в марте.", g.line)
+        val mt = m.meeting()!!
+        mt.summary!!.actions.forEach { m.toggleAction(mt.id, it) }
+        waitUntil(timeoutMillis = 10_000) { glances.lastOrNull()?.tasks == "Все задачи сделаны" }
+        // A tap on the widget opens that meeting.
+        m.back(); waitForIdle()
+        m.openTarget("meeting:" + g.eventId)
+        waitUntil(timeoutMillis = 10_000) { m.nav.current == app.takt.ui.nav.Route.Meeting }
+        assertEquals(mt.id, m.meetingId)
+    }
+
+    @Test
     fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))

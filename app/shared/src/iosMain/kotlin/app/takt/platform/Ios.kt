@@ -391,6 +391,9 @@ fun MainViewController(
                 if (card == null) live.end()
                 else live.show(card.title, card.symbol, card.start.toDouble(), card.end.toDouble(), card.color, card.next, card.recording)
             }
+            override fun lastMeeting(glance: MeetingGlance?) {
+                if (glance == null) live.clearLastMeeting() else live.showLastMeeting(glance.title, glance.date, glance.line, glance.tasks, glance.eventId)
+            }
         },
         inbox = object : Inbox {
             override fun listen(onText: (String) -> Unit) = links.listen(onText)

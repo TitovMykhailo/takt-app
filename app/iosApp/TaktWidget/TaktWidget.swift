@@ -127,6 +127,7 @@ struct TaktWidgets: WidgetBundle {
     var body: some Widget {
         VoiceWidget()
         MeetingWidget()
+        LastMeetingWidget()
         NowLiveActivity()
         if #available(iOS 18.0, *) {
             MeetingControl()

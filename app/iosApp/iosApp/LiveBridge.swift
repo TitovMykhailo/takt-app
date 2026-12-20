@@ -1,6 +1,7 @@
 import ActivityKit
 import Foundation
 import Shared
+import WidgetKit
 
 /// One Live Activity at a time: started, updated and ended by Kotlin (AppModel.refreshLive) while the app runs.
 /// The timers on the Lock Screen count by themselves after that. Needs iOS 16.2; earlier systems simply have none.
@@ -32,6 +33,21 @@ final class LiveBridge: NSObject, IosLiveBridge {
         } else {
             _ = try? Activity<NowAttributes>.request(attributes: NowAttributes(), content: content, pushType: nil)
         }
+    }
+
+    /// «Последняя встреча» on the Home Screen (only with the App Group of a paid build).
+    func showLastMeeting(title: String, date: String, line: String, tasks: String, eventId: String) {
+        guard SharedGlance.isOn else { return }
+        let g = LastMeetingGlance(title: title, date: date, line: line, tasks: tasks, eventId: eventId)
+        guard SharedGlance.load() != g else { return }
+        SharedGlance.save(g)
+        WidgetCenter.shared.reloadTimelines(ofKind: "TaktLastMeeting")
+    }
+
+    func clearLastMeeting() {
+        guard SharedGlance.isOn, SharedGlance.load() != nil else { return }
+        SharedGlance.save(nil)
+        WidgetCenter.shared.reloadTimelines(ofKind: "TaktLastMeeting")
     }
 
     func end() {
