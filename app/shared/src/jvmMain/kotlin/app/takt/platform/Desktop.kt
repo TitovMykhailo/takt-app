@@ -22,10 +22,13 @@ import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 /** Services of the desktop app (Windows, macOS, Linux). */
-fun desktopServices(window: () -> Frame?): PlatformServices = PlatformServices(
+fun desktopServices(window: () -> Frame?): PlatformServices = desktopServices(window, WhisperMeeting.find())
+
+private fun desktopServices(window: () -> Frame?, whisper: WhisperMeeting?): PlatformServices = PlatformServices(
     storage = createPlatformStorage(),
     systemLanguage = java.util.Locale.getDefault().toLanguageTag(),
-    speech = NoSpeech(
+    // Windows: phrases and meetings through whisper.cpp from the installer; the model downloads once.
+    speech = whisper?.speech ?: NoSpeech(
         "На компьютере запись речи не поддерживается: в системе нет локального распознавателя речи, доступного приложению без отправки звука в сеть. Введи фразу в поле — разбор работает так же.",
     ),
     ocr = TesseractOcr.detect() ?: NoOcr(
@@ -36,8 +39,8 @@ fun desktopServices(window: () -> Frame?): PlatformServices = PlatformServices(
     sound = DesktopSound,
     mcpCommand = launcherPath(),
     // A Mac records meetings and calls (the sound of the computer and the microphone) with the bundled helper.
-    meeting = MacCapture.find(),
-    player = MacCapture.helper()?.let { MacPlayer(it) },
+    meeting = MacCapture.find() ?: whisper,
+    player = MacCapture.helper()?.let { MacPlayer(it) } ?: JvmPlayer().takeIf { !System.getProperty("os.name").startsWith("Mac") },
 )
 
 /** Files through the system dialog; attachments open in the system viewer or player. */

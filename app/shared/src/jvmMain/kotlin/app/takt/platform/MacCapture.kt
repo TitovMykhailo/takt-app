@@ -27,7 +27,7 @@ import java.io.File
 class MacCapture(private val helper: File) : MeetingRecorder {
     @Volatile private var process: Process? = null
 
-    override fun availability(): Availability = if (helper.canExecute()) Availability.Available else Availability.Unavailable(tr("Запись встреч работает на iPhone и iPad."))
+    override fun availability(): Availability = if (helper.canExecute()) Availability.Available else Availability.Unavailable(tr("Запись встреч работает на iPhone, iPad, Mac, Android и Windows."))
 
     override val sendsAudioOffDevice: Boolean = false
 

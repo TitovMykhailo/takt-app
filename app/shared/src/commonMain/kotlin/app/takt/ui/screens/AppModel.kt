@@ -1085,7 +1085,7 @@ class AppModel(
     }
 
     fun startRecording() {
-        val rec = services.meeting ?: return run { recError = tr("Запись встреч работает на iPhone и iPad.") }
+        val rec = services.meeting ?: return run { recError = tr("Запись встреч работает на iPhone, iPad, Mac, Android и Windows.") }
         val av = rec.availability()
         if (av is Availability.Unavailable) { recError = av.reason; return }
         val mt = meeting() ?: return
@@ -1136,7 +1136,7 @@ class AppModel(
         val blob = newId()
         runCatching { repo.blobs.put(blob, a.bytes) }.onFailure { recError = tr("Не хватает места для аудио. Текст сохранён."); return }
         val mt = meeting() ?: return
-        val name = tr("Запись встречи") + " " + Ru.numeric(today) + (if (offset > 0) " (" + Meetings.clock(offset) + ")" else "") + ".m4a"
+        val name = tr("Запись встречи") + " " + Ru.numeric(today) + (if (offset > 0) " (" + Meetings.clock(offset) + ")" else "") + (if (a.mime.contains("wav")) ".wav" else ".m4a")
         repo.update { d ->
             d.copy(
                 meetings = d.meetings.map { if (it.id == mt.id) it.copy(audio = blob, audioMime = a.mime, audioSize = a.bytes.size.toLong(), seconds = maxOf(it.seconds, offset + a.seconds)) else it },

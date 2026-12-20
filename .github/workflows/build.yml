@@ -82,6 +82,33 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      # Meetings and voice on Windows: whisper.cpp (open, MIT) goes into the installer; the model downloads in the app.
+      - name: whisper.cpp
+        shell: pwsh
+        run: |
+          $v = "v1.9.6"
+          $dest = "desktopApp/resources/windows/whisper"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          try {
+            Invoke-WebRequest "https://github.com/ggml-org/whisper.cpp/releases/download/$v/whisper-bin-x64.zip" -OutFile whisper.zip
+            Expand-Archive whisper.zip -DestinationPath whisper-bin
+            $cli = Get-ChildItem whisper-bin -Recurse -Filter whisper-cli.exe | Select-Object -First 1
+            Copy-Item "$($cli.DirectoryName)/whisper-cli.exe" $dest
+            Copy-Item "$($cli.DirectoryName)/*.dll" $dest
+          } catch {
+            Write-Host "No release zip ($_); building from source"
+            git clone --depth 1 --branch $v https://github.com/ggml-org/whisper.cpp whisper-src
+            cmake -S whisper-src -B whisper-src/build -DWHISPER_BUILD_TESTS=OFF -DWHISPER_SDL2=OFF -DGGML_NATIVE=OFF
+            cmake --build whisper-src/build --config Release -j 4 --target whisper-cli
+            Copy-Item whisper-src/build/bin/Release/*.exe $dest
+            Copy-Item whisper-src/build/bin/Release/*.dll $dest -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem $dest
+          # A real check: the smallest model on a short English sample.
+          Invoke-WebRequest "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin" -OutFile tiny.bin
+          Invoke-WebRequest "https://raw.githubusercontent.com/ggml-org/whisper.cpp/$v/samples/jfk.wav" -OutFile jfk.wav
+          & "$dest/whisper-cli.exe" -m tiny.bin -f jfk.wav -l en -pp -sns
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: MSI
         run: ./gradlew :desktopApp:packageMsi --no-daemon
         shell: bash

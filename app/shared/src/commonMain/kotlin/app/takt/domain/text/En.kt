@@ -667,7 +667,7 @@ internal object En {
         "Найдено: {0}" to "Found: {0}",
         "События" to "Events",
         "Дневник" to "Journal",
-        "Запись встреч работает на iPhone и iPad." to "Meeting recording works on iPhone and iPad.",
+        "Запись встреч работает на iPhone, iPad, Mac, Android и Windows." to "Meeting recording works on iPhone, iPad, Mac, Android and Windows.",
         "Запись прервалась. Уже сказанное сохранено." to "The recording stopped. What was said is saved.",
         "Не хватает места для аудио. Текст сохранён." to "Not enough space for the audio. The text is saved.",
         "Запись встречи" to "Meeting recording",
@@ -861,5 +861,7 @@ internal object En {
         "На этом устройстве нет службы распознавания речи." to "This device has no speech recognition service.",
         "Идёт запись встречи" to "Recording a meeting",
         "Звук и текст остаются на телефоне." to "Sound and text stay on the phone.",
+        "Скачиваю модель распознавания (один раз)…" to "Downloading the speech model (once)…",
+        "Скачиваю модель распознавания (один раз): {0}%" to "Downloading the speech model (once): {0}%",
     )
 }

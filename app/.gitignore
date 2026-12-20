@@ -14,3 +14,4 @@ shared/screenshots/
 iosApp/Vendor/
 # The Mac call-recording helper, built by CI from desktopApp/native
 desktopApp/resources/macos/
+desktopApp/resources/windows/
