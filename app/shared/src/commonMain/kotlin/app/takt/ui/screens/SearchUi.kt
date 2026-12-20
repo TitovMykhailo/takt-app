@@ -46,7 +46,7 @@ fun SearchScreen() {
         val status = when {
             Search.words(q).isEmpty() -> tr("Ищет по названиям, заметкам, дневнику и встречам.")
             index == null -> tr("Ищу…")
-            r.isEmpty -> tr("Ничего не нашлось.")
+            r.isEmpty -> tr("Не нашли подходящих дел. Попробуй другое слово.")
             else -> tr("Найдено: {0}", r.size)
         }
         Note(status, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })

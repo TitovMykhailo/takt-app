@@ -819,24 +819,31 @@ class AppModel(
     val leftovers: List<TaktEvent>
         get() = if (cal.settings.leftoversHiddenOn == today.toString()) emptyList() else app.takt.logic.Leftovers.find(cal, today)
 
-    /** Moves them all to today; times stay where they are still free, the rest wait in «Без времени». */
+    /** Moves them all to today: times stay where they are still free, the rest get a free window; only a full day leaves some without a time. */
     fun carryLeftovers() {
         val list = leftovers
         if (list.isEmpty()) return
         val now = clock.minuteOfDay()
         scope.launch {
-            var untimed = 0
-            val snap = repo.update { d ->
-                var events = d.events
-                for (e in list) {
-                    val moved = app.takt.logic.Leftovers.carry(e, today, now, events)
-                    if (e.startMinute != null && moved.startMinute == null) untimed++
-                    events = events.map { if (it.id == e.id) moved else it }
-                }
-                d.copy(events = events)
+            var events = cal.events
+            for (e in list) {
+                val moved = app.takt.logic.Leftovers.carry(e, today, now, events)
+                events = events.map { if (it.id == e.id) moved else it }
             }
+            val ids = list.map { it.id }.toSet()
+            val loose = events.filter { it.id in ids && it.startMinute == null }
+            val placed = if (loose.isEmpty()) emptyMap() else {
+                val defaults = PlanState()
+                val fixed = events.filter { it.date == today && it.startMinute != null }
+                services.planner.propose(
+                    PlanRequest(today, fixed, loose, Ru.parseTime(defaults.from) ?: 540, Ru.parseTime(defaults.to) ?: 1260, defaults.gap.toIntOrNull() ?: 10, false, nowMinute = now),
+                ).placed.associate { it.eventId to it.startMinute }
+            }
+            val ready = events.map { e -> placed[e.id]?.let { e.copy(startMinute = it) } ?: e }.filter { it.id in ids }.associateBy { it.id }
+            val snap = repo.update { d -> d.copy(events = d.events.map { ready[it.id] ?: it }) }
             sound(app.takt.platform.Sound.Added)
-            val text = if (untimed > 0) tr("Перенёс на сегодня: {0}. Время для части дел подберёт «Спланировать день».", Ru.plural(list.size, Ru.TASKS))
+            val untimed = loose.size - placed.size
+            val text = if (untimed > 0) tr("Перенёс на сегодня: {0}. Без свободного окна: {1} — они во входящих.", Ru.plural(list.size, Ru.TASKS), untimed)
             else tr("Перенёс на сегодня: {0}", Ru.plural(list.size, Ru.TASKS))
             toast.show(text) { scope.launch { repo.restore(snap) } }
         }
@@ -1790,7 +1797,7 @@ class AppModel(
         Conflicts.invalid(e)?.let { editorError = it; return }
         scope.launch {
             val other = Conflicts.overlap(e, cal.events)
-            if (other != null && !alert.confirm(tr("Это время занято"), tr("«{0}» уже стоит на {1}. Сохранить с пересечением?", other.title, Ru.range(other)), tr("Сохранить"))) return@launch
+            if (other != null && !alert.confirm(tr("Это время занято"), tr("В {0} уже есть «{1}». Сохранить всё равно?", Ru.range(other), other.title), tr("Сохранить"))) return@launch
             val isNew = cal.events.none { it.id == e.id }
             val before = byId(e.id)
             val following = before != null && e.seriesId.isNotEmpty() && cal.events.any { it.seriesId == e.seriesId && it.date > before.date } &&
@@ -1970,13 +1977,17 @@ class AppModel(
                     when (ev) {
                         is SpeechEvent.Partial -> phrase = (before + " " + ev.text).trim()
                         is SpeechEvent.Final -> { phrase = (before + " " + ev.text).trim(); heard = ev.text.isNotBlank() }
-                        is SpeechEvent.Failed -> { failed = true; voiceError = ev.error.message + tr(" Можно ввести текст вручную.") }
+                        is SpeechEvent.Failed -> { failed = true; voiceError = when (ev.error) {
+                            app.takt.domain.contracts.SpeechError.Denied -> tr("Без микрофона можно написать текстом. Включить его: Настройки → Такт → Микрофон.")
+                            app.takt.domain.contracts.SpeechError.NoSpeech -> tr("Ничего не услышал. Скажи ещё раз или напиши текстом.")
+                            else -> ev.error.message + tr(" Можно написать текстом.")
+                        } }
                         SpeechEvent.Listening -> {}
                     }
                 }
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                voiceError = tr("Не удалось распознать речь. Можно ввести текст вручную.")
+                voiceError = tr("Не удалось распознать речь. Можно написать текстом.")
             } finally {
                 listening = false
             }
@@ -2192,7 +2203,7 @@ class AppModel(
         if (events.isEmpty()) { reviewError = tr("Нет событий для добавления."); return }
         scope.launch {
             val pairs = Conflicts.pairs(events, cal.events)
-            if (pairs.isNotEmpty() && !alert.confirm(if (pairs.size > 1) tr("Время занято") else tr("Это время занято"), Conflicts.describe(pairs), tr("Добавить"))) return@launch
+            if (pairs.isNotEmpty() && !alert.confirm(if (pairs.size > 1) tr("Время занято") else tr("Это время занято"), Conflicts.describe(pairs), tr("Сохранить"))) return@launch
             val used = events.flatMap { it.people }.toSet()
             repo.update { c ->
                 var next = c.copy(events = c.events + events, people = c.people + rv.newPeople.filter { it.id in used && c.people.none { p -> p.id == it.id } })

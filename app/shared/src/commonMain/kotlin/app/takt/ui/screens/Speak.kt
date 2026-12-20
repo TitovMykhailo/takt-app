@@ -309,7 +309,7 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                         it.proposed -> tr("Предложенное время")
                         start != null -> tr("Время указано тобой")
                         it.repeat != null -> tr("Повторяется")
-                        else -> tr("Свободного окна нет — останется без времени")
+                        else -> tr("Свободного окна нет — подождёт во входящих")
                     },
                     style = TaktType.caption.copy(color = if (it.proposed) c.accentText else c.muted),
                 )
@@ -362,8 +362,13 @@ private fun PlanHeader(items: List<ReviewItem>) {
             BasicText(tr("{0} из 3", 3), style = TaktType.smallStrong.copy(color = c.muted))
             BasicText(tr("Твой день готов"), style = TaktType.title, modifier = Modifier.semantics { heading() })
         }
+        val waiting = items.count { !it.proposed && it.start.isBlank() && it.repeat == null }
         BasicText(
-            if (found > 0) tr("Расставил по времени: {0}. Всё можно изменить.", Ru.plural(found, Ru.TASKS)) else tr("Проверь и сохрани. Всё можно изменить."),
+            when {
+                found > 0 && waiting > 0 -> tr("Поместилось {0} из {1}. Остальное подождёт во входящих.", found, found + waiting)
+                found > 0 -> tr("Расставил по времени: {0}. Всё можно изменить.", Ru.plural(found, Ru.TASKS))
+                else -> tr("Проверь и сохрани. Всё можно изменить.")
+            },
             style = TaktType.body.copy(color = c.ink2),
         )
     }

@@ -42,9 +42,10 @@ object Conflicts {
         else -> null
     }
 
-    /** «Пересекаются «А» и «Б» (10:00–11:00), …» for the alert. */
-    fun describe(pairs: List<Pair<TaktEvent, TaktEvent>>): String =
-        tr("Пересекаются ") + pairs.joinToString(", ") { (a, b) -> tr("«{0}» и «{1}» ({2})", a.title, b.title, Ru.range(b)) } + tr(". Добавить всё равно?")
+    /** «В 10:30–11:30 уже есть «Б». Сохранить всё равно?» for the alert; several pairs are listed. */
+    fun describe(pairs: List<Pair<TaktEvent, TaktEvent>>): String = pairs.singleOrNull()?.let { (a, b) ->
+        tr("В {0} уже есть «{1}». Сохранить «{2}» всё равно?", Ru.range(b), b.title, a.title)
+    } ?: (tr("Совпадают по времени: ") + pairs.joinToString(", ") { (a, b) -> tr("«{0}» и «{1}» ({2})", a.title, b.title, Ru.range(b)) } + tr(". Сохранить всё равно?"))
 }
 
 /**

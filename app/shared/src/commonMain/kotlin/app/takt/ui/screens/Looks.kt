@@ -184,7 +184,7 @@ fun AiScreen() {
     val cloud = m.cloud(s)
     val provider = app.takt.logic.CloudProvider.of(cloud.provider)
     ScreenColumn {
-        TopBar(tr("Умный разбор"), m::back)
+        TopBar(tr("ИИ и распознавание"), m::back)
         m.services.phoneAi?.let { PhoneAiCard(it) }
         Card(padding = 16.dp) {
             SwitchRow(tr("Помогать с трудными фразами"), s.smartParsing, { m.setSmartParsing(it) }, flat = true, hint = tr("ИИ — только когда правила не уверены"))

@@ -292,7 +292,10 @@ private fun Leftovers(list: List<app.takt.domain.model.TaktEvent>) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(Palette.fill(EventColor.Yellow)), contentAlignment = Alignment.Center) {
                 Icon(TaktIcon.Time, Palette.deep(EventColor.Yellow), 22.dp)
             }
-            BasicText(tr("Не успел раньше: {0}", Ru.plural(list.size, Ru.TASKS)), style = TaktType.h3.copy(color = c.ink), modifier = Modifier.weight(1f).semantics { heading() })
+            Column(Modifier.weight(1f)) {
+                BasicText(tr("Планы изменились?"), style = TaktType.h3.copy(color = c.ink), modifier = Modifier.semantics { heading() })
+                BasicText(tr("С прошлых дней осталось: {0}", Ru.plural(list.size, Ru.TASKS)), style = TaktType.small)
+            }
         }
         list.take(3).forEach { e ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -304,8 +307,8 @@ private fun Leftovers(list: List<app.takt.domain.model.TaktEvent>) {
         if (list.size > 3) BasicText(tr("и ещё {0}", list.size - 3), style = TaktType.small)
         PrimaryButton(tr("Перенести на сегодня"), m::carryLeftovers)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextAction(tr("Всё сделано"), m::leftoversDone)
-            TextAction(tr("Не сейчас"), m::hideLeftovers)
+            TextAction(tr("Уже сделано"), m::leftoversDone)
+            TextAction(tr("Решу позже"), m::hideLeftovers)
         }
     }
 }

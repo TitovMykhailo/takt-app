@@ -362,15 +362,17 @@ class ComfortTest {
             }
         }
         waitForIdle()
-        onNodeWithText("Не успел раньше: 2 дела", useUnmergedTree = true).assertExists()
+        onNodeWithText("С прошлых дней осталось: 2 дела", useUnmergedTree = true).assertExists()
         onNodeWithText("Перенести на сегодня", useUnmergedTree = true).performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) { m.data.value.events.first { it.id == "bank" }.date == m.today }
         val report = m.data.value.events.first { it.id == "report" }
         assertEquals(m.today, report.date)
         // 20:00 is still ahead at 9:00 and free today: the time stays.
         assertEquals(20 * 60, report.startMinute)
+        // A task without a time gets a free window today instead of waiting.
+        assertTrue((m.data.value.events.first { it.id == "bank" }.startMinute ?: 0) >= 9 * 60)
         waitForIdle()
-        onNodeWithText("Не успел раньше: 2 дела", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("С прошлых дней осталось: 2 дела", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

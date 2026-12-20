@@ -335,16 +335,20 @@ class FakeMeeting(
     override val sendsAudioOffDevice = false
     override fun record(locale: String) = kotlinx.coroutines.flow.flow {
         val d = kotlinx.coroutines.CompletableDeferred<Unit>().also { done = it }
+        // A stop that came before the recording started still ends it.
+        if (stopEarly) { stopEarly = false; d.complete(Unit) }
         emit(app.takt.domain.contracts.MeetingEvent.Started)
         pieces.forEach { (at, text) -> emit(app.takt.domain.contracts.MeetingEvent.Piece(at, text)) }
         emit(app.takt.domain.contracts.MeetingEvent.Level(0.7f))
         emit(app.takt.domain.contracts.MeetingEvent.Partial("И последнее — бюджет на рекламу"))
         d.await()
+        done = null
         emit(app.takt.domain.contracts.MeetingEvent.Audio(ByteArray(6000) { 1 }, "audio/mp4", 140))
     }
     override fun pause() {}
     override fun resume() {}
-    override fun stop() { done?.complete(Unit) }
+    private var stopEarly = false
+    override fun stop() { val d = done; if (d == null || d.isCompleted) stopEarly = true else d.complete(Unit) }
 
     /** A sound file: the same pieces, with progress; an empty file has no speech. */
     var filesRead = 0

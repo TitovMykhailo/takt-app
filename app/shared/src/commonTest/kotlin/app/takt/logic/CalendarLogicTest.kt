@@ -26,7 +26,7 @@ class CalendarLogicTest {
         val b = event("Б", 630, 60)
         val pairs = Conflicts.pairs(listOf(a, b), emptyList())
         assertEquals(1, pairs.size, "each pair is named once")
-        assertTrue(Conflicts.describe(pairs).startsWith("Пересекаются «А» и «Б» (10:30–11:30)"))
+        assertEquals("В 10:30–11:30 уже есть «Б». Сохранить «А» всё равно?", Conflicts.describe(pairs))
     }
 
     @Test

@@ -45,7 +45,7 @@ fun TikScreen() {
     val best = maxOf(Stats.bestStreak(data.events, m.today), streak)
     val next = TikCostumes.all.firstOrNull { it.key !in s.tikUnlocked }
     ScreenColumn {
-        TopBar(tr("Тик и серии"), m::back)
+        TopBar(tr("Тик и награды"), m::back)
         Column(
             Modifier.fillMaxWidth().card(color = Palette.yellow).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
