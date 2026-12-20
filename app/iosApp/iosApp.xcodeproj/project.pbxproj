@@ -1,0 +1,651 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0C73EB8377B8C76875C418CC /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5A24B52EC75D9836E40A88 /* iOSApp.swift */; };
+		0546527372EAE2092F5EB587 /* SpeechBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD76BC157C6B340F1D7EB2F2 /* SpeechBridge.swift */; };
+		A85EAD5E4F892B1D09112696 /* OcrBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62362399C9946E1C26272FA8 /* OcrBridge.swift */; };
+		F511E30D59EE75EF5F5085A1 /* FilesBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87A6F771A288832DAA84FF9F /* FilesBridge.swift */; };
+		88FA6E5D66C310DD83869783 /* ModelBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6E2C07BC41354792682064F /* ModelBridge.swift */; };
+		CA05947B1905F7E2AA6B8645 /* SecurityBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5395B4DFD3735A87C16215A6 /* SecurityBridge.swift */; };
+		C952F5BD815C9B1457A68FED /* CalendarBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B459C1678BD9A3DBB1AC3CC7 /* CalendarBridge.swift */; };
+		65378CC6F66678BBC979809A /* LinkBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B9EDF91B6F00BDF74FBE90A /* LinkBridge.swift */; };
+		B94A4F492E4165A630075453 /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20215B425C293A87A554F38 /* Intents.swift */; };
+		FE4A1E45556E794965916677 /* LiveBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E9A4C6144D3E09DF42BE9F3 /* LiveBridge.swift */; };
+		2062E916FE961FD8F8A317B8 /* StoreBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19EE7AECD7F7B9344BA60C0B /* StoreBridge.swift */; };
+		0043D6188E6709A795BC2581 /* MeetingBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3AA0270645AC7226B2E3C7 /* MeetingBridge.swift */; };
+		BEBEF871B6004B901CCA6587 /* PencilBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2332A730B0D394275237BD62 /* PencilBridge.swift */; };
+		3D3E3B6B9D57A0C1E5A601B1 /* LlamaBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3113D1186D8476E4A1E8C405 /* LlamaBridge.swift */; };
+		262673F27DBD85E2AEF9A09A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BBE03F3784F40D95E23D8465 /* Assets.xcassets */; };
+		50E625C7EEAEEA930C396223 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D43933E0EC325A61B1C421D9 /* PrivacyInfo.xcprivacy */; };
+		C7BBE0E397766DEBC47379E2 /* TaktWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 563142DF0383F6A334F9CC63 /* TaktWidget.swift */; };
+		568140A40C3DAE545EDC3287 /* NowAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0440601C7D31C545E7F58188 /* NowAttributes.swift */; };
+		96A65A4B4DDA26793F3BA764 /* NowLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6695A3AC2182F07A5AE54D84 /* NowLiveActivity.swift */; };
+		9126B0BF4F6E3921A79D68B0 /* NowAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0440601C7D31C545E7F58188 /* NowAttributes.swift */; };
+		82E1488724D982A422911C16 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A4E26204F8DBC6087D3E8C30 /* InfoPlist.strings */; };
+		A1C23DB887C927A04D3889AC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D48CB4FD134F901E86D5944E /* Localizable.strings */; };
+		BEDF160E43AB5B62B15A2D00 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 55DCF6F6589E1944FFF279B7 /* AppShortcuts.strings */; };
+		21D4FE55BCC856AC71576D12 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 3B4D2261FF388AE20B977B2D /* Localizable.strings */; };
+		F65588C8FBF9AB09881CDFD5 /* TaktWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 16AC81740EB4B23EDFC7E26C /* TaktWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		E5D5E092EF6F929627BA6054 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EC4A4303DE7ECD85A38F02F1;
+			remoteInfo = TaktWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		FCF3278E84DC1D0913840280 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F65588C8FBF9AB09881CDFD5 /* TaktWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		996AD237BC284D463E664FFE /* Takt.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Takt.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AE5A24B52EC75D9836E40A88 /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
+		BD76BC157C6B340F1D7EB2F2 /* SpeechBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechBridge.swift; sourceTree = "<group>"; };
+		62362399C9946E1C26272FA8 /* OcrBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OcrBridge.swift; sourceTree = "<group>"; };
+		87A6F771A288832DAA84FF9F /* FilesBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesBridge.swift; sourceTree = "<group>"; };
+		C6E2C07BC41354792682064F /* ModelBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelBridge.swift; sourceTree = "<group>"; };
+		5395B4DFD3735A87C16215A6 /* SecurityBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurityBridge.swift; sourceTree = "<group>"; };
+		B459C1678BD9A3DBB1AC3CC7 /* CalendarBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarBridge.swift; sourceTree = "<group>"; };
+		6B9EDF91B6F00BDF74FBE90A /* LinkBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkBridge.swift; sourceTree = "<group>"; };
+		B20215B425C293A87A554F38 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
+		6E9A4C6144D3E09DF42BE9F3 /* LiveBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveBridge.swift; sourceTree = "<group>"; };
+		19EE7AECD7F7B9344BA60C0B /* StoreBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreBridge.swift; sourceTree = "<group>"; };
+		7A3AA0270645AC7226B2E3C7 /* MeetingBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingBridge.swift; sourceTree = "<group>"; };
+		2332A730B0D394275237BD62 /* PencilBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PencilBridge.swift; sourceTree = "<group>"; };
+		3113D1186D8476E4A1E8C405 /* LlamaBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LlamaBridge.swift; sourceTree = "<group>"; };
+		BBE03F3784F40D95E23D8465 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D43933E0EC325A61B1C421D9 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		00C6909BACF0CB8349047A8D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		16AC81740EB4B23EDFC7E26C /* TaktWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TaktWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		563142DF0383F6A334F9CC63 /* TaktWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaktWidget.swift; sourceTree = "<group>"; };
+		0440601C7D31C545E7F58188 /* NowAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowAttributes.swift; sourceTree = "<group>"; };
+		6695A3AC2182F07A5AE54D84 /* NowLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowLiveActivity.swift; sourceTree = "<group>"; };
+		E6742078134F893717EC2E6D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BB767D17E0C73B2C78C620A3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		E8D5445DEB6D23337354D996 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		6248F621579B2E5B7EECE94A /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		B5A20D77255B5365CC8CFAA9 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		BEC4D72F2FB62F7D9194C56D /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
+		8972732792EED58A1B3B43C4 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F118D1DF1B9636AA1E2D4F1A /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		1B00240057AF3A2EAFD0952A /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		0BDE3EE25DE88889FBCF37DE /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		6793CB0ADA247B22E0457E02 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
+		AAE3DBE24E8EC768D8A6521C /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4FCBC29864E7C7752B7E193F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		621DC8F721978AF1746A1CDB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		71DC27D9F8E3B109C877BFC4 = {
+			isa = PBXGroup;
+			children = (
+				42006AB264CF2AB66A8087C0 /* iosApp */,
+				2102825C40642BB714FC885E /* TaktWidget */,
+				113236722DEE1DC96F378B9D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		42006AB264CF2AB66A8087C0 /* iosApp */ = {
+			isa = PBXGroup;
+			children = (
+				AE5A24B52EC75D9836E40A88 /* iOSApp.swift */,
+				BD76BC157C6B340F1D7EB2F2 /* SpeechBridge.swift */,
+				62362399C9946E1C26272FA8 /* OcrBridge.swift */,
+				87A6F771A288832DAA84FF9F /* FilesBridge.swift */,
+				C6E2C07BC41354792682064F /* ModelBridge.swift */,
+				5395B4DFD3735A87C16215A6 /* SecurityBridge.swift */,
+				B459C1678BD9A3DBB1AC3CC7 /* CalendarBridge.swift */,
+				6B9EDF91B6F00BDF74FBE90A /* LinkBridge.swift */,
+				B20215B425C293A87A554F38 /* Intents.swift */,
+				6E9A4C6144D3E09DF42BE9F3 /* LiveBridge.swift */,
+				19EE7AECD7F7B9344BA60C0B /* StoreBridge.swift */,
+				7A3AA0270645AC7226B2E3C7 /* MeetingBridge.swift */,
+				2332A730B0D394275237BD62 /* PencilBridge.swift */,
+				3113D1186D8476E4A1E8C405 /* LlamaBridge.swift */,
+				BBE03F3784F40D95E23D8465 /* Assets.xcassets */,
+				D43933E0EC325A61B1C421D9 /* PrivacyInfo.xcprivacy */,
+				00C6909BACF0CB8349047A8D /* Info.plist */,
+				A4E26204F8DBC6087D3E8C30 /* InfoPlist.strings */,
+				D48CB4FD134F901E86D5944E /* Localizable.strings */,
+				55DCF6F6589E1944FFF279B7 /* AppShortcuts.strings */,
+			);
+			path = iosApp;
+			sourceTree = "<group>";
+		};
+		2102825C40642BB714FC885E /* TaktWidget */ = {
+			isa = PBXGroup;
+			children = (
+				563142DF0383F6A334F9CC63 /* TaktWidget.swift */,
+				0440601C7D31C545E7F58188 /* NowAttributes.swift */,
+				6695A3AC2182F07A5AE54D84 /* NowLiveActivity.swift */,
+				E6742078134F893717EC2E6D /* Info.plist */,
+				3B4D2261FF388AE20B977B2D /* Localizable.strings */,
+			);
+			path = TaktWidget;
+			sourceTree = "<group>";
+		};
+		113236722DEE1DC96F378B9D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				996AD237BC284D463E664FFE /* Takt.app */,
+				16AC81740EB4B23EDFC7E26C /* TaktWidget.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		42AEFBAE01D2DFD981F7DA7D /* iosApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 449CDAD090025738145986EB /* Build configuration list for PBXNativeTarget "iosApp" */;
+			buildPhases = (
+				C18E8E13D284CFEAA57D025D /* Compile Kotlin Framework */,
+				D8B9179EE4BFAD5066107CBD /* Fetch llama.cpp */,
+				C197A1D4E0DE673615AC32CB /* Sources */,
+				4FCBC29864E7C7752B7E193F /* Frameworks */,
+				8A6A452CEE30B0908A47D41D /* Resources */,
+				FCF3278E84DC1D0913840280 /* Embed Foundation Extensions */,
+				845CAF34B5E650F2CD2BB2F4 /* Embed llama.cpp */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				697C6CE515FCA105619BE40C /* PBXTargetDependency */,
+			);
+			name = iosApp;
+			productName = iosApp;
+			productReference = 996AD237BC284D463E664FFE /* Takt.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EC4A4303DE7ECD85A38F02F1 /* TaktWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B3C50DA03CBF51CF8C7F1186 /* Build configuration list for PBXNativeTarget "TaktWidget" */;
+			buildPhases = (
+				4981B1D80901293C85194C4A /* Sources */,
+				621DC8F721978AF1746A1CDB /* Frameworks */,
+				9D88AE0C2D29B9E5D18140B4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TaktWidget;
+			productName = TaktWidget;
+			productReference = 16AC81740EB4B23EDFC7E26C /* TaktWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = CE36D6306C17890370B358E3 /* Build configuration list for PBXProject "iosApp" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ru;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ru,
+				en,
+				uk,
+				Base,
+			);
+			mainGroup = 71DC27D9F8E3B109C877BFC4;
+			productRefGroup = 113236722DEE1DC96F378B9D /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				42AEFBAE01D2DFD981F7DA7D /* iosApp */,
+				EC4A4303DE7ECD85A38F02F1 /* TaktWidget */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		8A6A452CEE30B0908A47D41D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				262673F27DBD85E2AEF9A09A /* Assets.xcassets in Resources */,
+				50E625C7EEAEEA930C396223 /* PrivacyInfo.xcprivacy in Resources */,
+				82E1488724D982A422911C16 /* InfoPlist.strings in Resources */,
+				A1C23DB887C927A04D3889AC /* Localizable.strings in Resources */,
+				BEDF160E43AB5B62B15A2D00 /* AppShortcuts.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9D88AE0C2D29B9E5D18140B4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				21D4FE55BCC856AC71576D12 /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C18E8E13D284CFEAA57D025D /* Compile Kotlin Framework */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Compile Kotlin Framework";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+			alwaysOutOfDate = 1;
+		};
+		D8B9179EE4BFAD5066107CBD /* Fetch llama.cpp */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Fetch llama.cpp";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh \"$SRCROOT/../tools/llama.sh\" fetch\n";
+			alwaysOutOfDate = 1;
+		};
+		845CAF34B5E650F2CD2BB2F4 /* Embed llama.cpp */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed llama.cpp";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh \"$SRCROOT/../tools/llama.sh\" embed\n";
+			alwaysOutOfDate = 1;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C197A1D4E0DE673615AC32CB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0C73EB8377B8C76875C418CC /* iOSApp.swift in Sources */,
+				0546527372EAE2092F5EB587 /* SpeechBridge.swift in Sources */,
+				A85EAD5E4F892B1D09112696 /* OcrBridge.swift in Sources */,
+				F511E30D59EE75EF5F5085A1 /* FilesBridge.swift in Sources */,
+				88FA6E5D66C310DD83869783 /* ModelBridge.swift in Sources */,
+				CA05947B1905F7E2AA6B8645 /* SecurityBridge.swift in Sources */,
+				C952F5BD815C9B1457A68FED /* CalendarBridge.swift in Sources */,
+				65378CC6F66678BBC979809A /* LinkBridge.swift in Sources */,
+				B94A4F492E4165A630075453 /* Intents.swift in Sources */,
+				FE4A1E45556E794965916677 /* LiveBridge.swift in Sources */,
+				2062E916FE961FD8F8A317B8 /* StoreBridge.swift in Sources */,
+				0043D6188E6709A795BC2581 /* MeetingBridge.swift in Sources */,
+				BEBEF871B6004B901CCA6587 /* PencilBridge.swift in Sources */,
+				3D3E3B6B9D57A0C1E5A601B1 /* LlamaBridge.swift in Sources */,
+				9126B0BF4F6E3921A79D68B0 /* NowAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4981B1D80901293C85194C4A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C7BBE0E397766DEBC47379E2 /* TaktWidget.swift in Sources */,
+				568140A40C3DAE545EDC3287 /* NowAttributes.swift in Sources */,
+				96A65A4B4DDA26793F3BA764 /* NowLiveActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		697C6CE515FCA105619BE40C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EC4A4303DE7ECD85A38F02F1 /* TaktWidget */;
+			targetProxy = E5D5E092EF6F929627BA6054 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		A4E26204F8DBC6087D3E8C30 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				BB767D17E0C73B2C78C620A3 /* en */,
+				E8D5445DEB6D23337354D996 /* ru */,
+				6248F621579B2E5B7EECE94A /* uk */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		D48CB4FD134F901E86D5944E /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				B5A20D77255B5365CC8CFAA9 /* en */,
+				BEC4D72F2FB62F7D9194C56D /* ru */,
+				8972732792EED58A1B3B43C4 /* uk */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		55DCF6F6589E1944FFF279B7 /* AppShortcuts.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				F118D1DF1B9636AA1E2D4F1A /* en */,
+				1B00240057AF3A2EAFD0952A /* ru */,
+			);
+			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
+		3B4D2261FF388AE20B977B2D /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				0BDE3EE25DE88889FBCF37DE /* en */,
+				6793CB0ADA247B22E0457E02 /* ru */,
+				AAE3DBE24E8EC768D8A6521C /* uk */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		27215BEB910BA504F03CFB6F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				APP_BUNDLE_ID = app.takt;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = singlefile;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = NO;
+			};
+			name = Debug;
+		};
+		2FDC84E905F8E643EE1884BD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				APP_BUNDLE_ID = app.takt;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5AF3EE45171718374DFFC705 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+					"$(SRCROOT)/Vendor",
+				);
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"-framework",
+					Shared,
+					"-weak_framework",
+					FoundationModels,
+					"-framework",
+					llama,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = NO;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = iosApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Shared,
+					"-weak_framework",
+					FoundationModels,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
+				PRODUCT_NAME = Takt;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5CFA188EA7F352255591A33B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				"FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+					"$(SRCROOT)/Vendor",
+				);
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"-framework",
+					Shared,
+					"-weak_framework",
+					FoundationModels,
+					"-framework",
+					llama,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = NO;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = iosApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Shared,
+					"-weak_framework",
+					FoundationModels,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
+				PRODUCT_NAME = Takt;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		30F525AA5E40E4869840E96E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TaktWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).widget";
+				PRODUCT_NAME = TaktWidget;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		101D043DD39DE10482C8E846 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TaktWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).widget";
+				PRODUCT_NAME = TaktWidget;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		CE36D6306C17890370B358E3 /* Build configuration list for PBXProject "iosApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				27215BEB910BA504F03CFB6F /* Debug */,
+				2FDC84E905F8E643EE1884BD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		449CDAD090025738145986EB /* Build configuration list for PBXNativeTarget "iosApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5AF3EE45171718374DFFC705 /* Debug */,
+				5CFA188EA7F352255591A33B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B3C50DA03CBF51CF8C7F1186 /* Build configuration list for PBXNativeTarget "TaktWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				30F525AA5E40E4869840E96E /* Debug */,
+				101D043DD39DE10482C8E846 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#F7F8FA" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0E131D" media="(prefers-color-scheme: dark)">
+    <meta name="description" content="Такт — голосовой календарь: надиктуй дела одной фразой.">
+    <title>Такт</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <style>
+        html, body { margin: 0; height: 100%; background: #F7F8FA; overflow: hidden; }
+        @media (prefers-color-scheme: dark) { html, body { background: #0E131D; } }
+        #note { display: none; box-sizing: border-box; max-width: 420px; margin: 20vh auto 0; padding: 24px;
+                font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1E293B;
+                background: #fff; border: 1px solid rgba(226,232,240,.6); border-radius: 24px; }
+        #note h1 { font-size: 22px; margin: 0 0 8px; }
+    </style>
+</head>
+<body>
+    <div id="note" role="alert">
+        <h1>Браузер не подходит</h1>
+        <p>Такт работает на WebAssembly с поддержкой сборки мусора. Открой его в свежей версии Chrome, Edge, Firefox или Safari 18.2 и новее.</p>
+    </div>
+    <noscript><p style="font: 16px system-ui; text-align: center; margin-top: 20vh">Для работы Такта нужен JavaScript.</p></noscript>
+    <script>
+        // WasmGC feature check: a module with one struct type. Without it the app cannot start, so say why.
+        var gc = typeof WebAssembly === 'object' && WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0]));
+        if (gc) {
+            var s = document.createElement('script');
+            s.src = 'takt.js';
+            document.body.appendChild(s);
+        } else {
+            document.getElementById('note').style.display = 'block';
+        }
+    </script>
+</body>
+</html>

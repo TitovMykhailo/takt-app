@@ -1,0 +1,8 @@
+"CFBundleDisplayName" = "Такт";
+"NSMicrophoneUsageDescription" = "Микрофон нужен, чтобы надиктовать дела и записывать встречи: Такт превратит их в события и заметки.";
+"NSCalendarsFullAccessUsageDescription" = "Чтобы показывать события твоих календарей (iCloud, Google, Outlook) рядом с делами Такта и добавлять туда дела.";
+"NSCalendarsUsageDescription" = "Чтобы показывать события твоих календарей (iCloud, Google, Outlook) рядом с делами Такта и добавлять туда дела.";
+"NSFaceIDUsageDescription" = "Чтобы календарь открывался только у тебя.";
+"NSSpeechRecognitionUsageDescription" = "Распознавание речи превращает сказанное в текст событий и заметки встреч.";
+"NSCameraUsageDescription" = "Камера нужна, чтобы сфотографировать бумажную заметку и превратить её в список дел.";
+"NSPhotoLibraryUsageDescription" = "Доступ к фото нужен, чтобы прикрепить снимок или видео к событию и распознать заметку со снимка.";

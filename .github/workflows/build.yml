@@ -1,0 +1,204 @@
+# Builds of the «Такт» app (app/). Every push runs only the Linux job (tests, Web, Android).
+# Windows MSI and the macOS DMG + iOS simulator build run only on demand (Actions → Build → Run workflow),
+# because the repository is private and Windows/macOS minutes cost more.
+name: Build
+
+on:
+  push:
+    paths:
+      - "app/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: "Собрать MSI на Windows"
+        type: boolean
+        default: true
+      macos:
+        description: "Собрать DMG и iOS (симулятор) на macOS"
+        type: boolean
+        default: true
+      testflight:
+        description: "Выгрузить iOS-сборку в TestFlight (нужны секреты, см. app/TESTFLIGHT.md)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  linux:
+    name: Linux — тесты, Web, Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+      - name: Tests (logic, storage, screenshots, end-to-end)
+        run: ./gradlew :shared:jvmTest --no-daemon
+      - name: Web (Wasm)
+        run: ./gradlew :webApp:wasmJsBrowserDistribution --no-daemon
+      - name: Android APK
+        run: ./gradlew :androidApp:assembleDebug --no-daemon
+      - name: Desktop (Linux check)
+        run: ./gradlew :desktopApp:createDistributable --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: app/shared/build/screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takt-web
+          path: app/webApp/build/dist/wasmJs/productionExecutable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takt-android-debug
+          path: app/androidApp/build/outputs/apk/debug/*.apk
+
+  windows:
+    name: Windows — MSI
+    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: MSI
+        run: ./gradlew :desktopApp:packageMsi --no-daemon
+        shell: bash
+      - name: jpackage log
+        if: failure()
+        run: cat desktopApp/build/compose/logs/packageMsi/*.txt || true
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takt-windows-msi
+          path: app/desktopApp/build/compose/binaries/main/msi/*.msi
+
+  macos:
+    name: macOS — DMG и iOS
+    if: github.event_name == 'workflow_dispatch' && inputs.macos
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Xcode 26 (Foundation Models SDK)
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "::error::Xcode 26 is not installed on this runner"; ls /Applications | grep Xcode; exit 1; fi
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+      - name: DMG
+        run: ./gradlew :desktopApp:packageDmg --no-daemon
+      - name: Kotlin for iOS
+        run: ./gradlew :shared:compileKotlinIosSimulatorArm64 --no-daemon
+      - name: iOS app for the simulator (unsigned)
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+      - name: iOS app for a device (unsigned, with llama.cpp)
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios-device CODE_SIGNING_ALLOWED=NO build
+          test -f build/ios-device/Build/Products/Debug-iphoneos/Takt.app/Frameworks/llama.framework/llama
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takt-macos-dmg
+          path: app/desktopApp/build/compose/binaries/main/dmg/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takt-ios-simulator
+          path: app/build/ios/Build/Products/Debug-iphonesimulator/Takt.app
+
+  testflight:
+    name: iOS — TestFlight
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    runs-on: macos-latest
+    timeout-minutes: 75
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'app.takt' }}
+    steps:
+      - name: Secrets present
+        working-directory: .
+        run: |
+          missing=0
+          for v in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [ -z "${!v}" ]; then echo "::error::Нет секрета $v — см. app/TESTFLIGHT.md"; missing=1; fi
+          done
+          exit $missing
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: App Store Connect API key
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+      - name: Xcode 26 (Foundation Models SDK)
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "::error::Xcode 26 is not installed on this runner"; ls /Applications | grep Xcode; exit 1; fi
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+      - name: Archive (signed by Xcode with the API key)
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Takt.xcarchive \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" APP_BUNDLE_ID="$BUNDLE_ID" \
+            CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=${{ github.run_number }} archive
+      - name: Upload to TestFlight
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/Takt.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

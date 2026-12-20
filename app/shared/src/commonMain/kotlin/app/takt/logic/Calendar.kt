@@ -1,0 +1,176 @@
+package app.takt.logic
+
+import app.takt.domain.text.tr
+
+import app.takt.domain.contracts.DayPlanner
+import app.takt.domain.contracts.PlanProposal
+import app.takt.domain.contracts.PlanRequest
+import app.takt.domain.contracts.PlannedSlot
+import app.takt.domain.model.TaktEvent
+import app.takt.domain.text.Ru
+import app.takt.domain.time.Days
+import kotlinx.datetime.LocalDate
+
+/** Overlaps and validation (prototype/source/editor.js). */
+object Conflicts {
+    /** The first other timed event on the same day that intersects [x], or null. */
+    fun overlap(x: TaktEvent, all: List<TaktEvent>): TaktEvent? {
+        val s = x.startMinute ?: return null
+        val e = s + x.durationMin
+        return all.firstOrNull { y ->
+            val ys = y.startMinute
+            y.id != x.id && y.date == x.date && ys != null && s < ys + y.durationMin && e > ys
+        }
+    }
+
+    /** Every overlapping pair among [drafts] and [existing], each pair named once (one alert lists them all). */
+    fun pairs(drafts: List<TaktEvent>, existing: List<TaktEvent>): List<Pair<TaktEvent, TaktEvent>> {
+        val out = mutableListOf<Pair<TaktEvent, TaktEvent>>()
+        val all = existing + drafts
+        for (x in drafts) {
+            val o = overlap(x, all) ?: continue
+            if (out.none { (a, b) -> setOf(a.id, b.id) == setOf(x.id, o.id) }) out += x to o
+        }
+        return out
+    }
+
+    /** Human message for the first problem, or null when the event can be saved. */
+    fun invalid(x: TaktEvent): String? = when {
+        x.title.isBlank() -> tr("Введи название.")
+        x.durationMin !in 1..1440 -> tr("Длительность от 1 до 1440 минут.")
+        x.startMinute != null && (x.startMinute < 0 || x.startMinute + x.durationMin > 1440) -> tr("Событие должно закончиться до конца дня.")
+        else -> null
+    }
+
+    /** «Пересекаются «А» и «Б» (10:00–11:00), …» for the alert. */
+    fun describe(pairs: List<Pair<TaktEvent, TaktEvent>>): String =
+        tr("Пересекаются ") + pairs.joinToString(", ") { (a, b) -> tr("«{0}» и «{1}» ({2})", a.title, b.title, Ru.range(b)) } + tr(". Добавить всё равно?")
+}
+
+/**
+ * Finds the first (or last) free minute for each flexible task, keeping [PlanRequest.gapMin] around every
+ * occupied interval. Fixed events never move; tasks placed earlier occupy time for later ones.
+ */
+class LocalDayPlanner : DayPlanner {
+    override fun propose(request: PlanRequest): PlanProposal {
+        val r = request
+        val from = maxOf(r.dayStartMinute, r.nowMinute?.let { roundUp(it, 5) } ?: 0)
+        val to = r.dayEndMinute
+        data class Busy(val start: Int, val end: Int, val title: String)
+        val occupied = r.fixed.mapNotNull { e -> e.startMinute?.let { Busy(it, it + e.durationMin, e.title) } }.toMutableList()
+        val placed = mutableListOf<PlannedSlot>()
+        val unplaced = mutableListOf<String>()
+        for (task in r.tasks) {
+            if (task.startMinute != null) continue
+            val d = task.durationMin
+            var found: Int? = null
+            var i = if (r.preferLate) to - d else from
+            while (i >= from && i + d <= to) {
+                if (occupied.all { y -> i + d + r.gapMin <= y.start || i >= y.end + r.gapMin }) { found = i; break }
+                i += if (r.preferLate) -1 else 1
+            }
+            if (found == null) { unplaced += task.id; continue }
+            val start = found
+            val before = occupied.filter { it.end <= start }.maxByOrNull { it.end }
+            val after = occupied.filter { it.start >= start + d }.minByOrNull { it.start }
+            val reason = when {
+                !r.preferLate && before != null -> tr("После «{0}», перерыв {1} мин", before.title, r.gapMin)
+                r.preferLate && after != null -> tr("До «{0}», перерыв {1} мин", after.title, r.gapMin)
+                r.preferLate -> tr("В конце дня, до {0}", Ru.time(to))
+                else -> tr("С начала дня, с {0}", Ru.time(from))
+            }
+            placed += PlannedSlot(task.id, start, reason)
+            occupied += Busy(start, start + d, task.title)
+        }
+        val explanation = buildString {
+            append(tr("Выбраны {0} свободные интервалы с {1} до {2}. ", if (r.preferLate) tr("последние") else tr("первые"), Ru.time(r.dayStartMinute), Ru.time(to)))
+            append(tr("Перерыв — {0} мин. Встречи остаются на месте.", r.gapMin))
+            if (r.nowMinute != null && r.nowMinute > r.dayStartMinute) append(tr(" Время до {0} уже прошло.", Ru.time(from)))
+        }
+        return PlanProposal(placed, unplaced, explanation)
+    }
+
+    private fun roundUp(v: Int, step: Int) = (v + step - 1) / step * step
+}
+
+/** Statistics of a week (Monday first) or a month, from real data only. */
+object Stats {
+    enum class Period { Week, Month }
+
+    class DayBar(val date: LocalDate, val total: Int, val done: Int)
+
+    class Summary(
+        val start: LocalDate,
+        val end: LocalDate,
+        val timed: Int,
+        val done: Int,
+        val scheduledMin: Int,
+        val flexible: Int,
+        val bars: List<DayBar>,
+    ) {
+        /** Percent of done timed events, or null for an empty period (no division by zero). */
+        val percent: Int? get() = if (timed == 0) null else kotlin.math.round(done * 100.0 / timed).toInt()
+        val maxPerDay: Int get() = maxOf(1, bars.maxOfOrNull { it.total } ?: 0)
+    }
+
+    fun summarize(events: List<TaktEvent>, day: LocalDate, period: Period): Summary {
+        val start = if (period == Period.Week) Days.weekStart(day) else Days.monthStart(day)
+        val n = if (period == Period.Week) 7 else Days.daysInMonth(start)
+        val end = Days.shift(start, n - 1)
+        val inRange = events.filter { it.date in start..end }
+        val timed = inRange.filter { it.startMinute != null }
+        val bars = (0 until n).map { i ->
+            val d = Days.shift(start, i)
+            val list = timed.filter { it.date == d }
+            DayBar(d, list.size, list.count { it.done })
+        }
+        return Summary(start, end, timed.size, timed.count { it.done }, timed.sumOf { it.durationMin }, inRange.size - timed.size, bars)
+    }
+
+    /**
+     * Days in a row with at least one done event, ending today — or yesterday, so an evening without ticks yet
+     * does not break the streak.
+     */
+    fun streak(events: List<TaktEvent>, today: LocalDate): Int {
+        val doneDays = events.filter { it.done }.map { it.date }.toSet()
+        var d = if (today in doneDays) today else Days.shift(today, -1)
+        var n = 0
+        while (d in doneDays) { n++; d = Days.shift(d, -1) }
+        return n
+    }
+
+    /** The longest run of days in a row with at least one done event, up to [today]. */
+    fun bestStreak(events: List<TaktEvent>, today: LocalDate): Int {
+        val days = events.filter { it.done && it.date <= today }.map { it.date }.distinct().sorted()
+        var best = 0
+        var run = 0
+        var prev: LocalDate? = null
+        for (d in days) {
+            run = if (prev != null && Days.shift(prev, 1) == d) run + 1 else 1
+            best = maxOf(best, run)
+            prev = d
+        }
+        return best
+    }
+
+    /** Planned minutes per colour in [start]..[end] (events without time count their duration too), largest first. */
+    fun byColor(events: List<TaktEvent>, start: LocalDate, end: LocalDate): List<Pair<app.takt.domain.model.EventColor, Int>> =
+        events.filter { it.date in start..end }.groupBy { it.color }
+            .map { (k, v) -> k to v.sumOf { it.durationMin } }
+            .sortedByDescending { it.second }
+}
+
+/** Text from a photo: each non-empty line becomes a task, or the whole text one note. */
+object PaperText {
+    fun parts(text: String, oneNote: Boolean): List<String> {
+        val t = text.trim()
+        if (t.isEmpty()) return emptyList()
+        return if (oneNote) listOf(t) else t.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    /** Title is the first line (up to 120 characters); the full text goes to the note when it is longer. */
+    fun titleAndNote(part: String): Pair<String, String> {
+        val title = part.lineSequence().first().trim().take(120)
+        return title to if (part != title) part else ""
+    }
+}

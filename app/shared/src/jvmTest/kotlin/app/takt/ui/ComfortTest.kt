@@ -1,0 +1,271 @@
+package app.takt.ui
+
+import androidx.compose.ui.test.*
+import app.takt.Appearance
+import app.takt.Fixtures
+import app.takt.TaktApp
+import app.takt.data.MemoryBlobStore
+import app.takt.data.MemoryDocumentStore
+import app.takt.data.PlatformStorage
+import app.takt.domain.contracts.Availability
+import app.takt.domain.contracts.SpeechEvent
+import app.takt.domain.contracts.SpeechRecognizer
+import app.takt.platform.AppLock
+import app.takt.platform.PlatformServices
+import app.takt.platform.SecretStore
+import app.takt.ui.screens.AppModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Hands-free voice, the Face ID lock and the Keychain key. */
+@OptIn(ExperimentalTestApi::class)
+class ComfortTest {
+    private val doc = MemoryDocumentStore()
+
+    private class SaysOnce(val text: String) : SpeechRecognizer {
+        var started = 0
+        override fun availability(): Availability = Availability.Available
+        override fun listen(locale: String): Flow<SpeechEvent> { started++; return flowOf(SpeechEvent.Partial(text), SpeechEvent.Final(text)) }
+        override fun stop() {}
+        override val sendsAudioOffDevice: Boolean = false
+    }
+
+    private class FakeLock(var answer: Boolean) : AppLock {
+        var asked = 0
+        var leave: (() -> Unit)? = null
+        override fun label() = "Face ID"
+        override fun available() = true
+        override fun unlock(reason: String, done: (Boolean) -> Unit) { asked++; done(answer) }
+        override fun onLeave(action: () -> Unit) { leave = action }
+    }
+
+    private class Keychain : SecretStore {
+        val items = mutableMapOf<String, String>()
+        override fun read(name: String) = items[name]
+        override fun write(name: String, value: String?) { if (value == null) items.remove(name) else items[name] = value }
+    }
+
+    @Test
+    fun voiceStartsAndOpensReviewByItself() = runComposeUiTest {
+        val speech = SaysOnce("Завтра в семь вечера скалодром")
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), speech = speech, clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, appearance = Appearance(dark = false, reduceMotion = true)) }
+        waitForIdle()
+        // First launch: «Начать» goes straight to the voice screen.
+        onNodeWithText("Начать").performClick()
+        waitForIdle()
+        // No taps: listening started on its own, and after the final text the review opened.
+        assertEquals(1, speech.started)
+        onNodeWithText("Скалодром").assertExists()
+        onNodeWithText("Добавить событие").assertExists()
+    }
+
+    @Test
+    fun lockClosesAndOpensWithFaceId() = runComposeUiTest {
+        val lock = FakeLock(answer = false)
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), lock = lock, clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        lock.answer = true
+        model!!.setLockApp(true)
+        waitForIdle()
+        assertTrue(model!!.data.value.settings.lockApp)
+        lock.answer = false
+        lock.leave!!.invoke()
+        waitForIdle()
+        assertTrue(model!!.locked)
+        onNodeWithText("Такт закрыт").assertExists()
+        onNodeWithText("Йога").assertDoesNotExist()
+        lock.answer = true
+        onNodeWithText("Открыть по Face ID").performClick()
+        waitForIdle()
+        assertFalse(model!!.locked)
+        onNodeWithText("Йога").assertExists()
+    }
+
+    @Test
+    fun cloudKeyMovesToKeychain() = runComposeUiTest {
+        // An older version kept the key in the settings file.
+        doc.text = null
+        val keychain = Keychain()
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), secrets = keychain, clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        model!!.updateCloud { it.copy(key = "gsk_test_123") }
+        waitForIdle()
+        assertEquals("gsk_test_123", keychain.items["cloud-key"])
+        assertEquals("gsk_test_123", model!!.cloud().key)
+        assertFalse(doc.text!!.contains("gsk_test_123"))
+    }
+
+    @Test
+    fun journalPageKeepsMoodTextAndDropsEmptyPages() = runComposeUiTest {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(20, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        // Evening: the day screen asks how it went, one tap on a face opens the page.
+        onNodeWithText("Как прошёл день?").performScrollTo().assertExists()
+        // The dock covers the bottom edge after a minimal scroll, so the tap goes through the click action.
+        onNodeWithContentDescription("Хорошо").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        waitForIdle()
+        onNodeWithText("Настроение: хорошо").assertExists()
+        val m = model!!
+        m.setPageText(Fixtures.today, "Тёплый вечер")
+        waitForIdle()
+        assertEquals(4, m.page(Fixtures.today).mood)
+        assertTrue(doc.text!!.contains("Тёплый вечер"))
+        // Tapping the same face again clears it; with no text the page disappears.
+        m.setMood(Fixtures.today, 4)
+        m.setPageText(Fixtures.today, "")
+        waitForIdle()
+        assertTrue(m.data.value.pages.isEmpty())
+    }
+
+    @Test
+    fun phraseFromSiriOpensReviewEvenBeforeLoad() = runComposeUiTest {
+        var deliver: ((String) -> Unit)? = null
+        val inbox = app.takt.platform.Inbox { deliver = it }
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), inbox = inbox, clock = Fixtures.clock(8, 0))
+        // Siri hands over the phrase while the app is still starting.
+        setContent { TaktApp(services, appearance = Appearance(dark = false, reduceMotion = true)) }
+        deliver!!.invoke("Завтра в семь вечера скалодром")
+        waitForIdle()
+        onNodeWithText("Скалодром").assertExists()
+        onNodeWithText("Добавить событие").assertExists()
+    }
+
+    @Test
+    fun phoneCalendarEventsShowOnTheDay() = runComposeUiTest {
+        val sys = object : app.takt.platform.SystemCalendar {
+            var added = 0
+            override val label = "Календарь iPhone"
+            override fun allowed() = true
+            override suspend fun allow() = true
+            override fun events(day: kotlinx.datetime.LocalDate, zone: String) = if (day == Fixtures.today) listOf(
+                app.takt.platform.ForeignEvent("Стоматолог", 16 * 60, 60, "Google", 0x4285F4),
+                // Sent from Takt earlier: not shown twice.
+                app.takt.platform.ForeignEvent("Йога", 18 * 60 + 30, 60, "iCloud", 0x34C759),
+            ) else emptyList()
+            override suspend fun add(e: app.takt.domain.model.TaktEvent): String { added++; return "Google" }
+        }
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), systemCalendar = sys, clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        model!!.setShowSystemCalendar(true)
+        waitForIdle()
+        onNodeWithText("Стоматолог").performScrollTo().assertExists()
+        onNodeWithText("Google").assertExists()
+        onAllNodesWithText("Йога").assertCountEquals(1)
+        model!!.addToSystemCalendar(model!!.data.value.events.first().id)
+        waitForIdle()
+        assertEquals(1, sys.added)
+    }
+
+    @Test
+    fun friendsInvitationOpensAsReviewAndAddsPeople() = runComposeUiTest {
+        var file: ((String, ByteArray) -> Unit)? = null
+        val inbox = object : app.takt.platform.Inbox {
+            override fun listen(onText: (String) -> Unit) {}
+            override fun listenFiles(onFile: (String, ByteArray) -> Unit) { file = onFile }
+        }
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), inbox = inbox, clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val invite = app.takt.logic.Invite.build(Fixtures.event("Кино", 20 * 60, 120, app.takt.domain.model.EventColor.Pink), Fixtures.clock().now(), "Миша", listOf("Оля"))
+        file!!.invoke("Кино.ics", invite.ics.encodeToByteArray())
+        waitForIdle()
+        onNodeWithText("Приглашение от Миша").assertExists()
+        onNodeWithText("С Миша, Оля").assertExists()
+        onNodeWithText("Добавить событие").performClick()
+        waitForIdle()
+        val m = model!!
+        assertEquals(listOf("Миша", "Оля"), m.data.value.people.map { it.name })
+        val kino = m.data.value.events.first { it.title == "Кино" }
+        assertEquals(2, kino.people.size)
+        assertEquals(app.takt.domain.model.EventColor.Pink, kino.color)
+    }
+
+    @Test
+    fun tappedNotificationOpensTheEventOrThePage() = runComposeUiTest {
+        var open: ((String) -> Unit)? = null
+        val inbox = object : app.takt.platform.Inbox {
+            override fun listen(onText: (String) -> Unit) {}
+            override fun listenOpen(onTarget: (String) -> Unit) { open = onTarget }
+        }
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), inbox = inbox, clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        val e = m.data.value.events.first()
+        open!!.invoke("event:${e.id}")
+        waitForIdle()
+        assertEquals(app.takt.ui.nav.Route.Detail(e.id), m.nav.current)
+        open!!.invoke("page:${Fixtures.today}")
+        waitForIdle()
+        assertEquals(app.takt.ui.nav.Route.Page, m.nav.current)
+        assertEquals(Fixtures.today, m.pageDay)
+        // The «Сказать дело» widget.
+        open!!.invoke("voice")
+        waitForIdle()
+        assertEquals(app.takt.ui.nav.Route.Voice, m.nav.current)
+    }
+
+    @Test
+    fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        kotlinx.coroutines.runBlocking {
+            m.repo.update { d ->
+                val past = (1..2).map { Fixtures.event("Прогулка", 9 * 60, date = app.takt.domain.time.Days.shift(Fixtures.today, -it), done = true) }
+                d.copy(events = d.events.map { if (it.date == Fixtures.today) it.copy(done = false) else it } + past)
+            }
+        }
+        waitForIdle()
+        m.toggleDone(m.data.value.events.first { it.date == Fixtures.today }.id)
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Новый костюм для Тика!", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Надеть", useUnmergedTree = true).performClick()
+        waitForIdle()
+        waitUntil(timeoutMillis = 3_000) { m.data.value.settings.tikCostume == "cap" }
+        assertEquals(listOf("cap"), m.data.value.settings.tikUnlocked)
+    }
+
+    @Test
+    fun tileDraggedOntoADayMovesThereAndStillPressOpensQuickActions() = runComposeUiTest {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        val id = m.data.value.events.first { it.title == "Йога" }.id
+        val tile = onNode(hasContentDescription("Йога, ", substring = true) and hasClickAction()).performScrollTo()
+        tile.performTouchInput { down(center); advanceEventTime(1000); moveBy(androidx.compose.ui.geometry.Offset(0f, 2f)) }
+        waitForIdle()
+        val target = onNodeWithContentDescription("Перенести на Вторник, 22 декабря").fetchSemanticsNode().boundsInRoot.center
+        val from = tile.fetchSemanticsNode().boundsInRoot.topLeft
+        tile.performTouchInput { moveTo(target - from, delayMillis = 100); up() }
+        waitForIdle()
+        assertEquals(kotlinx.datetime.LocalDate(2026, 12, 22), m.data.value.events.first { it.id == id }.date)
+        onNodeWithText("Перетащи на день").assertDoesNotExist()
+        assertEquals(null, m.quick)
+
+        // A long press without moving: the quick actions, as before.
+        val other = onNode(hasContentDescription("Зарядка, ", substring = true) and hasClickAction()).performScrollTo()
+        other.performTouchInput { down(center); advanceEventTime(1000); up() }
+        waitForIdle()
+        assertEquals(m.data.value.events.first { it.title == "Зарядка" }.id, m.quick)
+        assertEquals(Fixtures.today, m.data.value.events.first { it.title == "Зарядка" }.date)
+    }
+}

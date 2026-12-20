@@ -1,0 +1,8 @@
+"CFBundleDisplayName" = "Takt";
+"NSMicrophoneUsageDescription" = "The microphone lets you dictate tasks and record meetings; Takt turns them into calendar events and notes.";
+"NSCalendarsFullAccessUsageDescription" = "To show events of your calendars (iCloud, Google, Outlook) next to Takt's tasks and to add tasks there.";
+"NSCalendarsUsageDescription" = "To show events of your calendars (iCloud, Google, Outlook) next to Takt's tasks and to add tasks there.";
+"NSFaceIDUsageDescription" = "So the calendar opens only for you.";
+"NSSpeechRecognitionUsageDescription" = "Speech recognition turns what you say into event text and meeting notes.";
+"NSCameraUsageDescription" = "The camera lets you photograph a paper note and turn it into a task list.";
+"NSPhotoLibraryUsageDescription" = "Photo access lets you attach a picture or video to an event and read a note from a photo.";

@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+iosApp/build/
+iosApp/*.xcodeproj/xcuserdata/
+iosApp/*.xcodeproj/project.xcworkspace/xcuserdata/
+iosApp/Pods/
+# Screenshot test output (references live in shared/src/jvmTest/resources/screens)
+shared/screenshots/
+iosApp/Vendor/

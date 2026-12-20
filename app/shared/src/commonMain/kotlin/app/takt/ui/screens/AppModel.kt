@@ -1,0 +1,1851 @@
+package app.takt.ui.screens
+
+import app.takt.domain.text.tr
+
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import app.takt.data.CalendarRepository
+import app.takt.domain.contracts.AlertPresenter
+import app.takt.domain.contracts.Availability
+import app.takt.domain.contracts.EventSummary
+import app.takt.domain.contracts.InterpretAction
+import app.takt.domain.contracts.InterpretRequest
+import app.takt.domain.contracts.OcrEvent
+import app.takt.domain.contracts.PickKind
+import app.takt.domain.contracts.PlanRequest
+import app.takt.domain.contracts.SpeechEvent
+import app.takt.domain.model.Attachment
+import app.takt.domain.model.CalendarData
+import app.takt.domain.model.CustomSticker
+import app.takt.domain.model.Decal
+import app.takt.domain.model.EventColor
+import app.takt.domain.model.EventSymbol
+import app.takt.domain.model.TaktEvent
+import app.takt.domain.text.Ru
+import app.takt.domain.time.Days
+import app.takt.logic.Conflicts
+import app.takt.logic.Ics
+import app.takt.logic.PaperText
+import app.takt.logic.Meetings
+import app.takt.logic.Recurrence
+import app.takt.logic.StickerOps
+import app.takt.logic.Stats
+import app.takt.platform.PlatformServices
+import app.takt.ui.components.BlobImages
+import app.takt.ui.components.ToastState
+import app.takt.ui.components.decodeImage
+import app.takt.ui.nav.Navigator
+import app.takt.ui.nav.Route
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+@OptIn(ExperimentalUuidApi::class)
+fun newId(): String = Uuid.random().toString()
+
+/** Editor draft: the event plus the raw text of the inputs, so nothing typed is lost on a child screen. */
+@Immutable
+data class EditorDraft(
+    val event: TaktEvent,
+    val isNew: Boolean,
+    val title: String,
+    val date: String,
+    val start: String,
+    val duration: String,
+    val flexible: Boolean,
+    val note: String,
+    /** A new repeat for an event that is not in a series yet. */
+    val repeat: app.takt.domain.model.Repeat? = null,
+)
+
+@Immutable
+data class ReviewItem(
+    val event: TaktEvent, val durationNamed: Boolean, val title: String, val date: String, val start: String, val duration: String,
+    val repeat: app.takt.domain.model.Repeat? = null,
+)
+
+@Immutable
+data class ReviewState(
+    val items: List<ReviewItem> = emptyList(),
+    /** Recolouring: the candidates (one or several) and the new colour. */
+    val recolor: List<TaktEvent> = emptyList(),
+    val recolorTo: EventColor = EventColor.Gray,
+    /** A spoken change of an existing event and the events it may mean. */
+    val edit: app.takt.domain.contracts.EditChange? = null,
+    val editTargets: List<TaktEvent> = emptyList(),
+    val chosen: String? = null,
+    /** Friends met for the first time in an invitation; saved only if the invitation is accepted. */
+    val newPeople: List<app.takt.domain.model.Person> = emptyList(),
+    /** «Приглашение от …» */
+    val from: String? = null,
+) {
+    val isRecolor: Boolean get() = recolor.isNotEmpty()
+    val isEdit: Boolean get() = edit != null && editTargets.isNotEmpty()
+}
+
+@Immutable
+data class ProposalItem(val event: TaktEvent, val start: Int, val reason: String, val checked: Boolean = true)
+
+@Immutable
+data class PlanState(
+    val tasks: Set<String> = emptySet(),
+    val from: String = "09:00",
+    val to: String = "21:00",
+    val gap: String = "10",
+    val late: Boolean = false,
+    val proposal: List<ProposalItem> = emptyList(),
+    val unplaced: List<TaktEvent> = emptyList(),
+    val explanation: String = "",
+)
+
+@Immutable
+data class ImportPreview(val events: List<TaktEvent>, val duplicates: Int, val skipped: Int)
+
+class Photo(val bytes: ByteArray, val mime: String, val bitmap: ImageBitmap)
+
+/**
+ * The single place that changes the calendar. Screens read immutable state and call actions; the repository
+ * applies each change as one transaction and returns a snapshot for undo.
+ */
+@Stable
+private const val CLOUD_KEY = "cloud-key"
+private const val MAX_PAGE_PHOTOS = 6
+
+class AppModel(
+    val services: PlatformServices,
+    val repo: CalendarRepository,
+    val scope: CoroutineScope,
+    val nav: Navigator,
+    val toast: ToastState,
+    val alert: AlertPresenter,
+    val images: BlobImages,
+) {
+    private val clock = services.clock
+    val data: StateFlow<CalendarData> get() = repo.data
+    private val cal: CalendarData get() = repo.data.value
+
+    /** The cloud key from the Keychain when the platform has one; otherwise it stays in settings. */
+    private var secretKey by mutableStateOf<String?>(null)
+
+    /** Cloud settings with the key filled in from wherever it is kept. */
+    fun cloud(s: app.takt.domain.model.UserSettings = cal.settings): app.takt.domain.model.CloudAi =
+        if (services.secrets != null) s.cloud.copy(key = secretKey ?: s.cloud.key) else s.cloud
+
+    /** True while the app waits for Face ID / the code. */
+    var locked by mutableStateOf(false)
+        private set
+
+    var unlocking by mutableStateOf(false)
+        private set
+
+    /** «Такт Плюс»: what the person owns, the products with prices (null until asked), a purchase in progress. */
+    var plusOwned by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var plusProducts by mutableStateOf<List<app.takt.platform.StoreProduct>?>(null)
+        private set
+    var plusBusy by mutableStateOf(false)
+        private set
+    private var liveShown: app.takt.logic.NowCard? = null
+    private var syncTicks = 0
+    private val syncLock = kotlinx.coroutines.sync.Mutex()
+
+    init {
+        // Siri, Shortcuts or a takt://add link: straight to the review of that phrase.
+        services.inbox?.listen { text -> receivePhrase(text) }
+        services.inbox?.listenFiles { _, bytes -> receiveIcs(bytes) }
+        // A tapped notification: the event, the day or the journal page it was about.
+        services.inbox?.listenOpen { target -> openTarget(target) }
+        services.reminders?.let { r ->
+            scope.launch {
+                repo.data.map { Triple(it.events, it.settings, it.pages.filter { p -> !p.isEmpty }.map { p -> p.date }) }.distinctUntilChanged().collectLatest {
+                    kotlinx.coroutines.delay(600)
+                    syncReminders()
+                }
+            }
+        }
+        // The interface language follows the setting (or the system, for «auto») at once.
+        scope.launch {
+            repo.data.map { it.settings.language }.distinctUntilChanged().collect {
+                app.takt.domain.text.Lang.current = app.takt.domain.text.Lang.resolve(it, services.systemLanguage)
+            }
+        }
+        // «Такт Плюс»: what is owned now, and what arrives later (renewals, Ask to Buy, other devices).
+        services.store?.let { store ->
+            store.listen { plusOwned = it }
+            scope.launch { plusOwned = runCatching { store.owned() }.getOrDefault(emptySet()) }
+        }
+        // The Live Activity follows the events (done, moved, deleted) at once.
+        if (services.liveActivity != null) scope.launch {
+            repo.data.map { it.events to it.settings.liveActivity }.distinctUntilChanged().collect { refreshLive() }
+        }
+        // Two-way sync: shortly after Takt's events change.
+        if (services.systemCalendar?.sync != null) scope.launch {
+            repo.data.map { it.events to it.settings.syncSystemCalendar }.distinctUntilChanged().collectLatest { (_, on) ->
+                if (!on) return@collectLatest
+                kotlinx.coroutines.delay(1500)
+                syncCalendar()
+            }
+        }
+        services.lock?.onLeave { if (cal.settings.lockApp && services.lock.available()) { locked = true; stopListening() } }
+    }
+
+    /** Right after the calendar loads: move the key to the Keychain, close the app if the lock is on. */
+    fun afterLoad() {
+        pendingPhrase?.let { pendingPhrase = null; scope.launch { receivePhrase(it) } }
+        pendingIcs?.let { pendingIcs = null; scope.launch { receiveIcs(it) } }
+        pendingTarget?.let { pendingTarget = null; openTarget(it) }
+        services.secrets?.let { store ->
+            val inFile = cal.settings.cloud.key
+            secretKey = store.read(CLOUD_KEY) ?: ""
+            if (inFile.isNotBlank()) {
+                if (secretKey.isNullOrBlank()) { store.write(CLOUD_KEY, inFile); secretKey = inFile }
+                scope.launch { repo.update { it.copy(settings = it.settings.copy(cloud = it.settings.cloud.copy(key = ""))) } }
+            }
+        }
+        if (cal.settings.lockApp && services.lock?.available() == true) { locked = true; unlock() }
+        fillSeries()
+    }
+
+    /** Re-plans the notifications for the coming week (called after any change, debounced). */
+    suspend fun syncReminders() {
+        val r = services.reminders ?: return
+        if (!r.allowed()) return
+        r.replace(app.takt.logic.ReminderPlan.build(cal.events, cal.settings, clock.now(), clock.timeZone(), cal.pages))
+    }
+
+    /** After the first added event, one calm question; never asked again. */
+    private suspend fun offerReminders() {
+        val r = services.reminders ?: return
+        if (cal.settings.remindersAsked) return
+        repo.update { it.copy(settings = it.settings.copy(remindersAsked = true)) }
+        if (r.allowed()) return
+        val yes = alert.confirm(tr("Напоминать о делах?"), tr("Тихо за {0} минут до начала и утром — план на день.", cal.settings.remindBefore), tr("Напоминать"))
+        if (yes && r.allow()) syncReminders()
+    }
+
+    var remindersOn by mutableStateOf<Boolean?>(null)
+        private set
+
+    fun refreshRemindersState() {
+        val r = services.reminders ?: return
+        scope.launch { remindersOn = r.allowed() }
+    }
+
+    fun setRemindBefore(min: Int) {
+        scope.launch {
+            repo.update { it.copy(settings = it.settings.copy(remindBefore = min, remindersAsked = true)) }
+            if (min > 0) ensureReminders()
+        }
+    }
+
+    fun setMorningDigest(on: Boolean) {
+        scope.launch {
+            repo.update { it.copy(settings = it.settings.copy(morningDigest = on, remindersAsked = true)) }
+            if (on) ensureReminders()
+        }
+    }
+
+    fun setLanguage(lang: String) {
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(language = lang)) } }
+    }
+
+    val plusOpen: Boolean get() = app.takt.logic.Plus.open(plusOwned)
+
+    /** Opening the Plus screen: prices in the person's currency. */
+    fun loadPlus() {
+        val store = services.store ?: run { plusProducts = emptyList(); return }
+        scope.launch {
+            plusProducts = app.takt.logic.Plus.sorted(runCatching { store.products(app.takt.logic.Plus.ids) }.getOrDefault(emptyList())) { it.id }
+            plusOwned = runCatching { store.owned() }.getOrDefault(plusOwned)
+        }
+    }
+
+    fun buyPlus(id: String) {
+        val store = services.store ?: return
+        if (plusBusy) return
+        plusBusy = true
+        scope.launch {
+            try {
+                when (runCatching { store.buy(id) }.getOrDefault(app.takt.platform.BuyResult.Failed)) {
+                    app.takt.platform.BuyResult.Bought -> {
+                        plusOwned = runCatching { store.owned() }.getOrDefault(plusOwned + id)
+                        sound(app.takt.platform.Sound.DayDone)
+                        cheers++
+                        toast.show(tr("Спасибо! Такт Плюс включён"))
+                    }
+                    app.takt.platform.BuyResult.Pending -> toast.show(tr("Покупка ждёт подтверждения"))
+                    app.takt.platform.BuyResult.Cancelled -> {}
+                    app.takt.platform.BuyResult.Failed -> toast.show(tr("Не получилось купить. Попробуй ещё раз."))
+                }
+            } finally {
+                plusBusy = false
+            }
+        }
+    }
+
+    fun restorePlus() {
+        val store = services.store ?: return
+        if (plusBusy) return
+        plusBusy = true
+        scope.launch {
+            try {
+                plusOwned = runCatching { store.restore() }.getOrDefault(plusOwned)
+                toast.show(if (app.takt.logic.Plus.owns(plusOwned)) tr("Покупки восстановлены") else tr("На этом Apple ID покупок Такта нет"))
+            } finally {
+                plusBusy = false
+            }
+        }
+    }
+
+    fun setLiveActivity(on: Boolean) {
+        scope.launch {
+            repo.update { it.copy(settings = it.settings.copy(liveActivity = on)) }
+            refreshLive()
+        }
+    }
+
+
+    /** Puts the event going on now on the Lock Screen, or takes it away; only talks to the system when it changed. */
+    fun refreshLive() {
+        val live = services.liveActivity ?: return
+        val card = if (cal.settings.liveActivity && live.available()) {
+            val now = clock.now().toLocalDateTime(clock.timeZone())
+            app.takt.logic.NowCard.pick(cal.events, now.date, now.hour * 60 + now.minute, clock.timeZone())
+        } else null
+        if (card == liveShown) return
+        liveShown = card
+        runCatching { live.show(card) }
+    }
+
+    fun setEveningDigest(on: Boolean) {
+        scope.launch {
+            repo.update { it.copy(settings = it.settings.copy(eveningDigest = on, remindersAsked = true)) }
+            if (on) ensureReminders()
+        }
+    }
+
+    private var pendingTarget: String? = null
+
+    /** Opens what a notification or the widget was about: «event:<id>», «day:<date>», «page:<date>» or «voice». */
+    fun openTarget(target: String) {
+        if (repo.state.value != app.takt.data.LoadState.Ready) { pendingTarget = target; return }
+        val kind = target.substringBefore(':')
+        val value = target.substringAfter(':', "")
+        // «day:today» comes from the Live Activity, which knows no dates of its own.
+        val date = if (value == "today") today else runCatching { LocalDate.parse(value) }.getOrNull()
+        quick = null
+        when (kind) {
+            "event" -> {
+                val e = byId(value) ?: return
+                day = e.date
+                nav.reset(Route.Day)
+                nav.push(Route.Detail(e.id), "tile-${e.id}")
+            }
+            "day" -> if (date != null) { day = date; nav.reset(Route.Day) }
+            "page" -> if (date != null) { day = date; nav.reset(Route.Day); openPage(date, "page") }
+            // The «Сказать дело» widget: today, then the voice screen, which starts listening by itself.
+            "voice" -> { day = today; nav.reset(Route.Day); quickVoice() }
+        }
+    }
+
+    private suspend fun ensureReminders() {
+        val r = services.reminders ?: return
+        val ok = r.allowed() || r.allow()
+        remindersOn = ok
+        if (!ok) toast.show(tr("Уведомления выключены в настройках iPhone: Настройки → Такт → Уведомления."))
+        else syncReminders()
+    }
+
+    fun alertsSummary(s: app.takt.domain.model.UserSettings): String = listOfNotNull(
+        if (services.sound != null) (if (s.sounds) tr("Звуки") else tr("Без звуков")) else null,
+        if (services.reminders != null) (if (s.remindBefore > 0) tr("за {0} мин", s.remindBefore) else tr("без напоминаний")) else null,
+    ).joinToString(" · ")
+
+    // ---------- people ----------
+
+    fun addPerson(name: String): app.takt.domain.model.Person? {
+        val n = name.trim().take(40)
+        if (n.isEmpty()) return null
+        cal.people.firstOrNull { it.name.equals(n, ignoreCase = true) }?.let { return it }
+        val p = app.takt.domain.model.Person(newId(), n, app.takt.logic.People.colorFor(cal.people.size))
+        scope.launch { repo.update { it.copy(people = it.people + p) } }
+        return p
+    }
+
+    fun removePerson(id: String) {
+        scope.launch {
+            val snap = repo.update { d -> d.copy(people = d.people.filter { it.id != id }, events = d.events.map { e -> if (id in e.people) e.copy(people = e.people - id) else e }) }
+            toast.show(tr("Убрано из людей")) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    fun recolorPerson(id: String, color: EventColor) {
+        scope.launch { repo.update { d -> d.copy(people = d.people.map { if (it.id == id) it.copy(color = color) else it }) } }
+    }
+
+    fun toggleDraftPerson(id: String) = updateDraftEvent { e -> e.copy(people = if (id in e.people) e.people - id else e.people + id) }
+
+    /** A new friend typed right in the editor: saved and put on the event. */
+    fun addDraftPerson(name: String) {
+        val p = addPerson(name) ?: return
+        updateDraftEvent { e -> if (p.id in e.people) e else e.copy(people = e.people + p.id) }
+    }
+
+    /** People on an event, in the order of the list. */
+    fun peopleOf(e: TaktEvent, all: List<app.takt.domain.model.Person> = cal.people) = e.people.mapNotNull { id -> all.firstOrNull { it.id == id } }
+
+    /** Events shared with a person, the nearest first. */
+    fun eventsWith(id: String): List<TaktEvent> = cal.events.filter { id in it.people && it.date >= today }.sortedWith(compareBy({ it.date }, { it.startMinute ?: 1500 }))
+
+    /** An .ics a friend sent (opened in Takt): straight to the review, with the sender and participants as people. */
+    fun receiveIcs(bytes: ByteArray) {
+        if (repo.state.value != app.takt.data.LoadState.Ready) { pendingIcs = bytes; return }
+        if (bytes.size > Ics.MAX_BYTES) { toast.show(tr("Файл слишком большой.")); return }
+        val r = Ics.decode(bytes.decodeToString(), cal.events, zone, cal.settings.defaultDurationMin, ::newId, requireCalendar = true)
+        if (r == null || r.events.isEmpty()) {
+            toast.show(if (r != null && r.duplicates > 0) tr("Это событие уже есть в календаре.") else tr("В файле нет событий, которые можно добавить."))
+            return
+        }
+        val me = cal.settings.name.trim().lowercase()
+        val fresh = mutableListOf<app.takt.domain.model.Person>()
+        fun personFor(name: String): app.takt.domain.model.Person? {
+            if (name.trim().lowercase() == me && me.isNotEmpty()) return null
+            return (cal.people + fresh).firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+                ?: app.takt.domain.model.Person(newId(), name.trim(), app.takt.logic.People.colorFor(cal.people.size + fresh.size)).also { fresh += it }
+        }
+        review = ReviewState(
+            items = r.events.map { e0 ->
+                val e = e0.copy(people = (r.people[e0.id] ?: emptyList()).mapNotNull { personFor(it)?.id }.distinct())
+                ReviewItem(e, true, e.title, Ru.numeric(e.date), e.startMinute?.let(Ru::time) ?: "", e.durationMin.toString())
+            },
+            newPeople = fresh,
+            from = r.from,
+        )
+        reviewError = null
+        reviewSource = null
+        quick = null
+        nav.reset(Route.Day)
+        nav.push(Route.Review, "invite")
+    }
+
+    private var pendingIcs: ByteArray? = null
+
+    // ---------- connections: invitations, phone calendars, phrases from outside ----------
+
+    /** Sends the event to someone: a message with Google/Outlook links and an .ics for Apple and others. */
+    fun invite(id: String, copy: (String) -> Unit) {
+        val e = byId(id) ?: return
+        val names = e.people.mapNotNull { id -> cal.people.firstOrNull { it.id == id }?.name }
+        val msg = app.takt.logic.Invite.build(e, clock.now(), cal.settings.name, names)
+        scope.launch {
+            val bytes = msg.ics.encodeToByteArray()
+            if (services.files.sharesText) {
+                runCatching { services.files.share(msg.text, msg.fileName, "text/calendar", bytes) }
+            } else {
+                copy(msg.text)
+                toast.show(tr("Приглашение скопировано — вставь его в чат"))
+                runCatching { services.files.save(msg.fileName, "text/calendar", bytes) }
+            }
+        }
+    }
+
+    /** The «Мой день» picture: the share sheet on iPhone (stories, messages, Photos), a file elsewhere. */
+    fun shareStory(d: LocalDate, png: ByteArray) {
+        if (png.isEmpty()) { toast.show(tr("Не получилось нарисовать картинку")); return }
+        scope.launch {
+            val ok = runCatching { services.files.save("takt-${d}.png", "image/png", png) }.getOrDefault(false)
+            if (ok) sound(app.takt.platform.Sound.Done)
+        }
+    }
+
+    /** A phrase that arrived while the calendar was still loading. */
+    private var pendingPhrase: String? = null
+
+    fun receivePhrase(text: String) {
+        val t = text.trim().take(500)
+        if (t.isEmpty()) return
+        if (repo.state.value != app.takt.data.LoadState.Ready) { pendingPhrase = t; return }
+        if (!cal.settings.started) scope.launch { repo.update { it.copy(settings = it.settings.copy(started = true)) } }
+        quick = null
+        phrase = t
+        voiceError = null
+        nav.reset(Route.Day)
+        nav.push(Route.Voice, "add")
+        scope.launch { parsePhrase() }
+    }
+
+    /** Grows when the phone calendar may have changed (access given, app reopened), so the day re-reads it. */
+    var foreignTick by mutableStateOf(0)
+        private set
+
+    fun foreignOn(d: LocalDate, s: app.takt.domain.model.UserSettings = cal.settings, own: List<TaktEvent> = cal.events): List<app.takt.platform.ForeignEvent> {
+        val sys = services.systemCalendar ?: return emptyList()
+        if (!s.showSystemCalendar || !sys.allowed()) return emptyList()
+        val mine = own.filter { it.date == d }.map { it.title.trim().lowercase() to it.startMinute }.toSet()
+        // An event Takt itself sent to the phone calendar is not shown twice.
+        return runCatching { sys.events(d, zone) }.getOrDefault(emptyList())
+            .filter { (it.title.trim().lowercase() to it.startMinute) !in mine }
+    }
+
+    fun setShowSystemCalendar(on: Boolean) {
+        val sys = services.systemCalendar ?: return
+        scope.launch {
+            if (on && !sys.allowed() && !sys.allow()) {
+                toast.show(tr("Нет доступа к календарю: Настройки iPhone → Такт → Календари."))
+                return@launch
+            }
+            repo.update { it.copy(settings = it.settings.copy(showSystemCalendar = on)) }
+            foreignTick++
+        }
+    }
+
+    fun refreshForeign() { foreignTick++ }
+
+    /** Back in the app or a minute passed: the phone calendar may have changed. */
+    fun onTick(foreground: Boolean = false) {
+        foreignTick++
+        refreshLive()
+        fillSeries()
+        if (foreground || ++syncTicks % 5 == 0) scope.launch { syncCalendar() }
+    }
+
+
+    /** The two-way sync with the «Такт» calendar on the phone (see CalSync); quiet unless the phone changed Takt. */
+    suspend fun syncCalendar(announce: Boolean = false) {
+        val sys = services.systemCalendar ?: return
+        val sync = sys.sync ?: return
+        if (!cal.settings.syncSystemCalendar || !sys.allowed()) return
+        if (!syncLock.tryLock()) return
+        try {
+            // EventKit reads and writes can take a while with many events: off the main thread, so the UI never stutters.
+            val calendarId = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { sync.prepare() }.getOrNull() }
+            if (calendarId == null) {
+                if (announce) toast.show(tr("Не получилось создать календарь «Такт» на iPhone."))
+                return
+            }
+            val snapshot = cal
+            val day0 = today
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { app.takt.logic.CalSync.run(snapshot, sync, calendarId, day0, zone, ::newId) }.getOrNull()
+            } ?: return
+            repo.update { result.applyTo(it) }
+            if (result.changesTakt) foreignTick++
+            if (announce) toast.show(tr("Календарь «Такт» готов на iPhone"))
+            else if (result.pulled > 0 || result.deletes.isNotEmpty()) toast.show(tr("Обновлено из Календаря iPhone: {0}", result.pulled + result.deletes.size))
+        } finally {
+            syncLock.unlock()
+        }
+    }
+
+    fun setSyncSystemCalendar(on: Boolean) {
+        val sys = services.systemCalendar ?: return
+        scope.launch {
+            if (on && !sys.allowed() && !sys.allow()) {
+                toast.show(tr("Нет доступа к календарю: Настройки iPhone → Такт → Календари."))
+                return@launch
+            }
+            repo.update { it.copy(settings = it.settings.copy(syncSystemCalendar = on)) }
+            if (on) syncCalendar(announce = true)
+        }
+    }
+
+    fun addToSystemCalendar(id: String) {
+        val sys = services.systemCalendar ?: return
+        val e = byId(id) ?: return
+        scope.launch {
+            if (!sys.allowed() && !sys.allow()) { toast.show(tr("Нет доступа к календарю: Настройки iPhone → Такт → Календари.")); return@launch }
+            try {
+                val name = sys.add(e)
+                sound(app.takt.platform.Sound.Added)
+                toast.show(tr("Добавлено в календарь «{0}»", name))
+                foreignTick++
+            } catch (t: Throwable) {
+                toast.show(t.message ?: tr("Не получилось добавить в календарь."))
+            }
+        }
+    }
+
+    fun unlock() {
+        val lock = services.lock ?: run { locked = false; return }
+        if (unlocking) return
+        unlocking = true
+        lock.unlock(tr("Открыть календарь")) { ok ->
+            unlocking = false
+            if (ok) locked = false
+        }
+    }
+
+    fun lockLabel(): String? = services.lock?.takeIf { it.available() }?.label()
+
+    /** Turning the lock on asks for Face ID once, so a person cannot lock themselves out by mistake. */
+    fun setLockApp(on: Boolean) {
+        val lock = services.lock ?: return
+        if (!on) { scope.launch { repo.update { it.copy(settings = it.settings.copy(lockApp = false)) } }; return }
+        if (!lock.available()) { toast.show(tr("Сначала включи код-пароль в настройках телефона")); return }
+        lock.unlock(tr("Включить вход по {0}", lock.label())) { ok ->
+            if (ok) scope.launch { repo.update { it.copy(settings = it.settings.copy(lockApp = true)) } }
+        }
+    }
+    val zone: String get() = clock.timeZone().id
+
+    var today by mutableStateOf(clock.today())
+        private set
+    var day by mutableStateOf(clock.today())
+    var month by mutableStateOf(Days.monthStart(clock.today()))
+
+    /** Called on every screen change and once a minute: after midnight «today» moves, and so does the day if it showed today. */
+    fun refreshToday() {
+        val t = clock.today()
+        if (t == today) return
+        if (day == today) day = t
+        today = t
+    }
+
+    fun eventsOn(d: LocalDate, all: List<TaktEvent> = cal.events): List<TaktEvent> =
+        all.filter { it.date == d }.sortedWith(compareBy({ it.startMinute ?: 1500 }, { it.title }))
+
+    fun byId(id: String): TaktEvent? = cal.events.firstOrNull { it.id == id }
+
+    private fun blank(start: Int? = 720, symbol: EventSymbol = EventSymbol.Book) = TaktEvent(
+        id = newId(), title = "", date = day, startMinute = start, durationMin = cal.settings.defaultDurationMin,
+        timeZone = zone, symbol = symbol,
+    )
+
+    // ---------- start, days, tabs ----------
+
+    /** A tool chosen in the «Добавить» sheet replaces the sheet; from a menu or shortcut it opens on top. */
+    private fun fromAdd(route: Route) = if (nav.current == Route.Add) nav.replace(route) else nav.push(route)
+
+    fun start() {
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(started = true)) } }
+        nav.reset(Route.Day)
+        // First success right away: say the first plan (the microphone is asked for exactly here, with a reason on screen).
+        if (cal.settings.voiceAuto && services.speech.availability() !is Availability.Unavailable) nav.push(Route.Voice, "add")
+    }
+
+    fun pickDay(d: LocalDate) {
+        day = d
+        if (nav.current != Route.Day) nav.reset(Route.Day)
+    }
+
+    /** The text of the search screen; kept while the app runs, so going back to the results is cheap. */
+    var searchQuery by mutableStateOf("")
+
+    /** The calendar screen shows a month (false) or a week (true); the choice lasts while the app runs. */
+    var weekMode by mutableStateOf(false)
+    var week by mutableStateOf(Days.weekStart(clock.today()))
+
+    fun openMonth(from: String) {
+        month = Days.monthStart(day)
+        week = Days.weekStart(day)
+        nav.push(Route.Month, from)
+    }
+
+    private var lastSound = kotlin.time.TimeSource.Monotonic.markNow()
+
+    /** Soft sound for a result, if sounds are on; never two within 250 ms. */
+    fun sound(s: app.takt.platform.Sound) {
+        val player = services.sound ?: return
+        if (!cal.settings.sounds) return
+        if (lastSound.elapsedNow().inWholeMilliseconds < 250) return
+        lastSound = kotlin.time.TimeSource.Monotonic.markNow()
+        runCatching { player.play(s.name, app.takt.platform.SoundSynth.wav(s)) }
+    }
+
+    fun setSounds(on: Boolean) {
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(sounds = on)) } }
+        if (on) services.sound?.let { p -> runCatching { p.play("Done", app.takt.platform.SoundSynth.wav(app.takt.platform.Sound.Done)) } }
+    }
+
+    /** Grows each time the last open task of a day is ticked off; the day screen plays confetti. */
+    var cheers by mutableStateOf(0)
+        private set
+
+    fun toggleDone(id: String) {
+        val e = byId(id) ?: return
+        scope.launch {
+            repo.update { d -> d.copy(events = d.events.map { if (it.id == id) it.copy(done = !it.done) else it }) }
+            if (!e.done) {
+                val list = eventsOn(e.date)
+                if (list.size > 1 && list.all { it.done }) {
+                    cheers++
+                    sound(app.takt.platform.Sound.DayDone)
+                    toast.show(tr("Все дела на день сделаны!"))
+                } else sound(app.takt.platform.Sound.Done)
+                checkCostumes()
+            }
+        }
+    }
+
+    // ---------- Tik: streaks and costumes ----------
+
+    /** A costume won right now; the Tik screen and the day show it once. */
+    var wonCostume by mutableStateOf<String?>(null)
+
+    /** After a done event: a streak long enough wins Tik's next costume (once, kept for good). */
+    private suspend fun checkCostumes() {
+        val streak = app.takt.logic.Stats.streak(cal.events, today)
+        val won = app.takt.ui.art.TikCostumes.all.filter { streak >= it.days && it.key !in cal.settings.tikUnlocked }
+        if (won.isEmpty()) return
+        val best = won.last()
+        repo.update { it.copy(settings = it.settings.copy(tikUnlocked = it.settings.tikUnlocked + won.map { w -> w.key })) }
+        kotlinx.coroutines.delay(700)
+        sound(app.takt.platform.Sound.DayDone)
+        cheers++
+        wonCostume = best.key
+        val wear = alert.confirm(
+            tr("Новый костюм для Тика!"),
+            tr("{0} подряд с делами — «{1}» твой.", Ru.plural(best.days, Ru.DAYS).replaceFirstChar { it.uppercase() }, best.name),
+            tr("Надеть"),
+            tr("Потом"),
+        )
+        if (wear) setCostume(best.key)
+    }
+
+    fun setCostume(key: String) {
+        if (key.isNotEmpty() && key !in cal.settings.tikUnlocked) return
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(tikCostume = key)) } }
+    }
+
+    // ---------- «Страница дня»: the journal ----------
+
+    /** The day the journal page shows. */
+    var pageDay by mutableStateOf(clock.today())
+    var pageError by mutableStateOf<String?>(null)
+    var pageListening by mutableStateOf(false)
+        private set
+    /** Words heard so far while dictating into the page (shown live, appended at the end). */
+    var pageHeard by mutableStateOf("")
+        private set
+    private var pageJob: Job? = null
+    /** Grows after each dictation, so the page's text field takes the new text. */
+    var pageDictations by mutableStateOf(0)
+        private set
+
+    fun page(d: LocalDate, all: CalendarData = cal): app.takt.domain.model.DayPage =
+        all.pages.firstOrNull { it.date == d } ?: app.takt.domain.model.DayPage(d)
+
+    fun openPage(d: LocalDate, from: String) {
+        pageDay = d
+        pageError = null
+        nav.push(Route.Page, from)
+    }
+
+    private fun editPage(d: LocalDate, f: (app.takt.domain.model.DayPage) -> app.takt.domain.model.DayPage) {
+        scope.launch {
+            repo.update { data ->
+                val next = f(page(d, data))
+                data.copy(pages = (data.pages.filter { it.date != d } + next).filter { !it.isEmpty }.sortedBy { it.date })
+            }
+        }
+    }
+
+    fun setMood(d: LocalDate, mood: Int) {
+        val was = page(d).mood
+        editPage(d) { it.copy(mood = if (was == mood) null else mood) }
+        if (was != mood) sound(app.takt.platform.Sound.Done)
+    }
+
+    fun setPageText(d: LocalDate, text: String) = editPage(d) { it.copy(text = text.take(4000)) }
+
+    fun addPagePhotos() {
+        val d = pageDay
+        scope.launch {
+            val room = MAX_PAGE_PHOTOS - page(d).photos.size
+            if (room <= 0) { pageError = tr("На странице помещается {0} фото.", MAX_PAGE_PHOTOS); return@launch }
+            val picked = runCatching { services.files.pick(PickKind.PhotosAndVideos, multiple = true) }.getOrElse {
+                pageError = tr("Не получилось прочитать фото. Выбери другое."); return@launch
+            }
+            if (picked.isEmpty()) return@launch
+            if (picked.any { !it.mime.startsWith("image/") || it.size > 30L * 1024 * 1024 }) { pageError = tr("Подойдут фото до 30 МБ."); return@launch }
+            val ids = mutableListOf<String>()
+            try {
+                for (f in picked.take(room)) { val id = newId(); repo.blobs.put(id, f.bytes); ids += id }
+            } catch (e: Throwable) {
+                pageError = tr("Не хватает места для фото."); return@launch
+            }
+            pageError = if (picked.size > room) tr("Добавлено {0}: на странице помещается {1} фото.", ids.size, MAX_PAGE_PHOTOS) else null
+            editPage(d) { it.copy(photos = it.photos + ids) }
+        }
+    }
+
+    fun removePagePhoto(d: LocalDate, id: String) {
+        val snap = cal
+        editPage(d) { it.copy(photos = it.photos - id) }
+        toast.show(tr("Фото убрано")) { scope.launch { repo.update { snap } } }
+    }
+
+    /** Dictation straight into the page: what is said is added as a new line. */
+    fun togglePageMic() {
+        if (pageListening) { services.speech.stop(); return }
+        val d = pageDay
+        pageListening = true
+        pageHeard = ""
+        pageError = null
+        pageJob = scope.launch {
+            var final = ""
+            try {
+                services.speech.listen(app.takt.domain.text.Lang.speechLocale).collect { ev ->
+                    when (ev) {
+                        is SpeechEvent.Partial -> pageHeard = ev.text
+                        is SpeechEvent.Final -> final = ev.text
+                        is SpeechEvent.Failed -> pageError = ev.error.message
+                        else -> {}
+                    }
+                }
+            } finally {
+                pageListening = false
+                pageHeard = ""
+            }
+            val add = Ru.capitalize(final.trim())
+            if (add.isNotEmpty()) {
+                repo.update { data ->
+                    val p = page(d, data)
+                    val next = p.copy(text = listOf(p.text.trimEnd(), add).filter { it.isNotEmpty() }.joinToString("\n"))
+                    data.copy(pages = (data.pages.filter { it.date != d } + next).sortedBy { it.date })
+                }
+                pageDictations++
+            }
+        }
+    }
+
+    fun stopPageMic() { if (pageListening) { pageJob?.cancel(); services.speech.stop() } }
+
+    /** Evening nudge on the day screen: after 18:00, for today, until the page has something. */
+    fun wantsPageNudge(d: LocalDate, data: CalendarData): Boolean =
+        d == today && clock.minuteOfDay() >= 18 * 60 && page(d, data).isEmpty
+
+    // ---------- quick actions (long press on a tile) ----------
+
+    var quick by mutableStateOf<String?>(null)
+
+    fun openQuick(id: String) { quick = id }
+    fun closeQuick() { quick = null }
+
+    fun recolor(id: String, color: EventColor) {
+        scope.launch { repo.update { d -> d.copy(events = d.events.map { if (it.id == id) it.copy(color = color) else it }) } }
+    }
+
+    /** A tile dropped on another day. */
+    fun moveToDay(id: String, to: LocalDate) {
+        val e = byId(id) ?: return
+        sound(app.takt.platform.Sound.Added)
+        shiftDay(id, e.date.daysUntil(to))
+    }
+
+    /** «−15 мин», «+1 ч» in the quick actions. */
+    fun nudge(id: String, minutes: Int) {
+        val e = byId(id) ?: return
+        val after = app.takt.logic.EditApply.apply(e, app.takt.domain.contracts.EditChange(listOf(id), app.takt.domain.contracts.EditKind.Shift, shiftMin = minutes)) ?: return
+        if (Conflicts.invalid(after) != null) return
+        scope.launch {
+            val snap = repo.update { d -> d.copy(events = d.events.map { if (it.id == id) after else it }) }
+            if (after.date != e.date) { quick = null; toast.show(tr("Перенесено на {0}", Ru.dayMonth(after.date))) { scope.launch { repo.restore(snap) } } }
+        }
+    }
+
+    /** Moves an event by [days] keeping its time; «Отменить» brings it back. */
+    fun shiftDay(id: String, days: Int) {
+        val e = byId(id) ?: return
+        val to = Days.shift(e.date, days)
+        quick = null
+        scope.launch {
+            val snap = repo.update { d -> d.copy(events = d.events.map { if (it.id == id) it.copy(date = to) else it }) }
+            toast.show(tr("Перенесено на {0}", Ru.dayMonth(to))) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    fun quickEdit(id: String, stickers: Boolean = false) {
+        quick = null
+        editEvent(id, "tile-$id")
+        if (stickers) openStickers("stickers")
+    }
+
+    fun openDetail(id: String, from: String) = nav.push(Route.Detail(id), from)
+
+    fun delete(id: String) {
+        val e = byId(id) ?: return
+        scope.launch {
+            val following = e.seriesId.isNotEmpty() && cal.events.any { it.seriesId == e.seriesId && it.date > e.date } &&
+                alert.confirm(tr("Повторяющееся событие"), tr("Удалить только это или это и все следующие?"), tr("Это и следующие"), tr("Только это"))
+            val snap = repo.update { d -> if (following) Recurrence.deleteFollowing(d, e) else d.copy(events = d.events.filter { it.id != id }) }
+            day = e.date
+            nav.reset(Route.Day)
+            sound(app.takt.platform.Sound.Removed)
+            toast.show(tr("Событие удалено")) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    // ---------- meetings ----------
+
+    /** The meeting open on the meeting screen. */
+    var meetingId by mutableStateOf<String?>(null)
+    var recording by mutableStateOf(false)
+    var recPaused by mutableStateOf(false)
+    var recSeconds by mutableStateOf(0)
+    var recPartial by mutableStateOf("")
+    var recLevel by mutableStateOf(0f)
+    var recError by mutableStateOf<String?>(null)
+    var summarizing by mutableStateOf(false)
+    /** Notes of the parts already done by the AI while the meeting goes on. */
+    var liveNotes by mutableStateOf<List<app.takt.domain.model.MeetingSummary>>(emptyList())
+    private var recJob: Job? = null
+    private var notesJob: Job? = null
+    private val partNotes = mutableMapOf<Int, app.takt.domain.model.MeetingSummary>()
+    /** The second of the open meeting to show (a search result or a quote); the transcript opens there. */
+    var meetingFocus by mutableStateOf<Int?>(null)
+    var meetingAnswer by mutableStateOf<Meetings.Answer?>(null)
+    var asking by mutableStateOf(false)
+
+    fun meetingFor(eventId: String, data: CalendarData = cal): app.takt.domain.model.Meeting? = data.meetings.firstOrNull { it.eventId == eventId }
+    fun meeting(data: CalendarData = cal): app.takt.domain.model.Meeting? = data.meetings.firstOrNull { it.id == meetingId }
+
+    /** The meeting of [eventId]; without an event, a new «Встреча» now, on the open day. */
+    fun openMeeting(eventId: String?, from: String, at: Int? = null) {
+        quick = null
+        meetingFocus = at
+        meetingAnswer = null
+        scope.launch {
+            var id = eventId
+            if (id == null) {
+                val now = clock.minuteOfDay()
+                val e = TaktEvent(newId(), tr("Встреча"), today, (now / 5) * 5, 60, zone, symbol = EventSymbol.Screen, color = EventColor.Sky)
+                repo.update { it.copy(events = it.events + e) }
+                id = e.id
+            }
+            val existing = meetingFor(id)
+            val mt = existing ?: app.takt.domain.model.Meeting(newId(), id).also { mt -> repo.update { it.copy(meetings = it.meetings + mt) } }
+            meetingId = mt.id
+            recError = null
+            liveNotes = emptyList()
+            partNotes.clear()
+            nav.push(Route.Meeting, from)
+            if (existing == null && eventId == null) startRecording()
+        }
+    }
+
+    private suspend fun editMeeting(f: (app.takt.domain.model.Meeting) -> app.takt.domain.model.Meeting) {
+        val id = meetingId ?: return
+        repo.update { d -> d.copy(meetings = d.meetings.map { if (it.id == id) f(it) else it }) }
+    }
+
+    fun startRecording() {
+        val rec = services.meeting ?: return run { recError = tr("Запись встреч работает на iPhone и iPad.") }
+        val av = rec.availability()
+        if (av is Availability.Unavailable) { recError = av.reason; return }
+        val mt = meeting() ?: return
+        if (recording) return
+        val offset = mt.seconds
+        recording = true; recPaused = false; recSeconds = offset; recPartial = ""; recError = null
+        services.keepAwake(true)
+        sound(app.takt.platform.Sound.Added)
+        val ticker = scope.launch { while (true) { kotlinx.coroutines.delay(1000); if (!recPaused) recSeconds++ } }
+        recJob = scope.launch {
+            try {
+                rec.record(app.takt.domain.text.Lang.speechLocale).collect { ev ->
+                    when (ev) {
+                        is app.takt.domain.contracts.MeetingEvent.Partial -> recPartial = ev.text
+                        is app.takt.domain.contracts.MeetingEvent.Piece -> {
+                            recPartial = ""
+                            if (ev.text.isNotBlank()) {
+                                editMeeting { it.copy(pieces = it.pieces + app.takt.domain.model.MeetingPiece(offset + ev.at, ev.text.trim()), seconds = maxOf(it.seconds, offset + ev.at)) }
+                                notesWhileRecording()
+                            }
+                        }
+                        is app.takt.domain.contracts.MeetingEvent.Level -> recLevel = ev.value
+                        is app.takt.domain.contracts.MeetingEvent.Audio -> saveMeetingAudio(ev, offset)
+                        is app.takt.domain.contracts.MeetingEvent.Failed -> recError = ev.error.message
+                        app.takt.domain.contracts.MeetingEvent.Started -> {}
+                    }
+                }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                recError = tr("Запись прервалась. Уже сказанное сохранено.")
+            } finally {
+                ticker.cancel()
+                recording = false; recPaused = false; recPartial = ""; recLevel = 0f
+                services.keepAwake(false)
+            }
+            editMeeting { it.copy(seconds = maxOf(it.seconds, recSeconds)) }
+            sound(app.takt.platform.Sound.Done)
+            summarize()
+        }
+    }
+
+    private suspend fun saveMeetingAudio(a: app.takt.domain.contracts.MeetingEvent.Audio, offset: Int) {
+        if (a.bytes.isEmpty()) return
+        val blob = newId()
+        runCatching { repo.blobs.put(blob, a.bytes) }.onFailure { recError = tr("Не хватает места для аудио. Текст сохранён."); return }
+        val mt = meeting() ?: return
+        val name = tr("Запись встречи") + " " + Ru.numeric(today) + (if (offset > 0) " (" + Meetings.clock(offset) + ")" else "") + ".m4a"
+        repo.update { d ->
+            d.copy(
+                meetings = d.meetings.map { if (it.id == mt.id) it.copy(audio = blob, audioMime = a.mime, audioSize = a.bytes.size.toLong(), seconds = maxOf(it.seconds, offset + a.seconds)) else it },
+                events = d.events.map { if (it.id == mt.eventId) it.copy(attachments = it.attachments + Attachment.File(blob, name, a.mime, a.bytes.size.toLong())) else it },
+            )
+        }
+    }
+
+    fun pauseRecording() {
+        val rec = services.meeting ?: return
+        if (!recording) return
+        recPaused = !recPaused
+        if (recPaused) rec.pause() else rec.resume()
+    }
+
+    fun stopRecording() { if (recording) services.meeting?.stop() }
+
+    fun markMoment() {
+        if (!recording) return
+        val at = recSeconds
+        scope.launch { editMeeting { it.copy(marks = it.marks + at) } }
+        toast.show(tr("Отмечено: {0}", Meetings.clock(at)))
+    }
+
+    /** True when an AI can write the meeting takeaways (the phone model or a connected cloud). */
+    val meetingAiReady: Boolean get() = meetingModel() != null
+
+    /** The phone model first (nothing leaves the phone, works offline), then the cloud the person connected. */
+    private fun meetingModel(): app.takt.domain.contracts.JsonModel? =
+        phoneModel?.takeIf { it.availability() is Availability.Available }
+            ?: app.takt.logic.CloudModel(cloud(), services.http, timeoutMs = 60_000).takeIf { it.availability() is Availability.Available }
+
+    // ---------- the model on the phone ----------
+    var phoneAiState by mutableStateOf(services.phoneAi?.state())
+        private set
+
+    fun refreshPhoneAi() { phoneAiState = services.phoneAi?.state() }
+
+    fun downloadPhoneAi() {
+        val ai = services.phoneAi ?: return
+        phoneAiState = app.takt.domain.contracts.PhoneAiState.Downloading(0f)
+        ai.download(
+            onProgress = { f -> phoneAiState = app.takt.domain.contracts.PhoneAiState.Downloading(f) },
+            onDone = { err ->
+                refreshPhoneAi()
+                if (err != null) toast.show(err) else { toast.show(tr("ИИ на телефоне готов")); sound(app.takt.platform.Sound.Done) }
+            },
+        )
+    }
+
+    fun cancelPhoneAi() { services.phoneAi?.cancel(); refreshPhoneAi() }
+
+    fun removePhoneAi() {
+        val ai = services.phoneAi ?: return
+        scope.launch {
+            if (!alert.confirm(tr("Удалить модель?"), tr("Освободится {0} МБ. Скачать снова можно в любой момент.", ai.megabytes.toString()), tr("Удалить"), tr("Оставить"))) return@launch
+            ai.remove(); refreshPhoneAi()
+        }
+    }
+
+    /** Every ten minutes of talk the AI writes notes of that part, so the end is quick and the screen shows progress. */
+    private fun notesWhileRecording() {
+        val model = meetingModel() ?: return
+        val mt = meeting() ?: return
+        val parts = Meetings.chunks(mt.pieces)
+        // Only parts that are over (a newer part has begun).
+        val ready = parts.dropLast(1).withIndex().filter { it.index !in partNotes }
+        if (ready.isEmpty() || notesJob?.isActive == true) return
+        notesJob = scope.launch {
+            for ((i, part) in ready) {
+                val notes = runCatching { Meetings.decode(model.json(Meetings.partPrompt(app.takt.domain.text.Lang.current), Meetings.partText(part, mt.marks), 700), model.name) }.getOrNull() ?: continue
+                partNotes[i] = notes
+                liveNotes = partNotes.entries.sortedBy { it.key }.map { it.value }
+            }
+        }
+    }
+
+    /** Takeaways at the end: the AI when connected (part by part, then together), else the rules. */
+    fun summarize() {
+        val mt = meeting() ?: return
+        if (mt.pieces.isEmpty()) return
+        summarizing = true
+        scope.launch {
+            val rules = Meetings.rules(mt)
+            val model = meetingModel()
+            val lang = app.takt.domain.text.Lang.current
+            val result = if (model == null) rules else runCatching {
+                notesJob?.join()
+                val parts = Meetings.chunks(mt.pieces)
+                val notes = parts.mapIndexed { i, part ->
+                    partNotes[i] ?: Meetings.decode(model.json(Meetings.partPrompt(lang), Meetings.partText(part, mt.marks), 700), model.name)
+                }.filterNotNull()
+                if (notes.size == 1 && parts.size == 1) notes.single()
+                else Meetings.decode(
+                    model.json(
+                        Meetings.finalPrompt(lang),
+                        notes.mapIndexed { i, n -> "Part ${i + 1}: ${n.summary}\nTakeaways: ${n.takeaways.joinToString("; ")}\nActions: ${n.actions.joinToString("; ")}" }.joinToString("\n\n") +
+                            "\n\nMarked as important:\n" + Meetings.sentences(mt.pieces).filter { s -> mt.marks.any { it in (s.at - 20)..(s.at + 70) } }.joinToString("\n") { it.text },
+                        1500,
+                    ),
+                    model.name,
+                )
+            }.getOrNull() ?: rules
+            editMeeting { it.copy(summary = result) }
+            summarizing = false
+        }
+    }
+
+    /**
+     * «Спросить о встрече»: the sentences with the question's words are found on the phone; with an AI (on the phone
+     * first) they also get a short answer. Only those sentences go to the AI, so a long meeting stays fast.
+     */
+    fun askMeeting(question: String) {
+        val mt = meeting() ?: return
+        val q = question.trim()
+        if (q.isEmpty() || asking) return
+        val quotes = Meetings.find(mt, q)
+        meetingAnswer = Meetings.Answer(q, "", quotes)
+        val model = meetingModel() ?: return
+        if (quotes.isEmpty()) return
+        asking = true
+        scope.launch {
+            val lines = Meetings.find(mt, q, max = 12)
+            val text = runCatching { Meetings.decodeAnswer(model.json(Meetings.askPrompt(app.takt.domain.text.Lang.current), Meetings.askText(mt, q, lines), 300)) }.getOrNull()
+            if (meetingAnswer?.question == q && text != null) meetingAnswer = Meetings.Answer(q, text, quotes, model.name)
+            asking = false
+        }
+    }
+
+    /** A task from the meeting goes through the usual phrase review, so its day and time are checked. */
+    fun actionToCalendar(text: String) {
+        phrase = text
+        nav.push(Route.Voice, "meeting")
+        parsePhrase()
+    }
+
+    fun setHandNotes(text: String) { scope.launch { editMeeting { it.copy(handNotes = text.take(20_000)) } } }
+
+    /** Apple Pencil: the page goes to the attachments, its text (recognised on the device) to the notes. */
+    fun writeByHand(eventId: String) {
+        val pad = services.pencil ?: return
+        pad.open(tr("Заметки от руки")) { png -> if (png != null) scope.launch { addHandwriting(eventId, png) } }
+    }
+
+    private suspend fun addHandwriting(eventId: String, png: ByteArray) {
+        val blob = newId()
+        runCatching { repo.blobs.put(blob, png) }.onFailure { toast.show(tr("Не хватает места для рисунка.")); return }
+        repo.update { d -> d.copy(events = d.events.map { if (it.id == eventId) it.copy(attachments = it.attachments + Attachment.File(blob, tr("Заметка от руки") + ".png", "image/png", png.size.toLong())) else it }) }
+        var text = ""
+        runCatching {
+            services.ocr.recognize(png, "image/png").collect { ev -> if (ev is app.takt.domain.contracts.OcrEvent.Done) text = ev.text }
+        }
+        if (text.isBlank()) { toast.show(tr("Рисунок сохранён в материалах события.")); return }
+        val mt = meetingFor(eventId)
+        if (mt != null) {
+            repo.update { d -> d.copy(meetings = d.meetings.map { if (it.id == mt.id) it.copy(handNotes = (it.handNotes + "\n" + text).trim()) else it }) }
+        } else {
+            repo.update { d -> d.copy(events = d.events.map { if (it.id == eventId) it.copy(note = (it.note + "\n" + text).trim().take(2000)) else it }) }
+        }
+        toast.show(tr("Текст с рисунка добавлен в заметки."))
+    }
+
+    fun shareMeeting() {
+        val mt = meeting() ?: return
+        val e = byId(mt.eventId)
+        val text = Meetings.markdown(mt, e)
+        scope.launch { services.files.share(text.lines().take(12).joinToString("\n"), (e?.title ?: tr("Встреча")) + " " + Ru.numeric(e?.date ?: today) + ".md", "text/markdown", text.encodeToByteArray()) }
+    }
+
+    fun deleteMeeting() {
+        val mt = meeting() ?: return
+        scope.launch {
+            if (!alert.confirm(tr("Удалить запись?"), tr("Расшифровка и итоги встречи исчезнут. Аудио останется в материалах события."), tr("Удалить"), tr("Оставить"))) return@launch
+            val snap = repo.update { d -> d.copy(meetings = d.meetings.filter { it.id != mt.id }) }
+            meetingId = null
+            back()
+            toast.show(tr("Запись удалена")) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    // ---------- editor ----------
+
+    var draft by mutableStateOf<EditorDraft?>(null)
+    var editorError by mutableStateOf<String?>(null)
+
+    private fun draftOf(e: TaktEvent, isNew: Boolean) = EditorDraft(
+        event = e, isNew = isNew, title = e.title, date = Ru.numeric(e.date),
+        start = e.startMinute?.let(Ru::time) ?: "", duration = e.durationMin.toString(), flexible = e.startMinute == null, note = e.note,
+    )
+
+    fun newEvent() {
+        draft = draftOf(blank(), isNew = true)
+        editorError = null
+        fromAdd(Route.Edit)
+    }
+
+    fun editEvent(id: String, from: String) {
+        val e = byId(id) ?: return
+        draft = draftOf(e, isNew = false)
+        editorError = null
+        nav.push(Route.Edit, from)
+    }
+
+    fun seriesOf(e: TaktEvent): app.takt.domain.model.Series? = Recurrence.seriesOf(cal, e)
+
+    /** «Больше не повторять»: [id] stays, later occurrences go. */
+    fun stopRepeat(id: String) {
+        val e = byId(id) ?: return
+        scope.launch {
+            val snap = repo.update { Recurrence.stopAfter(it, e) }
+            draft = draft?.let { d -> d.copy(event = d.event.copy(seriesId = e.seriesId)) }
+            toast.show(tr("Повтор остановлен")) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    /** New occurrences of repeating events as days pass (cheap when nothing is due). */
+    fun fillSeries() {
+        val end = Days.shift(today, Recurrence.HORIZON)
+        if (cal.series.none { s -> s.filledTo < (s.repeat.until?.let { minOf(it, end) } ?: end) }) return
+        scope.launch { repo.update { Recurrence.fill(it, today, ::newId) } }
+    }
+
+    fun updateDraft(f: (EditorDraft) -> EditorDraft) { draft = draft?.let(f); editorError = null }
+    fun updateDraftEvent(f: (TaktEvent) -> TaktEvent) = updateDraft { it.copy(event = f(it.event)) }
+
+    fun saveDraft() {
+        val d = draft ?: return
+        val date = Ru.parseDate(d.date, today.year) ?: return run { editorError = tr("Выбери дату в формате ДД.ММ.ГГГГ.") }
+        val dur = d.duration.trim().toIntOrNull() ?: return run { editorError = tr("Длительность от 1 до 1440 минут.") }
+        val start = if (d.flexible) null else Ru.parseTime(d.start) ?: return run { editorError = tr("Укажи начало или выбери «Без времени».") }
+        val e = d.event.copy(title = d.title.trim(), date = date, startMinute = start, durationMin = dur, note = d.note)
+        Conflicts.invalid(e)?.let { editorError = it; return }
+        scope.launch {
+            val other = Conflicts.overlap(e, cal.events)
+            if (other != null && !alert.confirm(tr("Это время занято"), tr("«{0}» уже стоит на {1}. Сохранить с пересечением?", other.title, Ru.range(other)), tr("Сохранить"))) return@launch
+            val isNew = cal.events.none { it.id == e.id }
+            val before = byId(e.id)
+            val following = before != null && e.seriesId.isNotEmpty() && cal.events.any { it.seriesId == e.seriesId && it.date > before.date } &&
+                (before.title != e.title || before.startMinute != e.startMinute || before.durationMin != e.durationMin || before.color != e.color ||
+                    before.symbol != e.symbol || before.note != e.note || before.people != e.people) &&
+                alert.confirm(tr("Повторяющееся событие"), tr("Изменить только это или это и все следующие?"), tr("Это и следующие"), tr("Только это"))
+            repo.update { c ->
+                val saved = when {
+                    following && before != null -> Recurrence.applyFollowing(c, before, e)
+                    c.events.any { it.id == e.id } -> c.copy(events = c.events.map { if (it.id == e.id) e else it })
+                    else -> c.copy(events = c.events + e)
+                }
+                if (d.repeat != null && e.seriesId.isEmpty()) Recurrence.start(saved, e, d.repeat, today, ::newId) else saved
+            }
+            if (isNew) sound(app.takt.platform.Sound.Added)
+            day = e.date
+            draft = null
+            nav.reset(Route.Day)
+            if (isNew && e.startMinute != null) offerReminders()
+        }
+    }
+
+    // ---------- attachments ----------
+
+    var filesError by mutableStateOf<String?>(null)
+
+    fun addLink(text: String): Boolean {
+        val url = text.trim()
+        if (!app.takt.data.CalendarCodec.isWebUrl(url)) { filesError = tr("Введи полную ссылку с https:// или http://."); return false }
+        val d = draft ?: return false
+        if (d.event.attachments.any { it is Attachment.Link && it.url == url }) { filesError = tr("Эта ссылка уже есть."); return false }
+        updateDraftEvent { it.copy(attachments = it.attachments + Attachment.Link(url)) }
+        filesError = null
+        return true
+    }
+
+    fun pickMedia() {
+        scope.launch {
+            val picked = runCatching { services.files.pick(PickKind.PhotosAndVideos, multiple = true) }.getOrElse {
+                filesError = tr("Не получилось прочитать файл. Выбери другой."); return@launch
+            }
+            if (picked.isEmpty()) return@launch
+            val ok = Regex("^(image/(png|jpeg|webp|gif)|video/(mp4|webm|ogg|quicktime))$")
+            if (picked.any { !ok.matches(it.mime) || it.size > 100L * 1024 * 1024 }) { filesError = tr("Подойдут фото и видео до 100 МБ каждое."); return@launch }
+            val added = mutableListOf<Attachment.File>()
+            try {
+                for (f in picked) {
+                    val id = newId()
+                    repo.blobs.put(id, f.bytes)
+                    added += Attachment.File(id, f.name, f.mime, f.size)
+                }
+            } catch (e: Throwable) {
+                filesError = tr("Не хватает места для файла. Освободи память и попробуй снова."); return@launch
+            }
+            filesError = null
+            updateDraftEvent { it.copy(attachments = it.attachments + added) }
+        }
+    }
+
+    fun removeAttachment(index: Int) = updateDraftEvent { it.copy(attachments = it.attachments.filterIndexed { i, _ -> i != index }) }
+
+    fun openAttachment(a: Attachment) {
+        when (a) {
+            is Attachment.Link -> services.files.openUrl(a.url)
+            is Attachment.File -> scope.launch {
+                val bytes = repo.blobs.get(a.blobId) ?: return@launch toast.show(tr("Файл не найден в хранилище."))
+                services.files.open(a.name, a.mime, bytes)
+            }
+        }
+    }
+
+    // ---------- stickers ----------
+
+    var decalSel by mutableStateOf<String?>(null)
+    var stickerError by mutableStateOf<String?>(null)
+
+    fun openStickers(from: String) {
+        decalSel = draft?.event?.decals?.lastOrNull()?.id
+        stickerError = null
+        nav.push(Route.Stickers, from)
+    }
+
+    private fun decals(f: (List<Decal>) -> List<Decal>) = updateDraftEvent { it.copy(decals = f(it.decals)) }
+
+    fun addDecal(k: String) {
+        val list = draft?.event?.decals ?: return
+        val id = newId()
+        val next = StickerOps.add(list, k, id) ?: return run { stickerError = tr("На плитке уже {0} наклеек. Удали лишнюю, чтобы добавить новую.", StickerOps.MAX) }
+        decals { next }
+        decalSel = id
+        stickerError = null
+    }
+
+    fun selectDecal(id: String) { decalSel = id }
+    fun moveDecal(x: Double, y: Double) { decalSel?.let { id -> decals { StickerOps.move(it, id, x, y) } } }
+    fun nudgeDecal(dx: Double, dy: Double) { decalSel?.let { id -> decals { StickerOps.nudge(it, id, dx, dy) } } }
+    fun resizeDecal(dir: Int) { decalSel?.let { id -> decals { StickerOps.resize(it, id, dir) } } }
+    fun rotateDecal(dir: Int) { decalSel?.let { id -> decals { StickerOps.rotate(it, id, dir) } } }
+    fun removeDecal() {
+        val id = decalSel ?: return
+        decals { l -> l.filter { it.id != id } }
+        decalSel = draft?.event?.decals?.lastOrNull()?.id
+    }
+    fun clearDecals() { decals { emptyList() }; decalSel = null }
+
+    fun uploadSticker() {
+        scope.launch {
+            val f = runCatching { services.files.pick(PickKind.StickerImage, multiple = false) }.getOrNull()?.firstOrNull() ?: return@launch
+            if (f.mime !in setOf("image/png", "image/jpeg", "image/webp") || f.size > 12L * 1024 * 1024) {
+                stickerError = tr("Выбери PNG, JPEG или WebP до 12 МБ."); return@launch
+            }
+            val bmp = decodeImage(f.bytes) ?: return@launch run { stickerError = tr("Файл повреждён. Выбери другой снимок.") }
+            val id = newId()
+            runCatching { repo.blobs.put(id, f.bytes) }.onFailure { stickerError = tr("Не хватает места для наклейки."); return@launch }
+            images.put(id, bmp)
+            repo.update { it.copy(stickers = it.stickers + CustomSticker(id, bmp.width, bmp.height)) }
+            addDecal("img:$id")
+        }
+    }
+
+    // ---------- voice and review ----------
+
+    var phrase by mutableStateOf("")
+    var voiceError by mutableStateOf<String?>(null)
+    var listening by mutableStateOf(false)
+        private set
+    private var listenJob: Job? = null
+    /** The open model on the phone, when this phone has one. */
+    val phoneModel: app.takt.logic.PhoneModel? = services.phoneAi?.let { app.takt.logic.PhoneModel(it) }
+    /** Layer 1 (rules) always; layer 2 (on-device model) when the rules are unsure and the person allows it. */
+    val interpreter = app.takt.logic.LayeredInterpreter(
+        services.interpreter,
+        { listOfNotNull(services.localModel, phoneModel, app.takt.logic.CloudModel(cloud(), services.http)) },
+        { cal.settings.smartParsing },
+    )
+    /** True while the phrase is being parsed (the model can take a few seconds). */
+    var thinking by mutableStateOf(false)
+        private set
+    var review by mutableStateOf(ReviewState())
+    var reviewError by mutableStateOf<String?>(null)
+
+    fun openVoice() {
+        phrase = ""
+        voiceError = null
+        fromAdd(Route.Voice)
+    }
+
+    fun toggleMic() {
+        if (listening) { services.speech.stop(); return }
+        val av = services.speech.availability()
+        if (av is Availability.Unavailable) { voiceError = av.reason; return }
+        val before = phrase.trim()
+        voiceError = null
+        listening = true
+        var heard = false
+        var failed = false
+        listenJob = scope.launch {
+            try {
+                services.speech.listen(app.takt.domain.text.Lang.speechLocale).collect { ev ->
+                    when (ev) {
+                        is SpeechEvent.Partial -> phrase = (before + " " + ev.text).trim()
+                        is SpeechEvent.Final -> { phrase = (before + " " + ev.text).trim(); heard = ev.text.isNotBlank() }
+                        is SpeechEvent.Failed -> { failed = true; voiceError = ev.error.message + tr(" Можно ввести текст вручную.") }
+                        SpeechEvent.Listening -> {}
+                    }
+                }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                voiceError = tr("Не удалось распознать речь. Можно ввести текст вручную.")
+            } finally {
+                listening = false
+            }
+            // Said and paused: go straight to the review, as with the system dictation.
+            if (heard && !failed && cal.settings.voiceAuto && nav.current == Route.Voice) scope.launch { parsePhrase() }
+        }
+    }
+
+    /** Opens the voice screen; with «voiceAuto» it starts listening by itself (long press on «+» too). */
+    fun quickVoice() {
+        if (nav.current != Route.Day && nav.current != Route.Profile) return
+        phrase = ""
+        voiceError = null
+        nav.push(Route.Voice, "add")
+    }
+
+    fun setVoiceAuto(on: Boolean) {
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(voiceAuto = on)) } }
+    }
+
+    fun stopListening() {
+        listenJob?.cancel()
+        listenJob = null
+        listening = false
+    }
+
+    fun parsePhrase() {
+        stopListening()
+        // «Поставь фон мята» changes only the look, so it applies at once with «Отменить».
+        app.takt.ui.theme.Backdrop.fromPhrase(phrase)?.let { b ->
+            setBackground(b.key, announce = true)
+            phrase = ""
+            nav.reset(Route.Day)
+            return
+        }
+        if (thinking) return
+        scope.launch {
+            thinking = true
+            val r = try {
+                interpreter.interpret(
+                    InterpretRequest(
+                        phrase = phrase, today = today, selectedDay = day, timeZone = zone, locale = app.takt.domain.text.Lang.speechLocale,
+                        defaultDurationMin = cal.settings.defaultDurationMin,
+                        existing = cal.events.map { EventSummary(it.id, it.title, it.date, it.startMinute, it.durationMin, it.color) },
+                    ),
+                )
+            } finally {
+                thinking = false
+            }
+            reviewSource = r.source
+            interpreter.lastProblem?.let { toast.show(tr("{0} Разобрал по правилам.", it)) }
+            when (r.action) {
+                InterpretAction.None -> voiceError = r.clarifications.firstOrNull() ?: tr("Введи событие.")
+                InterpretAction.Recolor -> {
+                    val change = r.recolor ?: return@launch
+                    val ids = change.candidateIds.toSet()
+                    // Ordinary code checks the ids: only existing events can be recoloured.
+                    val found = cal.events.filter { it.id in ids }
+                    if (found.isEmpty()) { voiceError = tr("Не нашёл событие. Проверь название и дату."); return@launch }
+                    review = ReviewState(recolor = found, recolorTo = change.color, chosen = found.singleOrNull()?.id)
+                    reviewError = null
+                    nav.push(Route.Review, "parse")
+                }
+                InterpretAction.Edit -> {
+                    val change = r.edit ?: return@launch
+                    val ids = change.candidateIds.toSet()
+                    val found = cal.events.filter { it.id in ids }
+                    if (found.isEmpty()) { voiceError = tr("Не нашёл событие. Проверь название и дату."); return@launch }
+                    review = ReviewState(edit = change, editTargets = found, chosen = found.singleOrNull()?.id)
+                    reviewError = null
+                    nav.push(Route.Review, "parse")
+                }
+                InterpretAction.Create -> {
+                    review = ReviewState(
+                        items = r.drafts.map { d ->
+                            val e = TaktEvent(newId(), d.title, d.date, d.startMinute, d.durationMin.coerceIn(1, 1440), zone, color = d.color, symbol = d.symbol,
+                                people = app.takt.logic.People.mentioned(d.title, cal.people).map { it.id })
+                            ReviewItem(e, d.durationNamed, e.title, Ru.numeric(e.date), e.startMinute?.let(Ru::time) ?: "", e.durationMin.toString(), d.repeat)
+                        },
+                    )
+                    reviewError = null
+                    nav.push(Route.Review, "parse")
+                }
+            }
+        }
+    }
+
+    /** Which on-device model parsed the last phrase (shown on the review screen), or null for the rules. */
+    var reviewSource by mutableStateOf<String?>(null)
+        private set
+
+    fun updateCloud(f: (app.takt.domain.model.CloudAi) -> app.takt.domain.model.CloudAi) {
+        val store = services.secrets
+        if (store == null) {
+            scope.launch { repo.update { it.copy(settings = it.settings.copy(cloud = f(it.settings.cloud))) } }
+            return
+        }
+        val next = f(cloud())
+        if (next.key != secretKey) { store.write(CLOUD_KEY, next.key.ifBlank { null }); secretKey = next.key }
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(cloud = next.copy(key = ""))) } }
+    }
+
+    var cloudChecking by mutableStateOf(false)
+        private set
+    var cloudStatus by mutableStateOf<String?>(null)
+
+    /** Sends one sample phrase to the cloud model and says whether the key and the model work. */
+    fun checkCloud() {
+        if (cloudChecking) return
+        val model = app.takt.logic.CloudModel(cloud().copy(enabled = true), services.http)
+        (model.availability() as? Availability.Unavailable)?.let { cloudStatus = it.reason; return }
+        cloudChecking = true
+        cloudStatus = null
+        scope.launch {
+            val req = InterpretRequest(tr("В понедельник вечером бассейн"), today = today, selectedDay = day, timeZone = zone, defaultDurationMin = cal.settings.defaultDurationMin)
+            val started = clock.now()
+            cloudStatus = try {
+                val json = model.answer(app.takt.logic.ModelPrompt.instructions(req), req.phrase)
+                val r = app.takt.logic.ModelPrompt.decode(json, req)
+                val sec = ((clock.now() - started).inWholeMilliseconds / 100) / 10.0
+                if (r == null || r.drafts.isEmpty()) tr("Сервис ответил, но модель ошиблась в формате. Попробуй другую модель.")
+                else tr("Работает: «{0}», {1}", r.drafts.first().title, Ru.dayMonth(r.drafts.first().date)) + (r.drafts.first().startMinute?.let { tr(" в ") + Ru.time(it) } ?: "") + tr(" · {0} с", sec)
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                e.message ?: tr("Не получилось.")
+            } finally {
+                cloudChecking = false
+            }
+        }
+    }
+
+    /** One line for the profile row. */
+    fun smartSummary(s: app.takt.domain.model.UserSettings): String = when {
+        !s.smartParsing -> tr("Выключен")
+        services.localModel?.availability() is Availability.Available -> services.localModel.name + tr(" на телефоне")
+        phoneAiState is app.takt.domain.contracts.PhoneAiState.Ready -> services.phoneAi!!.name + tr(" на телефоне")
+        cloud(s).let { it.enabled && it.key.isNotBlank() } -> app.takt.logic.CloudProvider.of(s.cloud.provider).label + tr(" в облаке")
+        else -> tr("Только правила")
+    }
+
+    fun setSmartParsing(on: Boolean) {
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(smartParsing = on)) } }
+    }
+
+    fun updateReviewItem(i: Int, f: (ReviewItem) -> ReviewItem) {
+        review = review.copy(items = review.items.mapIndexed { j, it -> if (j == i) f(it) else it })
+        reviewError = null
+    }
+
+    fun removeReviewItem(i: Int) { review = review.copy(items = review.items.filterIndexed { j, _ -> j != i }) }
+
+    fun acceptReview() {
+        val rv = review
+        if (rv.isEdit) {
+            val change = rv.edit ?: return
+            val id = rv.chosen ?: return run { reviewError = tr("Выбери одно событие.") }
+            val e = byId(id) ?: return run { reviewError = tr("Не нашёл событие. Проверь название и дату.") }
+            val after = app.takt.logic.EditApply.apply(e, change)
+            phrase = ""
+            if (after == null) { delete(id); return }
+            Conflicts.invalid(after)?.let { m -> reviewError = m; return }
+            scope.launch {
+                val snap = repo.update { c -> c.copy(events = c.events.map { if (it.id == id) after else it }) }
+                day = after.date
+                nav.reset(Route.Day)
+                if (change.kind == app.takt.domain.contracts.EditKind.Done) sound(app.takt.platform.Sound.Done) else sound(app.takt.platform.Sound.Added)
+                toast.show(tr("Изменено")) { scope.launch { repo.restore(snap) } }
+            }
+            return
+        }
+        if (rv.isRecolor) {
+            val id = rv.chosen ?: return run { reviewError = tr("Выбери одно событие.") }
+            scope.launch {
+                repo.update { c -> c.copy(events = c.events.map { if (it.id == id) it.copy(color = rv.recolorTo) else it }) }
+                byId(id)?.let { day = it.date }
+                phrase = ""
+                nav.reset(Route.Day)
+            }
+            return
+        }
+        val events = mutableListOf<TaktEvent>()
+        val repeats = mutableMapOf<String, app.takt.domain.model.Repeat>()
+        for ((i, it) in rv.items.withIndex()) {
+            val n = i + 1
+            val date = Ru.parseDate(it.date, today.year) ?: return run { reviewError = tr("Событие {0}: выбери дату в формате ДД.ММ.ГГГГ.", n) }
+            val start = if (it.start.isBlank()) null else Ru.parseTime(it.start) ?: return run { reviewError = tr("Событие {0}: время в формате ЧЧ:ММ.", n) }
+            val dur = it.duration.trim().toIntOrNull() ?: return run { reviewError = tr("Событие {0}: длительность от 1 до 1440 минут.", n) }
+            val e = it.event.copy(title = it.title.trim(), date = date, startMinute = start, durationMin = dur)
+            Conflicts.invalid(e)?.let { m -> reviewError = tr("Событие {0}: {1}", n, m); return }
+            events += e
+            it.repeat?.let { r -> repeats[e.id] = r }
+        }
+        if (events.isEmpty()) { reviewError = tr("Нет событий для добавления."); return }
+        scope.launch {
+            val pairs = Conflicts.pairs(events, cal.events)
+            if (pairs.isNotEmpty() && !alert.confirm(if (pairs.size > 1) tr("Время занято") else tr("Это время занято"), Conflicts.describe(pairs), tr("Добавить"))) return@launch
+            val used = events.flatMap { it.people }.toSet()
+            repo.update { c ->
+                var next = c.copy(events = c.events + events, people = c.people + rv.newPeople.filter { it.id in used && c.people.none { p -> p.id == it.id } })
+                for (e in events) repeats[e.id]?.let { r -> next = Recurrence.start(next, e, r, today, ::newId) }
+                next
+            }
+            sound(app.takt.platform.Sound.Added)
+            day = events.first().date
+            phrase = ""
+            nav.reset(Route.Day)
+            if (events.any { it.startMinute != null }) offerReminders()
+        }
+    }
+
+    // ---------- photo note ----------
+
+    var photo by mutableStateOf<Photo?>(null)
+    var ocrBusy by mutableStateOf(false)
+    var ocrProgress by mutableStateOf<String?>(null)
+    var ocrFailed by mutableStateOf(false)
+    var scanError by mutableStateOf<String?>(null)
+    var paperText by mutableStateOf("")
+    var oneNote by mutableStateOf(false)
+    private var ocrJob: Job? = null
+
+    fun openScan() {
+        ocrJob?.cancel()
+        photo = null; ocrBusy = false; ocrProgress = null; ocrFailed = false; scanError = null; paperText = ""; oneNote = false
+        fromAdd(Route.Scan)
+    }
+
+    fun pickPhoto() {
+        scope.launch {
+            val f = runCatching { services.files.pick(PickKind.Photo, multiple = false) }.getOrNull()?.firstOrNull() ?: return@launch
+            if (!f.mime.startsWith("image/") || f.size > 24_000_000) { scanError = tr("Выбери снимок до 24 МБ."); return@launch }
+            val bmp = decodeImage(f.bytes) ?: return@launch run { scanError = tr("Не получилось открыть снимок. Выбери другой.") }
+            ocrJob?.cancel(); ocrBusy = false
+            photo = Photo(f.bytes, f.mime, bmp)
+            scanError = null; ocrProgress = null
+        }
+    }
+
+    fun recognize() {
+        val p = photo ?: return
+        if (ocrBusy) return
+        ocrBusy = true; ocrFailed = false; ocrProgress = tr("Готовлю распознавание…")
+        ocrJob = scope.launch {
+            var text = ""
+            try {
+                services.ocr.recognize(p.bytes, p.mime).collect { ev ->
+                    when (ev) {
+                        is OcrEvent.Progress -> ocrProgress = ev.label
+                        is OcrEvent.Done -> text = ev.text.trim()
+                        is OcrEvent.Failed -> { ocrFailed = true; scanError = ev.message }
+                    }
+                }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                ocrFailed = true
+            }
+            if (photo !== p) return@launch
+            ocrBusy = false
+            if (text.isEmpty()) ocrFailed = true
+            paperText = text
+            nav.push(Route.PaperText, "ocr")
+        }
+    }
+
+    fun savePaper() {
+        val parts = PaperText.parts(paperText, oneNote)
+        if (parts.isEmpty()) return
+        val dur = cal.settings.defaultDurationMin
+        val add = parts.map { p ->
+            val (title, note) = PaperText.titleAndNote(p)
+            TaktEvent(newId(), title, day, null, dur, zone, note = note, symbol = app.takt.logic.CommandParser.guessSymbol(title))
+        }
+        scope.launch {
+            repo.update { it.copy(events = it.events + add) }
+            sound(app.takt.platform.Sound.Added)
+            nav.reset(Route.Day)
+        }
+    }
+
+    // ---------- planner ----------
+
+    var plan by mutableStateOf(PlanState())
+    var planError by mutableStateOf<String?>(null)
+
+    fun openPlan(from: String) {
+        plan = PlanState(tasks = eventsOn(day).filter { it.startMinute == null && !it.done }.map { it.id }.toSet())
+        planError = null
+        nav.push(Route.Plan, from)
+    }
+
+    fun suggest() {
+        val p = plan
+        val a = Ru.parseTime(p.from)
+        val b = Ru.parseTime(p.to).let { if (p.to.trim() == "24:00") 1440 else it }
+        val gap = p.gap.trim().toIntOrNull()
+        if (a == null || b == null || a >= b || gap == null || gap !in 0..180) { planError = tr("Проверь границы дня и перерыв от 0 до 180 минут."); return }
+        val list = eventsOn(day)
+        val tasks = list.filter { it.id in p.tasks && it.startMinute == null }
+        val r = services.planner.propose(
+            PlanRequest(day, list.filter { it.startMinute != null }, tasks, a, b, gap, p.late, nowMinute = if (day == today) clock.minuteOfDay() else null),
+        )
+        plan = p.copy(
+            proposal = r.placed.mapNotNull { s -> tasks.firstOrNull { it.id == s.eventId }?.let { ProposalItem(it, s.startMinute, s.reason) } },
+            unplaced = r.unplaced.mapNotNull { id -> tasks.firstOrNull { it.id == id } },
+            explanation = r.explanation,
+        )
+        planError = null
+        nav.push(Route.Proposal, "suggest")
+    }
+
+    fun applyPlan() {
+        val accepted = plan.proposal.filter { it.checked }
+        if (accepted.isEmpty()) return
+        val moved = accepted.map { it.event.copy(startMinute = it.start) }
+        // Check again: the calendar may have changed since the proposal.
+        val others = cal.events.filter { e -> moved.none { it.id == e.id } }
+        if (moved.any { Conflicts.overlap(it, others + moved) != null } || moved.any { byId(it.id)?.startMinute != null }) {
+            planError = tr("План устарел. Вернись к выбору времени."); return
+        }
+        scope.launch {
+            val snap = repo.update { c -> c.copy(events = c.events.map { e -> moved.firstOrNull { it.id == e.id }?.let { e.copy(startMinute = it.startMinute) } ?: e }) }
+            nav.reset(Route.Day)
+            toast.show(tr("План обновлён")) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    // ---------- backgrounds ----------
+
+    var themeError by mutableStateOf<String?>(null)
+
+    fun openTheme(from: String) {
+        themeError = null
+        nav.push(Route.Theme, from)
+    }
+
+    fun setBackground(key: String, announce: Boolean = false) {
+        if (cal.settings.background == key) return
+        scope.launch {
+            val snap = repo.update { it.copy(settings = it.settings.copy(background = key)) }
+            if (announce) {
+                val label = app.takt.ui.theme.Backdrop.fromKey(key)?.label ?: tr("Своё фото")
+                toast.show(tr("Фон: {0}", label)) { scope.launch { repo.restore(snap) } }
+            }
+        }
+    }
+
+    fun pickBackgroundPhoto() {
+        scope.launch {
+            val f = runCatching { services.files.pick(PickKind.Photo, multiple = false) }.getOrNull()?.firstOrNull() ?: return@launch
+            if (f.mime !in setOf("image/png", "image/jpeg", "image/webp") || f.size > 24L * 1024 * 1024) {
+                themeError = tr("Выбери фото PNG, JPEG или WebP до 24 МБ."); return@launch
+            }
+            val bmp = decodeImage(f.bytes) ?: return@launch run { themeError = tr("Не получилось открыть фото. Выбери другое.") }
+            val id = newId()
+            runCatching { repo.blobs.put(id, f.bytes) }.onFailure { themeError = tr("Не хватает места для фото."); return@launch }
+            images.put(id, bmp)
+            themeError = null
+            setBackground("img:$id")
+        }
+    }
+
+    // ---------- stats ----------
+
+    var period by mutableStateOf(Stats.Period.Week)
+
+    // ---------- profile ----------
+
+    fun setName(name: String) {
+        val n = name.trim().take(30)
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(name = n)) } }
+    }
+
+    fun setDefaultDuration(text: String): Boolean {
+        val v = text.trim().toIntOrNull()
+        if (v == null || v !in 1..720) return false
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(defaultDurationMin = v)) } }
+        return true
+    }
+
+    // ---------- transfer ----------
+
+    var exportFrom by mutableStateOf("")
+    var exportTo by mutableStateOf("")
+    var importPreview by mutableStateOf<ImportPreview?>(null)
+    var importNote by mutableStateOf("")
+    var transferError by mutableStateOf<String?>(null)
+    private var importRequest = 0
+
+    fun openTransfer(from: String) {
+        val days = cal.events.map { it.date }.sorted()
+        exportFrom = Ru.numeric(days.firstOrNull() ?: today)
+        exportTo = Ru.numeric(days.lastOrNull() ?: today)
+        importPreview = null; importNote = ""; transferError = null
+        nav.push(Route.Transfer, from)
+    }
+
+    /** Timed events in the export range, or null with a message when the dates are wrong. */
+    fun exportRange(): Pair<List<TaktEvent>?, String> {
+        val a = Ru.parseDate(exportFrom, today.year)
+        val b = Ru.parseDate(exportTo, today.year)
+        if (a == null || b == null || a > b) return null to tr("Проверь даты.")
+        val items = cal.events.filter { it.date in a..b && it.startMinute != null }.sortedWith(compareBy({ it.date }, { it.startMinute }))
+        return items to if (items.isEmpty()) tr("В этом диапазоне нет событий со временем.") else Ru.plural(items.size) + tr(" со временем")
+    }
+
+    fun export() {
+        val items = exportRange().first ?: return
+        if (items.isEmpty()) return
+        val text = Ics.encode(items, zone, clock.now())
+        val name = "Takt-${items.first().date}-${items.last().date}.ics"
+        scope.launch {
+            val ok = runCatching { services.files.save(name, "text/calendar", text.encodeToByteArray()) }.getOrDefault(false)
+            if (ok) toast.show(tr("Файл сохранён: {0}", Ru.plural(items.size)))
+        }
+    }
+
+    fun pickIcs() {
+        val request = ++importRequest
+        importPreview = null; importNote = ""; transferError = null
+        scope.launch {
+            val f = runCatching { services.files.pick(PickKind.Calendar, multiple = false) }.getOrNull()?.firstOrNull() ?: return@launch
+            if (request != importRequest) return@launch
+            if (f.size > Ics.MAX_BYTES) { transferError = tr("Выбери файл .ics до 5 МБ."); return@launch }
+            val r = Ics.decode(f.bytes.decodeToString(), cal.events, zone, cal.settings.defaultDurationMin, ::newId, requireCalendar = true)
+            if (request != importRequest) return@launch
+            if (r == null) { transferError = tr("Файл не похож на календарь .ics."); return@launch }
+            importPreview = ImportPreview(r.events, r.duplicates, r.skipped)
+            importNote = tr("Подходит — {0}. Повторов — {1}. Пропущено — {2}.", r.events.size, r.duplicates, r.skipped)
+        }
+    }
+
+    fun acceptImport() {
+        val p = importPreview ?: return
+        if (p.events.isEmpty()) return
+        scope.launch {
+            val snap = repo.update { it.copy(events = it.events + p.events) }
+            sound(app.takt.platform.Sound.Added)
+            day = p.events.minOf { it.date }
+            importPreview = null
+            nav.reset(Route.Day)
+            toast.show(tr("Добавлено: {0}", Ru.plural(p.events.size))) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    // ---------- back ----------
+
+    fun back() {
+        when (nav.current) {
+            Route.Voice -> stopListening()
+            else -> {}
+        }
+        nav.pop()
+    }
+}

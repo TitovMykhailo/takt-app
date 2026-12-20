@@ -1,0 +1,109 @@
+{
+  "identifier" : "6E3B2C1A",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "39.99",
+      "familyShareable" : false,
+      "internalID" : "6740000003",
+      "localizations" : [
+        {
+          "description" : "Всё из Такт Плюс навсегда, одной покупкой.",
+          "displayName" : "Такт Плюс навсегда",
+          "locale" : "ru"
+        },
+        {
+          "description" : "Everything in Takt Plus forever, in one purchase.",
+          "displayName" : "Takt Plus Forever",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "app.takt.plus.lifetime",
+      "referenceName" : "Takt Plus Lifetime",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "21000001",
+      "localizations" : [
+
+      ],
+      "name" : "Takt Plus",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "19.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6740000001",
+          "introductoryOffer" : {
+            "internalID" : "6740000011",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P1W"
+          },
+          "localizations" : [
+            {
+              "description" : "Облачный ИИ, все фоны и костюмы Тика.",
+              "displayName" : "Такт Плюс на год",
+              "locale" : "ru"
+            },
+            {
+              "description" : "Cloud AI, all backgrounds and Tik's costumes.",
+              "displayName" : "Takt Plus Yearly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "app.takt.plus.year",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Takt Plus Yearly",
+          "subscriptionGroupID" : "21000001",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "2.99",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "6740000002",
+          "localizations" : [
+            {
+              "description" : "Облачный ИИ, все фоны и костюмы Тика.",
+              "displayName" : "Такт Плюс на месяц",
+              "locale" : "ru"
+            },
+            {
+              "description" : "Cloud AI, all backgrounds and Tik's costumes.",
+              "displayName" : "Takt Plus Monthly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "app.takt.plus.month",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Takt Plus Monthly",
+          "subscriptionGroupID" : "21000001",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}
