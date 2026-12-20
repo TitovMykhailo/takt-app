@@ -112,7 +112,14 @@ private fun TabItem(label: String, on: Boolean, modifier: Modifier, landscape: B
                     .padding(horizontal = 5.dp).widthIn(min = 18.dp),
             )
         }
-        BasicText(label, style = TaktType.caption.copy(color = if (on) c.accentText else c.muted, textAlign = TextAlign.Center))
+        // One line always: a narrow phone or large text shrinks the label instead of breaking the word.
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val most = TaktType.caption.fontSize * (if (scale > 1.3f) 1.3f / scale else 1f)
+        BasicText(
+            label, style = TaktType.caption.copy(color = if (on) c.accentText else c.muted, textAlign = TextAlign.Center),
+            maxLines = 1, softWrap = false,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = most * 0.7f, maxFontSize = most),
+        )
     }
     val m = modifier.heightIn(min = if (landscape) 48.dp else 56.dp)
         .focusRing(interaction, shape)

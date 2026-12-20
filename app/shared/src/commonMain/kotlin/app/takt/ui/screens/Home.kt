@@ -327,7 +327,11 @@ private fun PlanTitle(done: Int, total: Int) {
         Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics(mergeDescendants = true) { contentDescription = tr("План на день, выполнено {0} из {1}", done, total) },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        // Large text: the count goes under the title instead of squeezing it word by word.
+        if (largeText()) {
+            BasicText(tr("План на день"), style = TaktType.h3, modifier = Modifier.semantics { heading() })
+            BasicText(tr("{0} из {1} выполнено", done, total), style = TaktType.small.copy(color = c.ink2))
+        } else Row(verticalAlignment = Alignment.Bottom) {
             BasicText(tr("План на день"), style = TaktType.h3, modifier = Modifier.weight(1f).semantics { heading() })
             BasicText(tr("{0} из {1} выполнено", done, total), style = TaktType.small.copy(color = c.ink2))
         }
