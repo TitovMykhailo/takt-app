@@ -114,9 +114,9 @@ class ComfortTest {
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(20, 0))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
         waitForIdle()
-        // Evening: the day screen asks how it went, one tap on a face opens the page.
-        onNodeWithText("Как прошёл день?").performScrollTo().assertExists()
-        // The dock covers the bottom edge after a minimal scroll, so the tap goes through the click action.
+        // The journal lives in «Ещё»: its page asks how the day went.
+        model!!.openPage(Fixtures.today, "page")
+        waitForIdle()
         onNodeWithContentDescription("Хорошо").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         waitForIdle()
         onNodeWithText("Настроение: хорошо").assertExists()
@@ -426,8 +426,8 @@ class ComfortTest {
         waitForIdle()
         val m = model!!
         // «Чтение» 9:00–10:00 is going on: 40 minutes left.
-        onNodeWithText("ещё 40 мин", useUnmergedTree = true).assertExists()
-        onNodeWithText("Фокус", useUnmergedTree = true).performClick()
+        onNodeWithText("Осталось 40 мин", useUnmergedTree = true).assertExists()
+        onNodeWithText("Начать фокус", useUnmergedTree = true).performClick()
         waitForIdle()
         assertTrue(m.nav.current is app.takt.ui.nav.Route.Focus)
         onNodeWithText("40:00", useUnmergedTree = true).assertExists()

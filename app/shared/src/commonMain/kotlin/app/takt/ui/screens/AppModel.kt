@@ -766,6 +766,55 @@ class AppModel(
         get() = services.meeting != null && !cal.settings.meetingIntroDone && cal.events.size >= 2 &&
             cal.meetings.none { it.pieces.isNotEmpty() && it.id != EXAMPLE_MEETING }
 
+    // ---------- inbox: tasks without a time ----------
+
+    /**
+     * «Входящие»: undone tasks without a time, from two weeks back on; no meetings, no series. The past ones
+     * get today when they are given a time.
+     */
+    fun inbox(d: CalendarData = cal): List<TaktEvent> {
+        val from = Days.shift(today, -14)
+        val meetings = d.meetings.map { it.eventId }.toSet()
+        return d.events.filter { it.startMinute == null && !it.done && it.date >= from && it.seriesId.isEmpty() && it.id !in meetings }
+            .sortedWith(compareBy({ it.date }, { it.title }))
+    }
+
+    /** «Найти время»: [ids] go into free windows of their day (the past ones of today). What does not fit stays. */
+    fun findTime(ids: List<String>) {
+        val tasks = cal.events.filter { it.id in ids && it.startMinute == null }.map { if (it.date < today) it.copy(date = today) else it }
+        if (tasks.isEmpty()) return
+        scope.launch {
+            val defaults = PlanState()
+            val from = Ru.parseTime(defaults.from) ?: 540
+            val to = Ru.parseTime(defaults.to) ?: 1260
+            val gap = defaults.gap.toIntOrNull() ?: 10
+            val placed = mutableMapOf<String, Pair<LocalDate, Int>>()
+            for ((date, list) in tasks.groupBy { it.date }) {
+                val fixed = cal.events.filter { it.date == date && it.startMinute != null }
+                val r = services.planner.propose(PlanRequest(date, fixed, list, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null))
+                r.placed.forEach { placed[it.eventId] = date to it.startMinute }
+            }
+            if (placed.isEmpty()) { toast.show(tr("Свободных окон нет. Дело подождёт во входящих.")); return@launch }
+            val snap = repo.update { c -> c.copy(events = c.events.map { e -> placed[e.id]?.let { (d, m) -> e.copy(date = d, startMinute = m) } ?: e }) }
+            sound(app.takt.platform.Sound.Added)
+            val one = placed.entries.singleOrNull()
+            toast.show(
+                when {
+                    one != null -> tr("Поставил: {0}, {1}", dayWord(one.value.first), Ru.time(one.value.second))
+                    placed.size == tasks.size -> tr("Расставил по времени: {0}", Ru.plural(placed.size, Ru.TASKS))
+                    else -> tr("Расставил по времени: {0}, без времени осталось {1}", Ru.plural(placed.size, Ru.TASKS), tasks.size - placed.size)
+                },
+            ) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    /** «сегодня», «завтра» or «пятница, 25 декабря». */
+    fun dayWord(d: LocalDate): String = when (d) {
+        today -> tr("сегодня")
+        Days.shift(today, 1) -> tr("завтра")
+        else -> Ru.weekday(d).lowercase() + ", " + Ru.dayMonth(d)
+    }
+
     /** «Не успел раньше»: undone plans of the last days, offered on today (see [app.takt.logic.Leftovers]). */
     val leftovers: List<TaktEvent>
         get() = if (cal.settings.leftoversHiddenOn == today.toString()) emptyList() else app.takt.logic.Leftovers.find(cal, today)

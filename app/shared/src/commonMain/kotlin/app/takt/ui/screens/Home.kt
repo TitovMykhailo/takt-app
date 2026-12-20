@@ -141,7 +141,11 @@ fun DayScreen(modifier: Modifier = Modifier) {
             ) {
                 val name = data.settings.name
                 BasicText(
-                    if (day == m.today && name.isNotBlank()) tr("Привет, {0}!", name) else Ru.weekday(day) + ",",
+                    when {
+                        day == m.today && name.isNotBlank() -> tr("Привет, {0}!", name)
+                        day == m.today -> tr("Сегодня") + ", " + Ru.weekday(day).lowercase()
+                        else -> Ru.weekday(day) + ","
+                    },
                     // ink2, not muted: the line sits on a chosen background as well.
                     style = TaktType.smallStrong.copy(color = c.ink2),
                 )
@@ -150,8 +154,7 @@ fun DayScreen(modifier: Modifier = Modifier) {
                     Icon(TaktIcon.Down, c.muted, 20.dp)
                 }
             }
-            if (list.isNotEmpty()) IconButton(TaktIcon.Upload, tr("Поделиться днём"), { m.nav.push(Route.Story, "story") }, Modifier.returnFocus("story"))
-            IconButton(TaktIcon.Plan, tr("Спланировать день"), { m.openPlan("plan") }, Modifier.returnFocus("plan"))
+            IconButton(TaktIcon.Search, tr("Поиск"), { m.nav.push(Route.Search, "search") }, Modifier.returnFocus("search"))
         }
         WeekStrip(day, m.today, data.events.map { it.date }.toSet(), onPick = { m.day = it }, load = remember(data.events) { app.takt.logic.Load.minutes(data.events) })
         if (day == m.today) NowStrip(list)
@@ -162,17 +165,22 @@ fun DayScreen(modifier: Modifier = Modifier) {
             if (left.isNotEmpty()) Leftovers(left)
         }
         if (list.isEmpty()) {
-            EmptyState(tr("Свободный день"), tr("Нажми + и скажи, что в планах"))
+            DayEmpty(day)
         } else {
-            DayProgress(list.count { it.done }, list.size)
-            if (timed.isNotEmpty()) TileGrid(timed, { m.openDetail(it.id, "tile-${it.id}") }, { m.toggleDone(it.id) }, { m.openQuick(it.id) }, appearKey = day, drag = drag, onDrop = drop)
+            PlanTitle(list.count { it.done }, list.size)
+            if (timed.isNotEmpty()) PlanList(timed, day, drag, drop, now = if (day == m.today) m.secondOfDay() / 60 else null)
             if (flex.isNotEmpty()) {
-                Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BasicText(tr("Без времени"), style = TaktType.h3, modifier = Modifier.semantics { heading() })
                     Tag(flex.size.toString(), bg = c.accentSoft, ink = c.accentText)
+                    Spacer(Modifier.weight(1f))
+                    if (day >= m.today && flex.any { !it.done }) TextAction(tr("Найти время"), { m.findTime(flex.filter { !it.done }.map { it.id }) }, icon = TaktIcon.Plan)
                 }
-                TileGrid(flex, { m.openDetail(it.id, "tile-${it.id}") }, { m.toggleDone(it.id) }, { m.openQuick(it.id) }, appearKey = day, indexOffset = timed.size, drag = drag, onDrop = drop)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    flex.forEachIndexed { i, e -> DayTile(e, i + timed.size, day, drag, drop) }
+                }
             }
+            if (list.all { it.done }) AllDone(day)
         }
         // Events of the phone's own calendars (iCloud, Google…), read-only.
         val foreign = remember(day, data, m.foreignTick) { m.foreignOn(day, data.settings, data.events) }
@@ -180,12 +188,10 @@ fun DayScreen(modifier: Modifier = Modifier) {
         // An extra, under the plan: the day itself always comes first.
         if (m.showMeetingIntro) MeetingIntro()
         // The journal page of the day: today and earlier days, never the future.
+        // (A written page only: the journal itself lives in «Ещё».)
         if (day <= m.today) {
             val page = m.page(day, data)
-            Box(Modifier.returnFocus("page")) {
-                if (page.isEmpty) PageNudge(onOpen = { m.openPage(day, "page") }, onMood = { m.setMood(day, it); m.openPage(day, "page") })
-                else PageSummary(page, onOpen = { m.openPage(day, "page") })
-            }
+            if (!page.isEmpty) Box(Modifier.returnFocus("page")) { PageSummary(page, onOpen = { m.openPage(day, "page") }) }
         }
     }
     ConfettiBurst(m.cheers)
@@ -304,37 +310,99 @@ private fun Leftovers(list: List<app.takt.domain.model.TaktEvent>) {
     }
 }
 
-/** «3 из 6 готово» with a growing bar and Tik, who cheers when the day is done. */
+/** «План на день» with «2 из 6 выполнено» and a thin bar: the day at a glance, nothing to tap. */
 @Composable
-private fun DayProgress(done: Int, total: Int) {
+private fun PlanTitle(done: Int, total: Int) {
     val c = LocalTaktColors.current
-    val m = LocalModel.current
     val f by androidx.compose.animation.core.animateFloatAsState(
         if (total == 0) 0f else done.toFloat() / total,
         if (LocalTaktSettings.current.reduceMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.7f),
     )
-    val all = done == total
-    Row(
-        // A tap on the day's progress opens the statistics: where people look for it.
-        Modifier.fillMaxWidth().card().tactile(label = tr("Статистика"), scale = 0.985f) { m.nav.push(Route.Stats, "stats") }
-            .returnFocus("stats").padding(horizontal = 16.dp, vertical = 12.dp)
-            .semantics(mergeDescendants = true) { contentDescription = tr("Готово {0} из {1}", done, total) },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics(mergeDescendants = true) { contentDescription = tr("План на день, выполнено {0} из {1}", done, total) },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicText(tr("{0} из {1}", done, total), style = TaktType.h3, modifier = Modifier.weight(1f))
-                BasicText(
-                    when { all -> tr("День закрыт!"); done == 0 -> tr("Поехали!"); done * 2 >= total -> tr("Хороший темп"); else -> tr("Начало есть") },
-                    style = TaktType.smallStrong.copy(color = if (all) Palette.limeText.takeUnless { c.dark } ?: Palette.lime else c.accentText),
-                )
-            }
-            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.sunken)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(f).clip(CircleShape).background(if (all) Palette.lime else c.accent))
-            }
+        Row(verticalAlignment = Alignment.Bottom) {
+            BasicText(tr("План на день"), style = TaktType.h3, modifier = Modifier.weight(1f).semantics { heading() })
+            BasicText(tr("{0} из {1} выполнено", done, total), style = TaktType.small.copy(color = c.ink2))
         }
-        Tik(Modifier.size(44.dp, 42.dp).then(if (all) Modifier.bob(6f, 900) else Modifier.bob(3f)), face = false)
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.sunken)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(f).clip(CircleShape).background(if (done == total) Palette.lime else c.accent))
+        }
+    }
+}
+
+/** The day's events one under another by time, with the free time between them said aloud. */
+@Composable
+private fun PlanList(events: List<app.takt.domain.model.TaktEvent>, day: LocalDate, drag: TileDrag, drop: (app.takt.domain.model.TaktEvent, LocalDate) -> Unit, now: Int?) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        var end: Int? = null
+        events.forEachIndexed { i, e ->
+            val start = e.startMinute ?: 0
+            // A free stretch of 30 minutes or more is shown, so the day does not look packed to the minute.
+            end?.let { prev -> if (start - prev >= 30 && (now == null || start > now)) FreeGap(maxOf(prev, now ?: 0), start) }
+            DayTile(e, i, day, drag, drop)
+            end = maxOf(end ?: 0, start + e.durationMin)
+        }
+    }
+}
+
+@Composable
+private fun DayTile(e: app.takt.domain.model.TaktEvent, index: Int, day: LocalDate, drag: TileDrag, drop: (app.takt.domain.model.TaktEvent, LocalDate) -> Unit) {
+    val m = LocalModel.current
+    EventTile(
+        e, Modifier.fillMaxWidth().appear(index, day).returnFocus("tile-${e.id}"),
+        onOpen = { m.openDetail(e.id, "tile-${e.id}") }, onToggle = { m.toggleDone(e.id) }, onLongPress = { m.openQuick(e.id) },
+        people = if (e.people.isEmpty()) emptyList() else m.peopleOf(e),
+        drag = drag.handle(e, { d -> drop(e, d) }, { m.openQuick(e.id) }),
+        row = true,
+    )
+}
+
+/** «Свободно · 1 ч 20 мин» between two events. */
+@Composable
+private fun FreeGap(from: Int, to: Int) {
+    val c = LocalTaktColors.current
+    if (to - from < 30) return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.weight(1f).height(1.dp).background(c.line))
+        BasicText(tr("Свободно · {0}", Ru.duration(to - from)), style = TaktType.small.copy(color = c.muted))
+        Box(Modifier.weight(1f).height(1.dp).background(c.line))
+    }
+}
+
+/** An empty day says what to do next: tell the plans (or type them). */
+@Composable
+private fun DayEmpty(day: LocalDate) {
+    val m = LocalModel.current
+    if (day < m.today) { EmptyState(tr("В этот день ничего не было"), tr("Можно открыть сегодня или другой день.")); return }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        EmptyState(
+            if (day == m.today) tr("Пока ничего не запланировано") else tr("Свободный день"),
+            tr("Расскажи, что нужно сделать. Такт найдёт время для каждого дела."),
+        )
+        PrimaryButton(tr("Рассказать о делах"), m::quickVoice, icon = TaktIcon.Mic)
+        TextAction(tr("Ввести текстом"), { m.openVoice(typed = true) }, Modifier.align(Alignment.CenterHorizontally), icon = TaktIcon.Pencil)
+    }
+}
+
+/** Everything done: rest, or look at tomorrow. */
+@Composable
+private fun AllDone(day: LocalDate) {
+    val m = LocalModel.current
+    Row(
+        Modifier.fillMaxWidth().appear(0, "done-$day").card(color = Palette.lime).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BasicText(if (day == m.today) tr("На сегодня всё") else tr("Всё сделано"), style = TaktType.h3.copy(color = Palette.onPaint), modifier = Modifier.semantics { heading() })
+            BasicText(tr("Можно отдохнуть."), style = TaktType.body.copy(color = Palette.onPaint2))
+            if (day == m.today) TextAction(tr("Посмотреть завтра"), { m.day = Days.shift(m.today, 1) }, color = Palette.onPaint)
+        }
+        Tik(Modifier.size(64.dp, 61.dp).bob(5f, 900), face = false)
     }
 }
 

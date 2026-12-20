@@ -90,6 +90,8 @@ fun EventTile(
     people: List<app.takt.domain.model.Person> = emptyList(),
     /** Long press and drag (see TileDrag); it then also answers a long press without moving. */
     drag: Modifier? = null,
+    /** One line of the day's list: the symbol, the title and time beside it, the circle at the end. */
+    row: Boolean = false,
 ) {
     val c = LocalTaktColors.current
     val gray = event.color == EventColor.Gray
@@ -127,7 +129,7 @@ fun EventTile(
     ) {
         // Face: one button that opens the event.
         Column(
-            Modifier.fillMaxWidth().heightIn(min = minHeight)
+            Modifier.fillMaxWidth().heightIn(min = if (row) 76.dp else minHeight)
                 .then(
                     if (onOpen != null) Modifier.focusRing(interaction, shape)
                         .combinedClickable(
@@ -146,6 +148,30 @@ fun EventTile(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(if (largeText()) 32.dp else 16.dp),
         ) {
+            if (row) {
+                androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth().padding(end = 44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(Radius.inner))
+                            .background(if (done) c.doneGlyphBg else if (gray) c.sunken else Color.White.copy(alpha = 0.82f)),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(event.symbol.icon(), if (done) c.doneGlyph else deep, 24.dp) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(
+                            event.title.ifBlank { tr("Событие") },
+                            style = TaktType.tileTitle.copy(color = titleInk, textDecoration = if (done) TextDecoration.LineThrough else null),
+                            maxLines = if (largeText()) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        BasicText(timeText, style = TaktType.time.copy(color = timeInk))
+                    }
+                    AvatarStack(people, 24.dp, ring = fill)
+                }
+                return@Column
+            }
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(Radius.inner))
                     .background(if (done) c.doneGlyphBg else if (gray) c.sunken else Color.White.copy(alpha = 0.82f)),
@@ -163,9 +189,9 @@ fun EventTile(
             }
         }
         DecalLayer(event.decals, selectedDecal, Modifier.matchParentSize())
-        AvatarStack(people, 24.dp, ring = fill, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 12.dp))
+        if (!row) AvatarStack(people, 24.dp, ring = fill, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 12.dp))
         if (onToggle != null) {
-            DoneCircle(done, gray, event.title, onToggle, Modifier.align(Alignment.TopEnd).padding(4.dp))
+            DoneCircle(done, gray, event.title, onToggle, Modifier.align(if (row) Alignment.CenterEnd else Alignment.TopEnd).padding(4.dp))
         }
     }
 }

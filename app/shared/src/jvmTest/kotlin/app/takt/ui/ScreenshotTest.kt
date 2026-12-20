@@ -77,6 +77,8 @@ class ScreenshotTest {
 
     @Test fun start() = shoot("01-start", demo = false)
     @Test fun startPhone() = shoot("01-start-phone", demo = false, phone = true)
+    @Test fun inbox() = shoot("41-inbox", phone = true) { m -> m.phrase = "Завтра купить молоко. Позвонить маме"; m.parsePhrase(); Thread.sleep(300); m.keepUntimed(); m.acceptReview(); Thread.sleep(300); m.nav.reset(Route.Inbox) }
+    @Test fun inboxEmpty() = shoot("41-inbox-empty", phone = true, demo = false) { m -> m.skipStart(); m.nav.reset(Route.Inbox) }
     @Test fun startVoice() = shoot("01-start-voice", demo = false, phone = true) { it.start(typed = true) }
     @Test fun startPlan() = shoot("01-start-plan", demo = false, phone = true) { m -> m.start(typed = true); m.phrase = "Завтра стоматолог в 10, купить хлеб и позвонить маме"; m.parsePhrase(); Thread.sleep(300) }
     @Test fun dayIntro() = shoot("02-day-intro", phone = true, height = 2000)

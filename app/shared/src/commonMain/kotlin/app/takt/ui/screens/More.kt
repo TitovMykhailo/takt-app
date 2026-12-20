@@ -445,7 +445,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
     val data by m.data.collectAsState()
     var name by remember { mutableStateOf(data.settings.name) }
     ScreenColumn(modifier, reserveBottom = DockHeight, backdrop = true) {
-        BasicText(tr("Профиль"), style = TaktType.title, modifier = Modifier.semantics { heading() })
+        BasicText(tr("Ещё"), style = TaktType.title, modifier = Modifier.semantics { heading() })
         // The name is edited where it is shown: a tap on the yellow card.
         var editName by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth().card(color = Palette.yellow).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

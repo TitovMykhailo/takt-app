@@ -21,6 +21,10 @@ import app.takt.domain.model.EventSymbol
  * Every path is the original 24 × 24 SVG path data.
  */
 enum class TaktIcon(val d: String, val solid: Boolean = false) {
+    /** A tray: the inbox of tasks without a time. */
+    Inbox("M3 13 6 5h12l3 8v6H3zM3 13h5l1.5 3h5L16 13h5"),
+    /** Four squares: «Ещё». */
+    More("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"),
     Home("M4 10.2 12 3.8l8 6.4V19a2 2 0 0 1-2 2h-3.5v-5.5a2.5 2.5 0 0 0-5 0V21H6a2 2 0 0 1-2-2z"),
     Plus("M5 12h14M12 5v14"),
     Palette("M12 3a9 9 0 0 0 0 18c1.5 0 2.2-1 2.2-2.1 0-1.3-1-1.7-1-2.9 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.3 17 3 12 3zM7.5 12h.01M9.5 7.5h.01M14.5 7.5h.01"),

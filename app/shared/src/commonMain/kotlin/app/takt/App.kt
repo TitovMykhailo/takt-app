@@ -138,15 +138,17 @@ private fun Screens(m: AppModel) {
         ) { r ->
             ScreenFor(r, wide)
         }
-        if (under == Route.Day || under == Route.Profile) {
+        if (under == Route.Day || under == Route.Inbox || under == Route.Profile) {
             val landscape = LocalScreenWidth.current > 700.dp
+            val data by m.data.collectAsState()
             Dock(
-                if (under == Route.Profile) Tab.Profile else Tab.Day,
-                onTab = { nav.reset(if (it == Tab.Profile) Route.Profile else Route.Day) },
+                when (under) { Route.Profile -> Tab.Profile; Route.Inbox -> Tab.Inbox; else -> Tab.Day },
+                onTab = { nav.reset(when (it) { Tab.Profile -> Route.Profile; Tab.Inbox -> Route.Inbox; Tab.Day -> Route.Day }) },
                 onAdd = { nav.push(Route.Add, "add") },
                 onVoice = { m.quickVoice() },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 landscape = landscape,
+                inbox = remember(data, m.today) { m.inbox(data).size },
             )
         }
         if (route == Route.Add) AddSheet()
@@ -166,6 +168,7 @@ private fun ScreenFor(r: Route, wide: Boolean) {
             }
         } else DayScreen()
         Route.Month -> MonthScreen()
+        Route.Inbox -> InboxScreen()
         Route.Voice -> VoiceScreen()
         Route.Review -> ReviewScreen()
         Route.Edit -> EditorScreen()

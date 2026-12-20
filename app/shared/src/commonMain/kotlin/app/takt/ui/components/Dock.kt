@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -48,17 +50,17 @@ import app.takt.ui.theme.LocalTaktColors
 import app.takt.ui.theme.Palette
 import app.takt.ui.theme.TaktType
 
-enum class Tab { Day, Profile }
+enum class Tab { Day, Inbox, Profile }
 
 /** Height the dock covers above the bottom safe area, used to pad scrolling content. */
 val DockHeight: Dp = 100.dp
 
 /**
- * Floating white capsule with only «День» and «Профиль» (navigation), and a separate round cobalt «+» 64
- * to its right (the action). Content scrolls under it with a soft fade.
+ * Floating white capsule with «Сегодня», «Входящие» and «Ещё» (navigation), and a separate round cobalt
+ * microphone 64 to its right: the one main action, «Рассказать о делах». A long press offers the other ways.
  */
 @Composable
-fun Dock(current: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier, landscape: Boolean = false, onVoice: (() -> Unit)? = null) {
+fun Dock(current: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier, landscape: Boolean = false, onVoice: (() -> Unit)? = null, inbox: Int = 0) {
     val c = LocalTaktColors.current
     val haptics = LocalHaptics.current
     val bottom = safe().calculateBottomPadding()
@@ -75,36 +77,41 @@ fun Dock(current: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit, modifier: Modifi
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val shape = RoundedCornerShape(32.dp)
             Row(
-                Modifier.weight(1f, fill = false).widthIn(max = 340.dp).fillMaxWidth()
+                Modifier.weight(1f, fill = false).widthIn(max = 380.dp).fillMaxWidth()
                     .liftShadow(shape, c.shadow, c.dark).clip(shape).background(c.card).border(1.dp, c.hair, shape)
                     .padding(4.dp).selectableGroup().semantics { contentDescription = tr("Разделы") },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TabItem(tr("День"), current == Tab.Day, Modifier.weight(1f), landscape, { haptics.light(); onTab(Tab.Day) }) { on ->
+                TabItem(tr("Сегодня"), current == Tab.Day, Modifier.weight(1f), landscape, { haptics.light(); onTab(Tab.Day) }) { on ->
                     Icon(TaktIcon.Home, if (on) c.accentText else c.muted, 24.dp, duo = if (on) c.duo else null)
                 }
-                TabItem(tr("Профиль"), current == Tab.Profile, Modifier.weight(1f), landscape, { haptics.light(); onTab(Tab.Profile) }) { on ->
-                    val ring = if (on) Modifier.border(2.dp, c.card, CircleShape).padding(2.dp) else Modifier
-                    Box(
-                        Modifier.size(if (on) 32.dp else 28.dp)
-                            .then(if (on) Modifier.border(2.dp, c.accent, CircleShape).padding(2.dp) else Modifier)
-                            .then(ring)
-                            .clip(CircleShape).background(Palette.yellow),
-                    ) { Tik(Modifier.size(28.dp), face = true) }
+                TabItem(tr("Входящие"), current == Tab.Inbox, Modifier.weight(1f), landscape, { haptics.light(); onTab(Tab.Inbox) }, badge = inbox) { on ->
+                    Icon(TaktIcon.Inbox, if (on) c.accentText else c.muted, 24.dp, duo = if (on) c.duo else null)
+                }
+                TabItem(tr("Ещё"), current == Tab.Profile, Modifier.weight(1f), landscape, { haptics.light(); onTab(Tab.Profile) }) { on ->
+                    Icon(TaktIcon.More, if (on) c.accentText else c.muted, 22.dp, duo = if (on) c.duo else null)
                 }
             }
-            AddButton(onAdd, if (landscape) 56.dp else 64.dp, onVoice)
+            AddButton(onVoice ?: onAdd, if (landscape) 56.dp else 64.dp, onAdd, icon = TaktIcon.Mic, label = tr("Рассказать о делах"), longLabel = tr("Другие способы добавить"))
         }
     }
 }
 
 @Composable
-private fun TabItem(label: String, on: Boolean, modifier: Modifier, landscape: Boolean, onClick: () -> Unit, icon: @Composable (Boolean) -> Unit) {
+private fun TabItem(label: String, on: Boolean, modifier: Modifier, landscape: Boolean, onClick: () -> Unit, badge: Int = 0, icon: @Composable (Boolean) -> Unit) {
     val c = LocalTaktColors.current
     val shape = RoundedCornerShape(28.dp)
     val interaction = remember { MutableInteractionSource() }
     val content: @Composable () -> Unit = {
-        icon(on)
+        Box {
+            icon(on)
+            if (badge > 0) BasicText(
+                if (badge > 99) "99+" else badge.toString(),
+                style = TaktType.caption.copy(color = Color.White, textAlign = TextAlign.Center),
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-6).dp).clip(CircleShape).background(c.accent)
+                    .padding(horizontal = 5.dp).widthIn(min = 18.dp),
+            )
+        }
         BasicText(label, style = TaktType.caption.copy(color = if (on) c.accentText else c.muted, textAlign = TextAlign.Center))
     }
     val m = modifier.heightIn(min = if (landscape) 48.dp else 56.dp)
@@ -112,6 +119,7 @@ private fun TabItem(label: String, on: Boolean, modifier: Modifier, landscape: B
         .clip(shape)
         .background(if (on) c.accentSoft else Color.Transparent)
         .selectable(on, interaction, null, role = Role.Tab, onClick = onClick)
+        .then(if (badge > 0) Modifier.semantics { stateDescription = tr("{0} без времени", badge) } else Modifier)
         .padding(4.dp)
     if (landscape) Row(m, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) { content() }
     else Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) { content() }
@@ -120,7 +128,7 @@ private fun TabItem(label: String, on: Boolean, modifier: Modifier, landscape: B
 /** The single «+»: round cobalt 64 with a bottom edge, outside the tab navigation. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AddButton(onClick: () -> Unit, size: Dp = 64.dp, onLongClick: (() -> Unit)? = null) {
+fun AddButton(onClick: () -> Unit, size: Dp = 64.dp, onLongClick: (() -> Unit)? = null, icon: TaktIcon = TaktIcon.Plus, label: String = tr("Добавить"), longLabel: String = tr("Сказать голосом")) {
     val c = LocalTaktColors.current
     val haptics = LocalHaptics.current
     val interaction = remember { MutableInteractionSource() }
@@ -135,10 +143,10 @@ fun AddButton(onClick: () -> Unit, size: Dp = 64.dp, onLongClick: (() -> Unit)? 
             .clip(CircleShape).background(c.accent)
             .combinedClickable(
                 interaction, null, role = Role.Button,
-                onLongClickLabel = if (onLongClick != null) tr("Сказать голосом") else null,
+                onLongClickLabel = if (onLongClick != null) longLabel else null,
                 onLongClick = onLongClick?.let { { haptics.success(); it() } },
             ) { haptics.light(); onClick() }
-            .semantics { contentDescription = tr("Добавить"); role = Role.Button },
+            .semantics { contentDescription = label; role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Icon(TaktIcon.Plus, Color.White, 30.dp) }
+    ) { Icon(icon, Color.White, if (icon == TaktIcon.Plus) 30.dp else 28.dp) }
 }

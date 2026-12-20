@@ -16,11 +16,13 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 
-/** The screens. Tabs ([Day], [Profile]) and [Start] are roots; the others are children on the stack. */
+/** The screens. Tabs ([Day], [Inbox], [Profile] — «Ещё») and [Start] are roots; the others are children on the stack. */
 sealed interface Route {
     val key: String
     data object Start : Route { override val key = "start" }
     data object Day : Route { override val key = "day" }
+    /** «Входящие»: tasks without a time, waiting for a window. */
+    data object Inbox : Route { override val key = "inbox" }
     data object Month : Route { override val key = "month" }
     data object Add : Route { override val key = "add" }
     data object Voice : Route { override val key = "voice" }
@@ -51,7 +53,7 @@ sealed interface Route {
     data object Tik : Route { override val key = "tik" }
     data object Plus : Route { override val key = "plus" }
 
-    val isRoot: Boolean get() = this == Start || this == Day || this == Profile
+    val isRoot: Boolean get() = this == Start || this == Day || this == Inbox || this == Profile
 }
 
 /**

@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -69,7 +70,7 @@ fun NowStrip(events: List<TaktEvent>) {
         val part = 1f - left / (now.durationMin * 60f)
         Column(
             Modifier.fillMaxWidth().appear(0, "now-${now.id}").card(color = Palette.fill(now.color))
-                .clickable(onClickLabel = tr("Фокус")) { m.openFocus(now.id, "now") }.padding(16.dp),
+                .clickable(onClickLabel = tr("Открыть")) { m.openDetail(now.id, "now") }.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -77,35 +78,54 @@ fun NowStrip(events: List<TaktEvent>) {
                     Icon(now.symbol.icon(), Palette.deep(now.color), 24.dp)
                 }
                 Column(Modifier.weight(1f)) {
-                    BasicText(tr("Сейчас"), style = TaktType.smallStrong.copy(color = Palette.onPaint2))
-                    BasicText(now.title, style = TaktType.h3.copy(color = Palette.onPaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(
-                    Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.8f)).padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(TaktIcon.Play, Palette.onPaint, 14.dp)
-                    BasicText(tr("Фокус"), style = TaktType.smallStrong.copy(color = Palette.onPaint))
+                    BasicText(tr("Сейчас · до {0}", Ru.time((now.startMinute!! + now.durationMin).coerceAtMost(1439))), style = TaktType.smallStrong.copy(color = Palette.onPaint2))
+                    BasicText(now.title, style = TaktType.h3.copy(color = Palette.onPaint), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.6f))) {
                 Box(Modifier.fillMaxWidth(part.coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(Palette.deep(now.color)))
             }
-            BasicText(tr("ещё {0}", Ru.duration(maxOf(1, (left + 59) / 60))), style = TaktType.small.copy(color = Palette.onPaint2))
+            BasicText(tr("Осталось {0}", Ru.duration(maxOf(1, (left + 59) / 60))), style = TaktType.small.copy(color = Palette.onPaint2))
+            // The two things to do now, as real buttons.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NowAction(tr("Начать фокус"), TaktIcon.Play, Modifier.weight(1f)) { m.openFocus(now.id, "now") }
+                NowAction(tr("Готово"), TaktIcon.Tick, Modifier.weight(1f)) { m.toggleDone(now.id) }
+            }
         }
+        Now.next(events.filter { it.id != now.id }, m.today, minute, withinMin = 180)?.let { NextLine(it, minute) }
         return
     }
     val next = Now.next(events, m.today, minute) ?: return
+    NextLine(next, minute)
+}
+
+@Composable
+private fun NowAction(label: String, icon: TaktIcon, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().appear(0, "next-${next.id}").card().clickable { m.openDetail(next.id, "next") }.padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.heightIn(min = 48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.85f))
+            .clickable(role = Role.Button) { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(icon, Palette.onPaint, 16.dp)
+        BasicText(label, style = TaktType.smallStrong.copy(color = Palette.onPaint), maxLines = 1)
+    }
+}
+
+/** «Дальше · через 35 мин» and the next event in one tappable line. */
+@Composable
+private fun NextLine(next: TaktEvent, minute: Int) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    Row(
+        Modifier.fillMaxWidth().appear(0, "next-${next.id}").card().clickable(onClickLabel = tr("Открыть")) { m.openDetail(next.id, "next") }
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(Palette.deep(next.color)))
-        BasicText(
-            tr("Дальше: {0} в {1}", next.title, Ru.time(next.startMinute!!)),
-            style = TaktType.body.copy(color = c.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        BasicText(tr("через {0}", Ru.duration(next.startMinute - minute)), style = TaktType.small)
+        Column(Modifier.weight(1f)) {
+            BasicText(tr("Дальше · через {0}", Ru.duration(next.startMinute!! - minute)), style = TaktType.small.copy(color = c.muted))
+            BasicText(Ru.time(next.startMinute) + " — " + next.title, style = TaktType.bodyStrong.copy(color = c.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
