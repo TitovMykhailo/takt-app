@@ -272,9 +272,9 @@ private object PhoneCalendar : app.takt.platform.SystemCalendar {
 /** App Store prices as a person in the US would see them. */
 object PhoneStore : app.takt.platform.Store {
     override suspend fun products(ids: List<String>) = listOf(
-        app.takt.platform.StoreProduct(app.takt.logic.Plus.MONTH, "Takt Plus", "$2.99", "month"),
-        app.takt.platform.StoreProduct(app.takt.logic.Plus.LIFETIME, "Takt Plus", "$39.99", ""),
-        app.takt.platform.StoreProduct(app.takt.logic.Plus.YEAR, "Takt Plus", "$19.99", "year", trialDays = 7),
+        app.takt.platform.StoreProduct(app.takt.logic.Plus.MONTH, "Takt Plus", "$1.99", "month"),
+        app.takt.platform.StoreProduct(app.takt.logic.Plus.LIFETIME, "Takt Plus", "$24.99", ""),
+        app.takt.platform.StoreProduct(app.takt.logic.Plus.YEAR, "Takt Plus", "$14.99", "year", trialDays = 7),
     )
     override suspend fun buy(id: String) = app.takt.platform.BuyResult.Bought
     override suspend fun owned() = emptySet<String>()

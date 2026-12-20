@@ -38,6 +38,7 @@ private class Perk(val icon: TaktIcon, val color: EventColor, private val ru: St
 }
 
 private val PERKS = listOf(
+    Perk(TaktIcon.Transcribe, EventColor.Sky, "Итоги встреч без подписи", "Общие итоги уходят без строки «Записано в Такте»"),
     Perk(TaktIcon.Palette, EventColor.Pink, "Все фоны и свои стикеры без счёта", "Твоё фото под днём и сколько угодно картинок"),
     Perk(TaktIcon.Bolt, EventColor.Yellow, "Сезонные костюмы Тика", "Новые к праздникам, все серии сохраняются"),
     Perk(TaktIcon.Chart, EventColor.Lime, "Статистика за месяц и год", "Сколько сделано, какие дни самые плотные"),
@@ -68,7 +69,7 @@ fun PlusScreen() {
                 modifier = Modifier.semantics { heading() },
             )
             BasicText(
-                if (owns) tr("Спасибо, что поддерживаешь Такт.") else tr("Главное — голос, календарь, Тик — остаётся бесплатным навсегда."),
+                if (owns) tr("Спасибо, что поддерживаешь Такт.") else tr("Запись встреч, голос, календарь и Тик — бесплатно навсегда."),
                 style = TaktType.body.copy(color = Color.White.copy(alpha = 0.86f), textAlign = TextAlign.Center),
             )
         }

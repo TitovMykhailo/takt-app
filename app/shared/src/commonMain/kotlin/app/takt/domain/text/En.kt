@@ -863,5 +863,8 @@ internal object En {
         "Звук и текст остаются на телефоне." to "Sound and text stay on the phone.",
         "Скачиваю модель распознавания (один раз)…" to "Downloading the speech model (once)…",
         "Скачиваю модель распознавания (один раз): {0}%" to "Downloading the speech model (once): {0}%",
+        "Итоги встреч без подписи" to "Meeting summaries without a footer",
+        "Общие итоги уходят без строки «Записано в Такте»" to "Shared summaries go without the “Recorded in Takt” line",
+        "Запись встреч, голос, календарь и Тик — бесплатно навсегда." to "Meeting recording, voice, calendar and Tik are free forever.",
     )
 }
