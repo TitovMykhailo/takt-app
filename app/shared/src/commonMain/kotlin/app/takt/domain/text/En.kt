@@ -799,5 +799,6 @@ internal object En {
         "Хранится на твоих устройствах и в твоём iCloud — больше нигде." to "Kept on your devices and in your iCloud — nowhere else.",
         "Войди в iCloud в Настройках, чтобы Такт был на всех устройствах." to "Sign in to iCloud in Settings to have Takt on all your devices.",
         "iCloud появится в версии из App Store и TestFlight." to "iCloud comes with the App Store and TestFlight version.",
+        "Нет доступа к звуку компьютера: Системные настройки → Конфиденциальность и безопасность → Запись экрана и системного звука → включи «Такт», потом открой его заново." to "No access to the computer's sound: System Settings → Privacy & Security → Screen & System Audio Recording → turn on Takt, then open it again.",
     )
 }

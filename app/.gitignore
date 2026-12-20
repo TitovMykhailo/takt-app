@@ -12,3 +12,5 @@ iosApp/Pods/
 # Screenshot test output (references live in shared/src/jvmTest/resources/screens)
 shared/screenshots/
 iosApp/Vendor/
+# The Mac call-recording helper, built by CI from desktopApp/native
+desktopApp/resources/macos/

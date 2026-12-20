@@ -35,6 +35,8 @@ fun desktopServices(window: () -> Frame?): PlatformServices = PlatformServices(
     keyboardFirst = true,
     sound = DesktopSound,
     mcpCommand = launcherPath(),
+    // A Mac records meetings and calls (the sound of the computer and the microphone) with the bundled helper.
+    meeting = MacCapture.find(),
 )
 
 /** Files through the system dialog; attachments open in the system viewer or player. */
