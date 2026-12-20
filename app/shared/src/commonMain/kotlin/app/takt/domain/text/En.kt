@@ -826,5 +826,7 @@ internal object En {
         "Скорость {0}" to "Speed {0}",
         "Открытые задачи" to "Open tasks",
         "Открыть встречу" to "Open meeting",
+        "Записал в дневник: {0}" to "Saved to the journal: {0}",
+        "Запомни: код домофона 4512" to "Remember: the door code is 4512",
     )
 }

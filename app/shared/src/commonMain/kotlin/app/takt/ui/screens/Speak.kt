@@ -100,7 +100,7 @@ fun VoiceScreen() {
 /** Tap-to-try phrases instead of a paragraph of instructions. */
 @Composable
 private fun Examples(onPick: (String) -> Unit) {
-    val list = listOf(tr("Завтра в 9 утра зарядка"), tr("В 13:00 обед, выдели жёлтым"))
+    val list = listOf(tr("Завтра в 9 утра зарядка"), tr("В 13:00 обед, выдели жёлтым"), tr("Запомни: код домофона 4512"))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             list.forEach { t ->

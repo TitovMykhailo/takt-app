@@ -821,6 +821,18 @@ class AppModel(
     fun page(d: LocalDate, all: CalendarData = cal): app.takt.domain.model.DayPage =
         all.pages.firstOrNull { it.date == d } ?: app.takt.domain.model.DayPage(d)
 
+    /** A thought said aloud, on today's journal page with its minute. */
+    private suspend fun keepNote(note: String) {
+        val now = clock.minuteOfDay()
+        val snap = repo.update { d ->
+            val page = d.pages.firstOrNull { it.date == today }
+            val text = app.takt.logic.Notes.append(page?.text.orEmpty(), now, note)
+            d.copy(pages = if (page == null) d.pages + app.takt.domain.model.DayPage(today, text = text) else d.pages.map { if (it.date == today) it.copy(text = text) else it })
+        }
+        sound(app.takt.platform.Sound.Added)
+        toast.show(tr("Записал в дневник: {0}", note.take(40))) { scope.launch { repo.restore(snap) } }
+    }
+
     fun openPage(d: LocalDate, from: String) {
         pageDay = d
         pageError = null
@@ -1744,6 +1756,13 @@ class AppModel(
 
     fun parsePhrase() {
         stopListening()
+        // «Запомни: …» goes to today's journal page at once, with «Отменить».
+        app.takt.logic.Notes.extract(phrase)?.let { note ->
+            phrase = ""
+            nav.reset(Route.Day)
+            scope.launch { keepNote(note) }
+            return
+        }
         // «Поставь фон мята» changes only the look, so it applies at once with «Отменить».
         app.takt.ui.theme.Backdrop.fromPhrase(phrase)?.let { b ->
             setBackground(b.key, announce = true)

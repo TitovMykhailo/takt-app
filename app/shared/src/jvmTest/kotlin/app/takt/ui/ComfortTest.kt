@@ -327,6 +327,22 @@ class ComfortTest {
     }
 
     @Test
+    fun rememberSaysAThoughtToTheJournal() = runComposeUiTest {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 5))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        val events = m.data.value.events.size
+        m.phrase = "Запомни: код домофона 4512"
+        m.parsePhrase()
+        waitUntil(timeoutMillis = 5_000) { m.data.value.pages.any { it.date == m.today && it.text.contains("09:05 Код домофона 4512") } }
+        assertEquals(events, m.data.value.events.size)
+        assertEquals(app.takt.ui.nav.Route.Day, m.nav.current)
+        onNodeWithText("Записал в дневник: Код домофона 4512", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))
