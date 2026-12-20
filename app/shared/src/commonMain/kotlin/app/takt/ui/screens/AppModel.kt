@@ -2046,7 +2046,8 @@ class AppModel(
 
     fun removeReviewItem(i: Int) { review = review.copy(items = review.items.filterIndexed { j, _ -> j != i }) }
 
-    fun acceptReview() {
+    /** [arrange]: tasks without a time go straight into free windows of their day («Добавить и расставить»). */
+    fun acceptReview(arrange: Boolean = false) {
         val rv = review
         if (rv.isEdit) {
             val change = rv.edit ?: return
@@ -2101,8 +2102,35 @@ class AppModel(
             day = events.first().date
             phrase = ""
             nav.reset(Route.Day)
+            if (arrange) arrange(events.filter { it.startMinute == null && it.seriesId.isEmpty() && repeats[it.id] == null })
             if (events.any { it.startMinute != null }) offerReminders()
         }
+    }
+
+    /**
+     * Puts [tasks] (just added, without a time) into free windows of their days with the same planner as
+     * «Спланировать день» (9:00–21:00, 10 minutes apart; today from now). What does not fit stays without a time.
+     */
+    private suspend fun arrange(tasks: List<TaktEvent>) {
+        if (tasks.isEmpty()) return
+        val defaults = PlanState()
+        val from = Ru.parseTime(defaults.from) ?: 540
+        val to = Ru.parseTime(defaults.to) ?: 1260
+        val gap = defaults.gap.toIntOrNull() ?: 10
+        val placed = mutableMapOf<String, Int>()
+        for ((date, list) in tasks.groupBy { it.date }) {
+            if (date < today) continue
+            val fixed = cal.events.filter { it.date == date && it.startMinute != null }
+            val r = services.planner.propose(PlanRequest(date, fixed, list, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null))
+            r.placed.forEach { placed[it.eventId] = it.startMinute }
+        }
+        if (placed.isEmpty()) { toast.show(tr("Свободных окон не нашлось — дела остались без времени.")); return }
+        val snap = repo.update { c -> c.copy(events = c.events.map { e -> placed[e.id]?.let { e.copy(startMinute = it) } ?: e }) }
+        val rest = tasks.size - placed.size
+        toast.show(
+            if (rest == 0) tr("Расставил по времени: {0}", Ru.plural(placed.size, Ru.TASKS))
+            else tr("Расставил по времени: {0}, без времени осталось {1}", Ru.plural(placed.size, Ru.TASKS), rest),
+        ) { scope.launch { repo.restore(snap) } }
     }
 
     // ---------- photo note ----------

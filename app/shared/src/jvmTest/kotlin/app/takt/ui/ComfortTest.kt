@@ -392,6 +392,28 @@ class ComfortTest {
     }
 
     @Test
+    fun aBrainDumpLandsInFreeWindowsWithOneTap() = runComposeUiTest {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        m.phrase = "Завтра купить молоко. Позвонить маме. Написать отчёт на час"
+        m.parsePhrase()
+        waitUntil(timeoutMillis = 5_000) { m.nav.current == app.takt.ui.nav.Route.Review }
+        onNodeWithText("Расставить по времени", useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            val tomorrow = app.takt.domain.time.Days.shift(m.today, 1)
+            val added = m.data.value.events.filter { it.date == tomorrow }
+            added.size == 3 && added.all { it.startMinute != null }
+        }
+        val tomorrow = m.data.value.events.filter { it.date == app.takt.domain.time.Days.shift(m.today, 1) }.sortedBy { it.startMinute }
+        // From 9:00, ten minutes apart, never overlapping.
+        assertEquals(540, tomorrow.first().startMinute)
+        tomorrow.forEach { assertEquals(null, app.takt.logic.Conflicts.overlap(it, tomorrow)) }
+    }
+
+    @Test
     fun theHomeScreenWidgetShowsTheLastMeetingAndOpensIt() = runComposeUiTest {
         val glances = mutableListOf<app.takt.platform.MeetingGlance?>()
         val live = object : app.takt.platform.LiveActivity {

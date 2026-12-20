@@ -886,5 +886,11 @@ internal object En {
         "{0}, первое — {1}" to "{0}, the first — {1}",
         "Свободно: {0}" to "Free: {0}",
         "Когда я свободен завтра?" to "When am I free tomorrow?",
+        "Добавить и расставить по времени" to "Add and fit into my day",
+        "Свободных окон не нашлось — дела остались без времени." to "No free windows — the tasks stay without a time.",
+        "Расставил по времени: {0}" to "Scheduled: {0}",
+        "Расставил по времени: {0}, без времени осталось {1}" to "Scheduled: {0}, {1} left without a time",
+        "Расставить по времени" to "Fit into my day",
+        "Добавить без времени" to "Add without a time",
     )
 }

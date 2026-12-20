@@ -186,16 +186,28 @@ fun ReviewScreen() {
     val n = rv.items.size
     ScreenColumn(
         bottom = {
-            PrimaryButton(
+            // A brain dump in one go: tasks without a time land in free windows of their day.
+            val plain = !rv.isEdit && !rv.isRecolor && n > 0
+            val allLoose = plain && rv.items.all { it.start.isBlank() }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PrimaryButton(
+                    when {
+                        rv.isEdit -> editVerb(rv.edit!!.kind)
+                        rv.isRecolor -> tr("Применить цвет")
+                        allLoose -> tr("Расставить по времени")
+                        n == 1 -> tr("Добавить событие")
+                        else -> tr("Добавить ") + Ru.plural(n)
+                    },
+                    { m.acceptReview(arrange = allLoose) },
+                    enabled = if (rv.isRecolor || rv.isEdit) rv.chosen != null else n > 0,
+                    icon = if (allLoose) TaktIcon.Plan else null,
+                )
                 when {
-                    rv.isEdit -> editVerb(rv.edit!!.kind)
-                    rv.isRecolor -> tr("Применить цвет")
-                    n == 1 -> tr("Добавить событие")
-                    else -> tr("Добавить ") + Ru.plural(n)
-                },
-                m::acceptReview,
-                enabled = if (rv.isRecolor || rv.isEdit) rv.chosen != null else n > 0,
-            )
+                    allLoose -> TextAction(tr("Добавить без времени"), { m.acceptReview() }, Modifier.align(Alignment.CenterHorizontally))
+                    plain && rv.items.any { it.start.isBlank() } ->
+                        TextAction(tr("Добавить и расставить по времени"), { m.acceptReview(arrange = true) }, Modifier.align(Alignment.CenterHorizontally), icon = TaktIcon.Plan)
+                }
+            }
         },
     ) {
         TopBar(if (rv.isEdit) editTitle(rv.edit!!.kind) else if (rv.isRecolor) tr("Смена цвета") else tr("Проверь события"), m::back)
