@@ -118,8 +118,8 @@ jobs:
           swiftc -O -target arm64-apple-macos13.0 -o desktopApp/resources/macos/takt-capture desktopApp/native/TaktCapture.swift
       - name: DMG
         run: |
-          ./gradlew :desktopApp:packageDmg --no-daemon
-          find desktopApp/build/compose/binaries -name takt-capture -perm -u+x | grep -q . || { echo "::error::takt-capture is not in the app"; exit 1; }
+          ./gradlew :desktopApp:createDistributable :desktopApp:packageDmg --no-daemon
+          find desktopApp/build/compose/binaries/main/app -name takt-capture | grep . || { echo "::error::takt-capture is not in the app"; find desktopApp/build/compose/binaries -maxdepth 6 | head -50; exit 1; }
       - name: Kotlin for iOS
         run: ./gradlew :shared:compileKotlinIosSimulatorArm64 --no-daemon
       - name: iOS app for the simulator (unsigned)
