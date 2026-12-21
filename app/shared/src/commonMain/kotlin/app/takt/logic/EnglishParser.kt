@@ -93,7 +93,7 @@ object EnglishParser {
     /** A chunk after a comma that only adds to the one before: a colour, a length, «make it…». */
     private val addOnRx = Regex("""^(?:make it|colou?r it|paint it|highlight|mark it|in\s+(?:$colorWords)|for\s+(?:\d|an?\s|half|one|two|three)|lasting)\b""", opts)
     private val verbs = "call|ring|phone|buy|go|head|pick up|pick|send|write|draft|edit|finish|start|clean|tidy|vacuum|mop|pay|renew|cancel|sign|submit|print|scan|post|mail|ship|book|reserve|email|text|message|ping|meet|visit|take|get|do|read|cook|bake|prep|pack|unpack|walk|jog|run|swim|stretch|meditate|nap|shower|wash|iron|fold|hang|sort|file|organise|organize|fix|repair|replace|change|exchange|order|check|review|update|install|charge|prepare|plan|study|learn|revise|practice|practise|rehearse|work on|reply|answer|ask|bring|return|drop off|collect|fetch|grab|make|see|watch|listen|record|feed|water|apply|register|sign up|research|declutter|wrap|shave|brush"
-    private val andVerbRx = Regex(""",?\s+(?:and|then)\s+(?=(?:(?:in\s+the\s+(?:morning|afternoon|evening)|tonight|tomorrow|later)\s+)?(?:$verbs)\b)""", opts)
+    private val andVerbRx = Regex(""",?\s+(?:and|then)\s+(?=(?:(?:in\s+the\s+(?:morning|afternoon|evening)|tonight|tomorrow|later)\s+)?(?:(?:i\s+(?:need|have|got|want)\s+to|i'?ll|i\s+should|i\s+must|need\s+to|have\s+to)\s+)?(?:$verbs)\b)""", opts)
     private val numberComma = Regex("""(\d),(\d)""")
 
     /** «Dentist tomorrow at 10, buy bread and call mum» → three pieces; colours and lengths stay with their task. */
@@ -285,7 +285,7 @@ object EnglishParser {
     private val byTimeRx = Regex(B + """(?:(?:by|before)\s+(?:(lunch|lunchtime|noon|midday)|(the\s+evening|tonight|end\s+of\s+(?:the\s+)?day|eod)|(\d{1,2})(?::(\d{2}))?\s*(am|pm)?))""" + E, opts)
     private val filler = Regex(
         """^(?:(?:okay|ok|so|um+|uh+|er+|erm|hmm+|like|you\s+know|well|right|and|also|then|first|firstly|first\s+of\s+all|next|finally|lastly|plus|oh)[\s,]+)*""" +
-            """(?:(?:i\s+)?(?:need|have|got|want|ought)\s+to\s+|i\s+should\s+|i\s+must\s+|must\s+|gotta\s+|remember\s+to\s+|don'?t\s+forget\s+(?:to\s+|about\s+)?(?:the\s+)?|remind\s+me\s+(?:to\s+|about\s+|of\s+)?(?:the\s+)?)*""",
+            """(?:i\s+have\s+(?=an?\s)|i'?ve\s+got\s+(?=an?\s)|there'?s\s+(?=an?\s)|(?:i\s+)?(?:need|have|got|want|ought)\s+to\s+|i\s+should\s+|i\s+must\s+|must\s+|gotta\s+|remember\s+to\s+|don'?t\s+forget\s+(?:to\s+|about\s+)?(?:the\s+)?|remind\s+me\s+(?:to\s+|about\s+|of\s+)?(?:the\s+)?)*""",
         opts,
     )
     private val aside = Regex("""^(?:(?:i|forgot|you|know|like|um+|uh+|er+|so|okay|ok|well|whatever|that's|thats|it|all|it'll|itll|take|takes|about|roughly|around|or|maybe|probably|oh|hmm+|this|that|something|ish|should|would|will|might|gonna|going|to|need|needs|be)\s*)*[.!?]*$""", opts)
@@ -525,10 +525,10 @@ object EnglishParser {
             )
         }
 
-        val drafts = Speech.assemble(pieces(said).flatMap(::runOn), CORRECTION, ::build, ::startsWithVerb, { dayRx.containsMatchIn(it) }) { fix ->
+        val drafts = Speech.assemble(pieces(said).flatMap(::runOn), CORRECTION, ::build, ::startsWithVerb, { dayRx.containsMatchIn(it) }, prepareFix = { fix ->
             // «Yoga at 7 pm, actually 8»: a bare number corrects the time.
             if (Regex("""^\s*\d{1,2}(?::\d{2})?\s*$""").matches(fix)) "at ${fix.trim()}" else fix
-        }.map { d -> d.copy(title = leadArticle.replaceFirst(d.title, "").replaceFirstChar { it.uppercase() }) }
+        }, day = { baseDay }, setDay = { baseDay = it }).map { d -> d.copy(title = leadArticle.replaceFirst(d.title, "").replaceFirstChar { it.uppercase() }) }
         if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
         return InterpretResult(
             action = InterpretAction.Create,

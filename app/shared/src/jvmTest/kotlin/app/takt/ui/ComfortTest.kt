@@ -438,8 +438,43 @@ class ComfortTest {
         assertEquals(640, at("Зайти в аптеку"))
         assertTrue(at("Сдать отчёт") + 30 <= 720)
         assertTrue(at("Позвонить в банк") < at("Погулять"), "urgent before optional")
+        // Urgent: the first free window of the day, before the other loose tasks.
+        assertTrue(at("Позвонить в банк") < at("Сдать отчёт"), "urgent first")
         assertTrue(byTitle.getValue("Сдать отчёт").event.note.contains("12:00"))
         assertTrue(byTitle.getValue("Погулять").event.note.contains("Если будет время"))
+    }
+
+    @Test
+    fun theStartExampleIsWhatThePlannerReallyDoes() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
+        setContent { TaktApp(services, demo = false, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        m.phrase = "Завтра стоматолог в 10, купить хлеб и позвонить маме"
+        m.parsePhrase()
+        settle { m.nav.current == app.takt.ui.nav.Route.Review }
+        // The onboarding card shows 10:00, 12:00 and 18:00: the same as a real empty day gives.
+        assertEquals(listOf("10:00", "12:00", "18:00"), m.review.items.map { it.start })
+    }
+
+    @Test
+    fun aBusyTimeOffersTheNearestFreeOneFirst() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(7, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        val busy = m.data.value.events.first { it.date == m.today && it.startMinute != null }
+        m.newEvent(); waitForIdle()
+        m.updateDraft { it.copy(title = "Звонок", start = app.takt.domain.text.Ru.time(busy.startMinute!!), flexible = false, duration = "30") }
+        m.saveDraft()
+        settle { m.alert is app.takt.ui.components.AlertState && (m.alert as app.takt.ui.components.AlertState).current != null }
+        onNodeWithText("Поставить на", substring = true, useUnmergedTree = true).performClick()
+        settle { m.data.value.events.any { it.title == "Звонок" } }
+        val saved = m.data.value.events.first { it.title == "Звонок" }
+        assertTrue(saved.startMinute!! >= busy.startMinute!!)
+        assertEquals(null, app.takt.logic.Conflicts.overlap(saved, m.data.value.events))
     }
 
     @Test
@@ -589,7 +624,7 @@ class ComfortTest {
     }
 
     @Test
-    fun threeDaysInARowWinTiksFirstCostume() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+    fun threeDaysWithTasksWinTiksFirstCostume() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))
         setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
@@ -608,6 +643,28 @@ class ComfortTest {
         waitForIdle()
         waitUntil(timeoutMillis = 3_000) { m.data.value.settings.tikCostume == "cap" }
         assertEquals(listOf("cap"), m.data.value.settings.tikUnlocked)
+    }
+
+    @Test
+    fun aWeekAwayLosesNothingAndIsWelcomedBack() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        kotlinx.coroutines.runBlocking {
+            m.repo.update { d ->
+                // Two days with tasks ten days ago, then nothing.
+                val past = (9..10).map { Fixtures.event("Прогулка", 9 * 60, date = app.takt.domain.time.Days.shift(Fixtures.today, -it), done = true) }
+                d.copy(events = d.events.filter { it.date >= Fixtures.today }.map { it.copy(done = false) } + past)
+            }
+        }
+        waitForIdle()
+        m.toggleDone(m.data.value.events.first { it.date == Fixtures.today }.id)
+        settle { m.toast.current?.text?.startsWith("С возвращением") == true }
+        // Three days with tasks: the first costume, although the days were not in a row.
+        settle { onAllNodesWithText("Новый костюм для Тика!", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(3, m.tikDays())
     }
 
     @Test

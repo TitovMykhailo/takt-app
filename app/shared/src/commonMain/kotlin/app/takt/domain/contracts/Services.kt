@@ -199,4 +199,10 @@ interface PlatformFiles {
  */
 interface AlertPresenter {
     suspend fun confirm(title: String, text: String, confirmLabel: String, safeLabel: String = tr("Изменить время")): Boolean
+
+    /**
+     * Three answers: [primary] (0, the safe way out, on top), [secondary] (1) and [cancel] (null; also Escape and Back).
+     * Used for a busy time: «Поставить на 11:40» / «Оставить оба» / «Изменить время».
+     */
+    suspend fun choose(title: String, text: String, primary: String, secondary: String, cancel: String): Int?
 }

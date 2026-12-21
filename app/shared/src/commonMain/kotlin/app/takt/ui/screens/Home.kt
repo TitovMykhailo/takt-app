@@ -102,7 +102,7 @@ private fun StartExample(modifier: Modifier) {
             }
             listOf(
                 Triple("10:00", tr("Стоматолог"), EventColor.Sky),
-                Triple("12:30", tr("Купить хлеб"), EventColor.Lime),
+                Triple("12:00", tr("Купить хлеб"), EventColor.Lime),
                 Triple("18:00", tr("Позвонить маме"), EventColor.Yellow),
             ).forEach { (time, title, col) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

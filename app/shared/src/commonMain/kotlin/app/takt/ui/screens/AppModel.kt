@@ -980,15 +980,25 @@ class AppModel(
         if (!recording) runCatching { store.askForReview() }
     }
 
-    // ---------- Tik: streaks and costumes ----------
+    // ---------- Tik: days with done tasks and costumes ----------
 
     /** A costume won right now; the Tik screen and the day show it once. */
     var wonCostume by mutableStateOf<String?>(null)
 
-    /** After a done event: a streak long enough wins Tik's next costume (once, kept for good). */
+    /** Days with done tasks as Tik counts them: never fewer than ever counted. */
+    fun tikDays(data: CalendarData = cal): Int = maxOf(data.settings.tikDays, app.takt.logic.Stats.activeDays(data.events, today))
+
+    /**
+     * After a done event: the days add up and win Tik's next costume (once, kept for good). After a break of three
+     * days or more the first tick of the day says «С возвращением» — no streak was lost, nothing to make up.
+     */
     private suspend fun checkCostumes() {
-        val streak = app.takt.logic.Stats.streak(cal.events, today)
-        val won = app.takt.ui.art.TikCostumes.all.filter { streak >= it.days && it.key !in cal.settings.tikUnlocked }
+        val days = tikDays()
+        if (days > cal.settings.tikDays) repo.update { it.copy(settings = it.settings.copy(tikDays = maxOf(it.settings.tikDays, days))) }
+        val doneToday = cal.events.count { it.done && it.date == today }
+        val last = app.takt.logic.Stats.lastActiveBefore(cal.events, today)
+        if (doneToday == 1 && last != null && last.daysUntil(today) >= 3) toast.show(tr("С возвращением! Тик рад тебя видеть"))
+        val won = app.takt.ui.art.TikCostumes.all.filter { days >= it.days && it.key !in cal.settings.tikUnlocked }
         if (won.isEmpty()) return
         val best = won.last()
         repo.update { it.copy(settings = it.settings.copy(tikUnlocked = it.settings.tikUnlocked + won.map { w -> w.key })) }
@@ -998,7 +1008,7 @@ class AppModel(
         wonCostume = best.key
         val wear = alert.confirm(
             tr("Новый костюм для Тика!"),
-            tr("{0} подряд с делами — «{1}» твой.", Ru.plural(best.days, Ru.DAYS).replaceFirstChar { it.uppercase() }, best.name),
+            tr("{0} с делами — «{1}» твой.", Ru.plural(best.days, Ru.DAYS).replaceFirstChar { it.uppercase() }, best.name),
             tr("Надеть"),
             tr("Потом"),
         )
@@ -1852,8 +1862,21 @@ class AppModel(
             return
         }
         scope.launch {
+            var e = e
             val other = Conflicts.overlap(e, cal.events)
-            if (other != null && !alert.confirm(tr("Это время занято"), tr("В {0} уже есть «{1}». Сохранить всё равно?", Ru.range(other), other.title), tr("Сохранить"))) return@launch
+            if (other != null) {
+                // The safe way out comes first: the nearest free time; leaving both overlapping is a choice, not the default.
+                val free = Conflicts.freeSlot(e, cal.events, nowMinute = if (e.date == today) clock.minuteOfDay() else null)
+                val text = tr("В {0} уже есть «{1}» — «{2}» наложится на него.", Ru.range(other), other.title, e.title) + " " +
+                    (free?.let { tr("Ближайшее свободное — {0}.", Ru.time(it)) } ?: tr("В этот день нет свободного окна такой длины."))
+                val answer = if (free != null) alert.choose(tr("Это время занято"), text, tr("Поставить на {0}", Ru.time(free)), tr("Оставить оба"), tr("Изменить время"))
+                    else if (alert.confirm(tr("Это время занято"), text, tr("Оставить оба"))) 1 else null
+                when (answer) {
+                    0 -> e = e.copy(startMinute = free)
+                    1 -> {}
+                    else -> return@launch
+                }
+            }
             val isNew = cal.events.none { it.id == e.id }
             val before = byId(e.id)
             val following = before != null && e.seriesId.isNotEmpty() && cal.events.any { it.seriesId == e.seriesId && it.date > before.date } &&
@@ -2272,7 +2295,28 @@ class AppModel(
         if (events.isEmpty()) { reviewError = tr("Нет дел для добавления."); return }
         scope.launch {
             val pairs = Conflicts.pairs(events, cal.events)
-            if (pairs.isNotEmpty() && !alert.confirm(if (pairs.size > 1) tr("Время занято") else tr("Это время занято"), Conflicts.describe(pairs), tr("Сохранить"))) return@launch
+            if (pairs.isNotEmpty()) {
+                // «Найти свободное время» moves only the new tasks that overlap; what is already in the calendar stays.
+                val moved = mutableListOf<TaktEvent>()
+                for (x in events) {
+                    if (pairs.none { it.first.id == x.id }) continue
+                    val busy = cal.events + events.filter { it.id != x.id }.map { y -> moved.firstOrNull { it.id == y.id } ?: y }
+                    Conflicts.freeSlot(x, busy, nowMinute = if (x.date == today) clock.minuteOfDay() else null)?.let { moved += x.copy(startMinute = it) }
+                }
+                val all = moved.size == pairs.map { it.first.id }.distinct().size
+                val answer = if (all) alert.choose(if (pairs.size > 1) tr("Время занято") else tr("Это время занято"), Conflicts.describe(pairs), tr("Найти свободное время"), tr("Сохранить как есть"), tr("Отмена"))
+                    else if (alert.confirm(if (pairs.size > 1) tr("Время занято") else tr("Это время занято"), Conflicts.describe(pairs) + " " + tr("В этот день нет свободного окна такой длины."), tr("Сохранить как есть"), tr("Отмена"))) 1 else null
+                when (answer) {
+                    0 -> {
+                        val byId = moved.associateBy { it.id }
+                        val fixed = events.map { byId[it.id] ?: it }
+                        events.clear(); events += fixed
+                        toast.show(tr("Нашёл время: {0}", moved.joinToString(", ") { "«${it.title}» ${Ru.time(it.startMinute!!)}" }))
+                    }
+                    1 -> {}
+                    else -> return@launch
+                }
+            }
             val used = events.flatMap { it.people }.toSet()
             repo.update { c ->
                 var next = c.copy(events = c.events + events, people = c.people + rv.newPeople.filter { it.id in used && c.people.none { p -> p.id == it.id } })
@@ -2313,7 +2357,12 @@ class AppModel(
             val follows = items.zipWithNext().filter { (_, b) -> b.after && b.event.date == date }.associate { (a, b) -> b.event.id to a.event.id }
             val notAfter = list.mapNotNull { i -> i.notAfter?.let { i.event.id to it } }.toMap()
             val r = services.planner.propose(
-                PlanRequest(date, fixed, ordered.map { it.event }, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null, spread = true, follows = follows, notAfter = notAfter),
+                PlanRequest(
+                    date, fixed, ordered.map { it.event }, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null, spread = true,
+                    follows = follows, notAfter = notAfter,
+                    // «срочно»: the first free window, not a spread one.
+                    notBefore = list.filter { it.rank < 0 }.associate { it.event.id to from - gap },
+                ),
             )
             r.placed.forEach { placed[it.eventId] = it.startMinute }
         }

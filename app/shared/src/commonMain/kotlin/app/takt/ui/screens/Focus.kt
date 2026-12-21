@@ -56,7 +56,7 @@ private fun ticking(everyMs: Long): State<Int> {
 
 /**
  * «Сейчас» on today: the event going on with the time left and a thin bar; a tap opens the focus timer.
- * With nothing going on, the next event within two hours in one line.
+ * With nothing going on, the next event in one line, unless it is right at the top of the plan anyway.
  */
 @Composable
 fun NowStrip(events: List<TaktEvent>) {
@@ -96,6 +96,8 @@ fun NowStrip(events: List<TaktEvent>) {
         return
     }
     val next = Now.next(events, m.today, minute) ?: return
+    // When the next one is already the first tiles of the plan, the line would only repeat it.
+    if (events.count { it.date == m.today && it.startMinute != null && it.startMinute < next.startMinute!! } < 2) return
     NextLine(next, minute)
 }
 

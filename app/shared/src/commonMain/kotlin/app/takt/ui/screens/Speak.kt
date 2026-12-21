@@ -307,6 +307,7 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                 BasicText(
                     when {
                         it.movedToTomorrow -> tr("Сегодня окон уже нет — предлагаю завтра")
+                        it.proposed && it.after -> tr("Сразу после предыдущего")
                         it.proposed -> tr("Предложенное время")
                         start != null -> tr("Время указано тобой")
                         it.repeat != null -> tr("Повторяется")
@@ -318,6 +319,8 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                     it.repeat?.let { r -> app.takt.logic.Recurrence.describe(r, day ?: it.event.date) },
                     with.takeIf { w -> w.isNotEmpty() }?.let { w -> tr("С ") + w.joinToString(", ") { p -> p.name } },
                     if (day == null) it.date else null,
+                    // «Срок — до 12:00», «Срочно», «Если будет время»: what was said besides the time stays in sight.
+                    it.event.note.takeIf { n -> n.isNotBlank() && it.event.note.length < 80 },
                 )
                 if (extra.isNotEmpty()) BasicText(extra.joinToString(" · "), style = TaktType.small.copy(color = c.accentText))
             }

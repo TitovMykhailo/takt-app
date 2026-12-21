@@ -36,4 +36,21 @@ class SpeedTest {
         assertTrue(query < 40, "search per letter took $query ms")
         assertTrue(encode < 250 && decode < 500, "save $encode ms, open $decode ms")
     }
+
+    @Test
+    fun voicePhrasesAreParsedAtOnce() {
+        val phrases = (app.takt.logic.russianCorpus + app.takt.logic.ukrainianCorpus + app.takt.logic.englishCorpus).map { it.phrase }
+        val long = "Так, завтра с утра зарядка, потом в 10 стоматолог, после него зайти в аптеку, ещё купить продукты, " +
+            "хотя нет, лучше в пятницу, в 15 созвон с Олей на час, срочно позвонить в банк, до обеда отправить договор, " +
+            "в половине седьмого йога, если будет время погулять, по вторникам английский и вечером позвонить маме"
+        fun parse(p: String) = app.takt.logic.CommandParser.parse(
+            app.takt.domain.contracts.InterpretRequest(p, today = Fixtures.today, selectedDay = Fixtures.today, timeZone = "Europe/Kyiv", defaultDurationMin = 30),
+        )
+        repeat(3) { phrases.forEach(::parse); parse(long) }
+        val all = ms { phrases.forEach(::parse) }
+        val worst = phrases.maxOf { p -> ms { parse(p) } }
+        val longMs = ms { parse(long) }
+        println("VOICE ${phrases.size} phrases ${all}ms, slowest ${worst}ms, long brain dump ${longMs}ms (${parse(long).drafts.size} tasks)")
+        assertTrue(worst < 50 && longMs < 100, "slowest $worst ms, long $longMs ms")
+    }
 }

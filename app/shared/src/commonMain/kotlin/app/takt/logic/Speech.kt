@@ -16,17 +16,23 @@ object Speech {
         startsWithVerb: (String) -> Boolean,
         namesDay: (String) -> Boolean,
         prepareFix: (String) -> String = { it },
+        day: (() -> kotlinx.datetime.LocalDate)? = null,
+        setDay: ((kotlinx.datetime.LocalDate) -> Unit)? = null,
     ): List<EventDraft> {
         val built = mutableListOf<EventDraft>()
         var carried: EventDraft? = null
         for (piece in pieces.map { it.trim() }.filter { it.isNotEmpty() }) {
             val parts = piece.split(mark)
             var d = build(parts[0])
+            val kept = day?.invoke()
             for (raw in parts.drop(1).filter { it.isNotBlank() }) {
                 val fix = prepareFix(raw)
                 val c = build(fix)
                 d = corrected(d, c, namesDay(fix), startsWithVerb)
             }
+            // «Завтра позвонить маме, хотя нет, сегодня, …» moves the whole talk to today; «…, купить продукты, хотя нет,
+            // в пятницу» moves only the groceries: the day was not said in that task, so the next ones keep theirs.
+            if (kept != null && !namesDay(parts[0])) setDay?.invoke(kept)
             carried?.let { p -> d = d.copy(startMinute = d.startMinute ?: p.startMinute, optional = d.optional || p.optional, important = d.important || p.important) }
             carried = null
             if (d.title.isEmpty() && d.durationNamed && d.startMinute == null && built.isNotEmpty()) {

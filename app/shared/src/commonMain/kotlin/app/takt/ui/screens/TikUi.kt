@@ -34,15 +34,14 @@ import app.takt.ui.art.TikCostumes
 import app.takt.ui.components.*
 import app.takt.ui.theme.*
 
-/** «Тик и серии»: the streak, the best one, and Tik's wardrobe — costumes won with days in a row. */
+/** «Тик и награды»: days with done tasks (they only add up) and Tik's wardrobe won with them. */
 @Composable
 fun TikScreen() {
     val m = LocalModel.current
     val c = LocalTaktColors.current
     val data by m.data.collectAsState()
     val s = data.settings
-    val streak = Stats.streak(data.events, m.today)
-    val best = maxOf(Stats.bestStreak(data.events, m.today), streak)
+    val days = m.tikDays(data)
     val next = TikCostumes.all.firstOrNull { it.key !in s.tikUnlocked }
     ScreenColumn {
         TopBar(tr("Тик и награды"), m::back)
@@ -53,11 +52,11 @@ fun TikScreen() {
         ) {
             Tik(Modifier.bob(5f).size(180.dp, 172.dp))
             BasicText(
-                if (streak > 0) Ru.plural(streak, Ru.DAYS).replaceFirstChar { it.uppercase() } + tr(" подряд") else tr("Серия начнётся с первого дела"),
+                if (days > 0) Ru.plural(days, Ru.DAYS).replaceFirstChar { it.uppercase() } + tr(" с делами") else tr("Первый день начнётся с первого дела"),
                 style = TaktType.h2.copy(color = Palette.onPaint, textAlign = TextAlign.Center),
             )
             BasicText(
-                if (best > 0) tr("Лучшая серия: ") + Ru.plural(best, Ru.DAYS) else tr("Отмечай хотя бы одно дело в день"),
+                if (days > 0) tr("Дни копятся и не сгорают") else tr("Отметь любое дело — и день засчитан"),
                 style = TaktType.bodyStrong.copy(color = Palette.onPaint2, textAlign = TextAlign.Center),
             )
         }
@@ -65,12 +64,12 @@ fun TikScreen() {
             // Large text: the count goes under the name, so no word breaks in the middle.
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(tr("Следующий: «{0}»", next.name), style = TaktType.h3)
-                BasicText(tr("{0} из {1}", minOf(streak, next.days), next.days), style = TaktType.smallStrong.copy(color = c.accentText), modifier = Modifier.align(Alignment.CenterVertically))
+                BasicText(tr("{0} из {1}", minOf(days, next.days), next.days), style = TaktType.smallStrong.copy(color = c.accentText), modifier = Modifier.align(Alignment.CenterVertically))
             }
-            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.sunken).semantics { contentDescription = tr("Прогресс до костюма {0}: {1} из {2}", next.name, minOf(streak, next.days), next.days) }) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(minOf(1f, streak.toFloat() / next.days)).clip(CircleShape).background(c.accent))
+            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.sunken).semantics { contentDescription = tr("Прогресс до костюма {0}: {1} из {2}", next.name, minOf(days, next.days), next.days) }) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(minOf(1f, days.toFloat() / next.days)).clip(CircleShape).background(c.accent))
             }
-            Disclosure(tr("Что такое серия")) { Note(tr("Серия — дни, когда сделано хотя бы одно дело. Один день отдыха её не прерывает, костюмы остаются навсегда.")) }
+            Disclosure(tr("Как копятся дни")) { Note(tr("Каждый день, когда отмечено хотя бы одно дело, прибавляется к счёту. Пропуски ничего не отнимают, костюмы остаются навсегда.")) }
         }
         Card(padding = 16.dp) {
             CardTitle(tr("Гардероб"))
@@ -86,7 +85,7 @@ fun TikScreen() {
                                     .background(if (on) c.accentSoft else c.sunken)
                                     .border(if (on) 2.dp else 0.dp, if (on) c.accent else Color.Transparent, RoundedCornerShape(Radius.inner))
                                     .selectable(on, enabled = open, role = Role.RadioButton) { m.setCostume(k.key) }
-                                    .semantics { if (!open) stateDescription = tr("Откроется за {0} подряд", Ru.plural(k.days, Ru.DAYS)) }
+                                    .semantics { if (!open) stateDescription = tr("Откроется за {0} с делами", Ru.plural(k.days, Ru.DAYS)) }
                                     .padding(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -96,7 +95,7 @@ fun TikScreen() {
                                     if (!open) Box(Modifier.size(36.dp).clip(CircleShape).background(c.card), contentAlignment = Alignment.Center) { Icon(TaktIcon.Lock, c.ink2, 18.dp) }
                                 }
                                 BasicText(k.name, style = TaktType.label.copy(color = if (on) c.accentText else c.ink, textAlign = TextAlign.Center))
-                                if (!open) BasicText(tr("{0} дн. подряд", k.days), style = TaktType.small.copy(textAlign = TextAlign.Center))
+                                if (!open) BasicText(tr("{0} дн. с делами", k.days), style = TaktType.small.copy(textAlign = TextAlign.Center))
                             }
                         }
                         if (pair.size == 1 && !largeText()) Spacer(Modifier.weight(1f))

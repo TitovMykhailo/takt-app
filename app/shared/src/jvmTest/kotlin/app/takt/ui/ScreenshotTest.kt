@@ -96,6 +96,15 @@ class ScreenshotTest {
     @Test fun dayAnswer() = shoot("02-day-answer", phone = true) { m -> m.phrase = "Когда я свободен сегодня?"; m.parsePhrase() }
     @Test fun dayAgenda() = shoot("02-day-agenda", phone = true) { m -> m.phrase = "Что у меня сегодня?"; m.parsePhrase() }
     @Test fun reviewArrange() = shoot("06-review-arrange", phone = true) { m -> m.phrase = "Завтра купить молоко. Позвонить маме. Написать отчёт на час"; m.parsePhrase(); Thread.sleep(300) }
+    @Test fun reviewRich() = shoot("06-review-rich", phone = true, height = 1100) { m ->
+        m.phrase = "Послезавтра в 10 стоматолог, после него зайти в аптеку, срочно позвонить в банк, сдать отчёт до 12, если будет время погулять"
+        m.parsePhrase(); Thread.sleep(300)
+    }
+    @Test fun busyTime() = shoot("07-busy", phone = true) { m ->
+        m.newEvent(); Thread.sleep(100)
+        m.updateDraft { it.copy(title = "Звонок врачу", start = "11:30", flexible = false, duration = "30") }
+        m.saveDraft(); Thread.sleep(300)
+    }
     @Test fun dayNow() = shoot("02-day-now", phone = true, at = 9 to 20)
     @Test fun focus() = shoot("40-focus", phone = true, at = 9 to 20) { m -> m.openFocus(m.firstId("Чтение"), "x") }
     @Test fun meetingExample() = shoot("32-meeting-example", phone = true, height = 2200) { m -> m.openExampleMeeting() }

@@ -277,10 +277,10 @@ fun StatsScreen() {
             Metric(tr("Запланировано"), if (s.scheduledMin == 0) tr("0 мин") else Ru.duration(s.scheduledMin), Modifier.weight(1f).fillMaxHeight())
             Metric(tr("Без времени"), Ru.plural(s.flexible, Ru.TASKS), Modifier.weight(1f).fillMaxHeight())
         }
-        val streak = Stats.streak(data.events, m.today)
+        val active = s.bars.count { it.done > 0 }
         val best = s.bars.filter { it.done > 0 }.maxByOrNull { it.done }
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(tr("Серия"), if (streak == 0) "—" else Ru.plural(streak, Ru.DAYS) + tr(" подряд"), Modifier.weight(1f).fillMaxHeight(), TaktIcon.Bolt, Palette.yellow)
+            Metric(tr("Дней с делами"), if (active == 0) "—" else Ru.plural(active, Ru.DAYS), Modifier.weight(1f).fillMaxHeight(), TaktIcon.Bolt, Palette.yellow)
             Metric(tr("Лучший день"), best?.let { Ru.dayMonth(it.date) } ?: "—", Modifier.weight(1f).fillMaxHeight(), TaktIcon.Tick, Palette.lime)
         }
         val colors = Stats.byColor(data.events, s.start, s.end)
@@ -484,10 +484,10 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                 )
             },
             {
-                val streak = app.takt.logic.Stats.streak(data.events, m.today)
+                val days = m.tikDays(data)
                 NavRow(
                     TaktIcon.Bolt, Palette.fill(EventColor.Orange), Palette.deep(EventColor.Orange), tr("Тик и награды"),
-                    if (streak > 0) Ru.plural(streak, Ru.DAYS) + tr(" подряд") else tr("Костюмы за дни подряд"),
+                    if (days > 0) Ru.plural(days, Ru.DAYS) + tr(" с делами") else tr("Костюмы за дни с делами"),
                     { m.nav.push(Route.Tik, "tik") }, Modifier.returnFocus("tik"), grouped = true,
                 )
             },

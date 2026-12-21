@@ -138,6 +138,8 @@ data class UserSettings(
     /** Tik's costume (see TikCostumes) and the costumes won with streaks; won ones stay even if events go. */
     val tikCostume: String = "",
     val tikUnlocked: List<String> = emptyList(),
+    /** The most days with done tasks ever counted: Tik's progress only grows, deleting old tasks takes nothing away. */
+    val tikDays: Int = 0,
     /** Show events of the phone's calendars (iCloud, Google…) on the day screen. */
     val showSystemCalendar: Boolean = false,
     /** Keep the «Такт» calendar on the phone in step with Takt, both ways. */

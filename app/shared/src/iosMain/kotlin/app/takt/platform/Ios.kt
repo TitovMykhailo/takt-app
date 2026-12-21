@@ -345,6 +345,19 @@ private object IosAlert : AlertPresenter {
             if (top == null) c.resume(false) else top.presentViewController(alert, animated = true, completion = null)
             c.invokeOnCancellation { alert.dismissViewControllerAnimated(true, null) }
         }
+
+    override suspend fun choose(title: String, text: String, primary: String, secondary: String, cancel: String): Int? =
+        suspendCancellableCoroutine { c ->
+            val alert = UIAlertController.alertControllerWithTitle(title, text, UIAlertControllerStyleAlert)
+            val main = UIAlertAction.actionWithTitle(primary, UIAlertActionStyleDefault) { if (c.isActive) c.resume(0) }
+            alert.addAction(main)
+            alert.addAction(UIAlertAction.actionWithTitle(secondary, UIAlertActionStyleDefault) { if (c.isActive) c.resume(1) })
+            alert.addAction(UIAlertAction.actionWithTitle(cancel, UIAlertActionStyleCancel) { if (c.isActive) c.resume(null) })
+            alert.preferredAction = main
+            val top = topController()
+            if (top == null) c.resume(null) else top.presentViewController(alert, animated = true, completion = null)
+            c.invokeOnCancellation { alert.dismissViewControllerAnimated(true, null) }
+        }
 }
 
 /** Entry point for Swift: `IosKt.MainViewController(speech:ocr:files:model:security:calendar:links:live:store:meeting:pencil:phoneAi:cloud:demo:)`. */

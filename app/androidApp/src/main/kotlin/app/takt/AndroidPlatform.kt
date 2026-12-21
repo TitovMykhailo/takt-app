@@ -155,6 +155,20 @@ class AndroidPlatform(private val activity: ComponentActivity) {
                 dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
                 cont.invokeOnCancellation { dlg.dismiss() }
             }
+
+        override suspend fun choose(title: String, text: String, primary: String, secondary: String, cancel: String): Int? =
+            suspendCancellableCoroutine { cont ->
+                // A list keeps long labels readable; the safe way out is first.
+                val dlg = AlertDialog.Builder(activity)
+                    .setTitle(title).setMessage(text)
+                    .setPositiveButton(primary) { _, _ -> if (cont.isActive) cont.resume(0) }
+                    .setNeutralButton(secondary) { _, _ -> if (cont.isActive) cont.resume(1) }
+                    .setNegativeButton(cancel) { _, _ -> if (cont.isActive) cont.resume(null) }
+                    .setOnCancelListener { if (cont.isActive) cont.resume(null) }
+                    .show()
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.requestFocus()
+                cont.invokeOnCancellation { dlg.dismiss() }
+            }
     }
 
     val speech = AndroidSpeech(activity, ::requestMicrophone)

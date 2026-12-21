@@ -596,7 +596,7 @@ object CommandParser {
             )
         }
 
-        val drafts = Speech.assemble(pieces(said), CORRECTION, ::build, ::startsWithVerb, { relativeRx.containsMatchIn(it) })
+        val drafts = Speech.assemble(pieces(said), CORRECTION, ::build, ::startsWithVerb, { relativeRx.containsMatchIn(it) }, day = { baseDay }, setDay = { baseDay = it })
         if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
         return InterpretResult(
             action = InterpretAction.Create,

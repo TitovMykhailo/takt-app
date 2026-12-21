@@ -125,4 +125,8 @@ val englishCorpus = listOf(
         "Tomorrow I need to call mum, no wait, tonight, also buy groceries and on Friday before lunch send the documents",
         "Call mum@0@19:00", "Buy groceries@0", "Send the documents@7",
     ),
+    c(
+        "Okay tomorrow I have a dentist at 10 then lunch with Sam at 1 and I need to finish the slides by 5, also call the bank, oh and gym if there's time",
+        "Dentist@1@10:00", "Lunch with Sam@1@13:00", "Finish the slides@1", "Call the bank@1", "Gym@1",
+    ),
 )

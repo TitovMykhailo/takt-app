@@ -67,7 +67,7 @@ import kotlinx.coroutines.delay
 /** State of the shared Compose alert (desktop, web, and the fallback everywhere). */
 @Stable
 class AlertState : AlertPresenter {
-    class Request(val title: String, val text: String, val confirm: String, val safe: String, val answer: CompletableDeferred<Boolean>)
+    class Request(val title: String, val text: String, val confirm: String, val safe: String, val answer: CompletableDeferred<Boolean>, val third: String? = null, val chosen: CompletableDeferred<Int?>? = null)
 
     var current by mutableStateOf<Request?>(null)
         private set
@@ -79,8 +79,24 @@ class AlertState : AlertPresenter {
         return try { r.answer.await() } finally { if (current === r) current = null }
     }
 
+    override suspend fun choose(title: String, text: String, primary: String, secondary: String, cancel: String): Int? {
+        current?.answer?.complete(false)
+        current?.chosen?.complete(null)
+        val chosen = CompletableDeferred<Int?>()
+        val r = Request(title, text, primary, cancel, CompletableDeferred(), third = secondary, chosen = chosen)
+        current = r
+        return try { chosen.await() } finally { if (current === r) current = null }
+    }
+
     fun answer(value: Boolean) {
         current?.answer?.complete(value)
+        current?.chosen?.complete(if (value) 0 else null)
+        current = null
+    }
+
+    fun pick(index: Int?) {
+        current?.chosen?.complete(index)
+        current?.answer?.complete(index == 0)
         current = null
     }
 }
@@ -115,8 +131,15 @@ fun AlertHost(state: AlertState) {
         ) {
             BasicText(r.title, style = TaktType.subhead.copy(textAlign = TextAlign.Center), modifier = Modifier.semantics { heading() })
             BasicText(r.text, style = TaktType.body.copy(color = c.muted, textAlign = TextAlign.Center), modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
-            PrimaryButton(r.confirm, { state.answer(true) }, radius = Radius.inner)
-            PrimaryButton(r.safe, { state.answer(false) }, style = ButtonStyle.White, radius = Radius.inner, modifier = Modifier.focusRequester(safeFocus))
+            if (r.third != null) {
+                // A choice: the safe way out is the main button and has focus; leaving things as they are is quieter.
+                PrimaryButton(r.confirm, { state.pick(0) }, radius = Radius.inner, modifier = Modifier.focusRequester(safeFocus))
+                PrimaryButton(r.third, { state.pick(1) }, style = ButtonStyle.White, radius = Radius.inner)
+                PrimaryButton(r.safe, { state.pick(null) }, style = ButtonStyle.White, radius = Radius.inner)
+            } else {
+                PrimaryButton(r.confirm, { state.answer(true) }, radius = Radius.inner)
+                PrimaryButton(r.safe, { state.answer(false) }, style = ButtonStyle.White, radius = Radius.inner, modifier = Modifier.focusRequester(safeFocus))
+            }
         }
     }
 }

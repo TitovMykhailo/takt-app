@@ -42,10 +42,26 @@ object Conflicts {
         else -> null
     }
 
-    /** «В 10:30–11:30 уже есть «Б». Сохранить всё равно?» for the alert; several pairs are listed. */
+    /** «В 10:30–11:30 уже есть «Б» — «А» наложится на него.» for the alert; several pairs are listed. */
     fun describe(pairs: List<Pair<TaktEvent, TaktEvent>>): String = pairs.singleOrNull()?.let { (a, b) ->
-        tr("В {0} уже есть «{1}». Сохранить «{2}» всё равно?", Ru.range(b), b.title, a.title)
-    } ?: (tr("Совпадают по времени: ") + pairs.joinToString(", ") { (a, b) -> tr("«{0}» и «{1}» ({2})", a.title, b.title, Ru.range(b)) } + tr(". Сохранить всё равно?"))
+        tr("В {0} уже есть «{1}» — «{2}» наложится на него.", Ru.range(b), b.title, a.title)
+    } ?: (tr("Совпадают по времени: ") + pairs.joinToString(", ") { (a, b) -> tr("«{0}» и «{1}» ({2})", a.title, b.title, Ru.range(b)) } + ".")
+
+    /**
+     * The nearest free start for [e] on its day, at or after the time asked (or before it when the evening is full),
+     * keeping [gap] minutes from [others]; null when the day has no room. Nothing else moves.
+     */
+    fun freeSlot(e: TaktEvent, others: List<TaktEvent>, gap: Int = 10, nowMinute: Int? = null): Int? {
+        val asked = e.startMinute ?: return null
+        val busy = others.filter { it.id != e.id && it.date == e.date && it.startMinute != null }
+        val p = LocalDayPlanner().propose(
+            app.takt.domain.contracts.PlanRequest(
+                e.date, busy, listOf(e.copy(startMinute = null)), 6 * 60, 23 * 60, gap, false, nowMinute = nowMinute,
+                notBefore = mapOf(e.id to asked - gap),
+            ),
+        )
+        return p.placed.firstOrNull()?.startMinute
+    }
 }
 
 /**
@@ -179,6 +195,15 @@ object Stats {
         }
         return n
     }
+
+    /**
+     * Days up to [today] with at least one done task, in all time. It only adds up: a week away takes nothing off,
+     * which is what Tik's rewards count (no streak to lose).
+     */
+    fun activeDays(events: List<TaktEvent>, today: LocalDate): Int = events.filter { it.done && it.date <= today }.map { it.date }.distinct().size
+
+    /** The last day before [today] with something done, or null. */
+    fun lastActiveBefore(events: List<TaktEvent>, today: LocalDate): LocalDate? = events.filter { it.done && it.date < today }.maxOfOrNull { it.date }
 
     /** The longest run up to [today], with the same rule: a single day off does not break it. */
     fun bestStreak(events: List<TaktEvent>, today: LocalDate): Int {
