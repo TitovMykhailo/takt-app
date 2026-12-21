@@ -992,5 +992,6 @@ internal object En {
         "Каждый вторник в 19 йога" to "Yoga every Tuesday at 7 pm",
         "Например: завтра в 10 стоматолог, купить хлеб, позвонить маме" to "For example: dentist tomorrow at 10, buy bread, call mum",
         "Изменить дело" to "Edit task",
+        "Вчера" to "Yesterday",
     )
 }

@@ -144,7 +144,9 @@ fun DayScreen(modifier: Modifier = Modifier) {
                     when {
                         day == m.today && name.isNotBlank() -> tr("Привет, {0}!", name)
                         day == m.today -> tr("Сегодня") + ", " + Ru.weekday(day).lowercase()
-                        else -> Ru.weekday(day) + ","
+                        day == Days.shift(m.today, 1) -> tr("Завтра") + ", " + Ru.weekday(day).lowercase()
+                        day == Days.shift(m.today, -1) -> tr("Вчера") + ", " + Ru.weekday(day).lowercase()
+                        else -> Ru.capitalize(Ru.weekday(day))
                     },
                     // ink2, not muted: the line sits on a chosen background as well.
                     style = TaktType.smallStrong.copy(color = c.ink2),

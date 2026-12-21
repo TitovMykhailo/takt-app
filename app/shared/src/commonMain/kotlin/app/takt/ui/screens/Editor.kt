@@ -376,7 +376,12 @@ fun DetailScreen(id: String, modifier: Modifier = Modifier, embedded: Boolean = 
                 QuickAction(TaktIcon.Upload, tr("Пригласить"), Modifier.weight(1f)) {
                     m.invite(e.id) { clip.setText(androidx.compose.ui.text.AnnotatedString(it)) }
                 }
-                QuickAction(TaktIcon.Sticker, tr("Стикеры"), Modifier.weight(1f)) { m.quickEdit(e.id, stickers = true) }
+                // The fourth action helps the schedule: a time for a task without one, focus on today's task.
+                when {
+                    e.startMinute == null && !e.done && e.date >= m.today -> QuickAction(TaktIcon.Plan, tr("Найти время"), Modifier.weight(1f)) { m.findTime(listOf(e.id)) }
+                    e.startMinute != null && !e.done && e.date == m.today -> QuickAction(TaktIcon.Time, tr("Фокус"), Modifier.weight(1f)) { m.openFocus(e.id, "focus") }
+                    else -> QuickAction(TaktIcon.Sticker, tr("Стикеры"), Modifier.weight(1f)) { m.quickEdit(e.id, stickers = true) }
+                }
             }
             m.services.systemCalendar?.takeUnless { m.data.value.settings.syncSystemCalendar && it.sync != null }?.let { sys ->
                 NavRow(TaktIcon.Calendar, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Добавить в {0}", sys.label), tr("В основной календарь телефона"), { m.addToSystemCalendar(e.id) })
