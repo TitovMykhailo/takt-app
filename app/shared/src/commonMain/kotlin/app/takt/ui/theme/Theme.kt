@@ -72,8 +72,11 @@ data class TaktColors(
     val contrastEdge: Color?,
     val placeholder: Color,
 ) {
-    /** Fill of an event tile. «Без цвета» is the card colour of the theme; pastels stay light in both themes. */
-    fun paint(c: EventColor): Color = if (c == EventColor.Gray) grayTile else Palette.fill(c)
+    /**
+     * Fill of an event tile. «Без цвета» is the card colour of the theme. In the dark theme the pastels are dimmed
+     * so a day of bright tiles does not glare at night; dark text on them still reads at 5.6:1 or more.
+     */
+    fun paint(c: EventColor): Color = if (c == EventColor.Gray) grayTile else if (dark) Palette.dim(c) else Palette.fill(c)
     /** Deep tone of the pictogram. */
     fun deep(c: EventColor): Color = if (c == EventColor.Gray) grayDeep else Palette.deep(c)
 }
@@ -98,6 +101,17 @@ object Palette {
         EventColor.Pink -> Color(0xFFFF9FD0)
         EventColor.Orange -> Color(0xFFFFA66E)
         EventColor.Aqua -> Color(0xFF8EE6DE)
+    }
+
+    /** The pastels for the dark theme: the same hue, about 15% less light. */
+    fun dim(c: EventColor): Color = when (c) {
+        EventColor.Gray -> Color(0xFF141B29)
+        EventColor.Yellow -> Color(0xFFD9B54F)
+        EventColor.Lime -> Color(0xFF9FCC5C)
+        EventColor.Sky -> Color(0xFF88A8DB)
+        EventColor.Pink -> Color(0xFFDB90B7)
+        EventColor.Orange -> Color(0xFFD98F60)
+        EventColor.Aqua -> Color(0xFF7AC6BF)
     }
 
     fun deep(c: EventColor): Color = when (c) {
@@ -139,7 +153,8 @@ fun lightColors(highContrast: Boolean = false) = TaktColors(
 
 fun darkColors(highContrast: Boolean = false) = TaktColors(
     dark = true,
-    bg = Color(0xFF0E131D), card = Color(0xFF172031), sunken = Color(0xFF121A28),
+    // Near black for OLED screens (true black makes scrolling smear); cards lift by lightness, not shadow.
+    bg = Color(0xFF05070C), card = Color(0xFF141B29), sunken = Color(0xFF0C111B),
     field = Color(0xFF0A0F18), fieldLine = Color(0xFF64748B), fieldHover = Color(0xFF94A3B8), fieldFocus = Color(0xFF121A28),
     ink = Color(0xFFF1F5F9), ink2 = Color(0xFFCBD5E1),
     muted = if (highContrast) Color(0xFFCBD5E1) else Color(0xFF94A3B8),
@@ -149,7 +164,7 @@ fun darkColors(highContrast: Boolean = false) = TaktColors(
     hair = if (highContrast) Color(0xFF64748B) else Color(0x2494A3B8),
     accent = Color(0xFF5B60E6), accentEdge = Color(0xFF3A3EB4), accentSoft = Color(0xFF252A55), accentText = Color(0xFFAEB2FF),
     ring = Color(0x527A7FFF), danger = Color(0xFFFF8FA3), duo = Color(0xFF3E4499),
-    grayTile = Color(0xFF172031), grayDeep = Color(0xFFCBD5E1),
+    grayTile = Color(0xFF141B29), grayDeep = Color(0xFFCBD5E1),
     segBg = Color(0xFF1B2537), segOn = Color(0xFF2A3650), switchOff = Color(0xFF64748B), markLine = Color(0xFF8291A6),
     secondaryEdge = Color(0xFF0A0F18),
     disabledFill = Color(0xFF33386B), disabledEdge = Color(0xFF23264A), disabledText = Color(0xFF8F94C8),

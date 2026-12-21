@@ -281,7 +281,7 @@ private fun ActionRow(mt: Meeting, a: String, modifier: Modifier = Modifier, und
     val done = a in mt.doneActions
     val ink by animateColorAsState(if (done) c.muted else c.ink, if (LocalTaktSettings.current.reduceMotion) snap() else tween(300), label = "action")
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        DoneCircle(done, gray = false, title = a, onToggle = { m.toggleAction(mt.id, a) })
+        DoneCircle(done, gray = true, title = a, onToggle = { m.toggleAction(mt.id, a) })
         Column(
             Modifier.weight(1f).then(if (onOpen != null) Modifier.clip(RoundedCornerShape(Radius.inner)).tactile(RoundedCornerShape(Radius.inner), label = tr("Открыть встречу"), scale = 1f, onClick = onOpen) else Modifier)
                 .padding(vertical = 4.dp, horizontal = 4.dp),

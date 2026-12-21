@@ -98,6 +98,17 @@ data class TaktEvent(
     val people: List<String> = emptyList(),
     /** The [Series] this event is one occurrence of; empty for a single event. */
     val seriesId: String = "",
+    /**
+     * A meeting or appointment at an agreed time («созвон с командой в 15», a doctor, a train): replanning the day
+     * never moves it. Tasks the person or the planner put somewhere are not fixed.
+     */
+    val fixed: Boolean = false,
+    /** «Если будет время»: planned last and the first to go when the day gets full. */
+    val optional: Boolean = false,
+    /** «Срочно», «важно»: planned first and never pushed to another day without asking. */
+    val important: Boolean = false,
+    /** «До пятницы»: the last day it may be done; replanning never moves it past this day. */
+    val deadline: LocalDate? = null,
 ) {
     val hasTime: Boolean get() = startMinute != null
     val endMinute: Int? get() = startMinute?.plus(durationMin)
@@ -152,6 +163,35 @@ data class UserSettings(
     val goodMoments: Int = 0,
     /** A cloud model the person connected with their own key; asked only when the rules (and Apple's model) cannot help. */
     val cloud: CloudAi = CloudAi(),
+    /** How the app is used, counted on this device only (see [Usage]); off with [countUsage]. */
+    val usage: Usage = Usage(),
+    val countUsage: Boolean = true,
+)
+
+/**
+ * Private usage numbers: counts and days, never a word of what was said or planned. They stay on this device:
+ * not in iCloud, not in a backup, not sent anywhere (the app has no analytics service at all). The person sees
+ * every number in «Статистика» and can switch counting off, which also clears them.
+ */
+@Serializable
+data class Usage(
+    /** Epoch seconds of the first launch that counted. */
+    val firstAt: Long = 0,
+    /** Days (epoch days) the app was opened, at most the last 400. */
+    val days: List<Int> = emptyList(),
+    /** Seconds from the first launch to the first saved plan; null until then. */
+    val firstPlanSeconds: Long? = null,
+    val onboarding: String = "",
+    val phrases: Int = 0,
+    val plansSaved: Int = 0,
+    /** A task in the review was edited or removed before saving: the recognition got something wrong. */
+    val corrections: Int = 0,
+    /** The app asked «утром или вечером?». */
+    val timeQuestions: Int = 0,
+    val replansShown: Int = 0,
+    val replansApplied: Int = 0,
+    val undos: Int = 0,
+    val voiceErrors: Int = 0,
 )
 
 /**
@@ -168,6 +208,8 @@ data class CloudAi(
     /** Only for `custom`: an OpenAI-compatible chat/completions address. */
     val url: String = "",
     val enabled: Boolean = true,
+    /** Every phrase goes to the cloud model, not only the hard ones: more accurate, less private. Off by default. */
+    val everyPhrase: Boolean = false,
 )
 
 /** A sticker image a person added to the library; the bytes live in the blob store. */

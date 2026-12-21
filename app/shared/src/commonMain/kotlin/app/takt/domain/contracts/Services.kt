@@ -170,7 +170,7 @@ class PickedFile(val name: String, val mime: String, val bytes: ByteArray) {
     val size: Long get() = bytes.size.toLong()
 }
 
-enum class PickKind { Photo, PhotosAndVideos, StickerImage, Calendar, Audio }
+enum class PickKind { Photo, PhotosAndVideos, StickerImage, Calendar, Audio, Backup }
 
 /** System pickers, saving and opening. Every call starts from a tap. */
 interface PlatformFiles {

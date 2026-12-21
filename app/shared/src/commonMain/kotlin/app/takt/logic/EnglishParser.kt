@@ -2,6 +2,7 @@ package app.takt.logic
 
 import app.takt.domain.contracts.EditChange
 import app.takt.domain.contracts.EditKind
+import app.takt.domain.contracts.DayPart
 import app.takt.domain.contracts.EventDraft
 import app.takt.domain.contracts.EventSummary
 import app.takt.domain.contracts.InterpretAction
@@ -92,7 +93,7 @@ object EnglishParser {
     )
     /** A chunk after a comma that only adds to the one before: a colour, a length, «make it…». */
     private val addOnRx = Regex("""^(?:make it|colou?r it|paint it|highlight|mark it|in\s+(?:$colorWords)|for\s+(?:\d|an?\s|half|one|two|three)|lasting)\b""", opts)
-    private val verbs = "call|ring|phone|buy|go|head|pick up|pick|send|write|draft|edit|finish|start|clean|tidy|vacuum|mop|pay|renew|cancel|sign|submit|print|scan|post|mail|ship|book|reserve|email|text|message|ping|meet|visit|take|get|do|read|cook|bake|prep|pack|unpack|walk|jog|run|swim|stretch|meditate|nap|shower|wash|iron|fold|hang|sort|file|organise|organize|fix|repair|replace|change|exchange|order|check|review|update|install|charge|prepare|plan|study|learn|revise|practice|practise|rehearse|work on|reply|answer|ask|bring|return|drop off|collect|fetch|grab|make|see|watch|listen|record|feed|water|apply|register|sign up|research|declutter|wrap|shave|brush"
+    private val verbs = "call|ring|phone|buy|go|head|pick up|pick|send|write|draft|edit|finish|start|clean|tidy|vacuum|mop|pay|renew|cancel|sign|submit|print|scan|post|mail|ship|book|reserve|email|text|message|ping|meet|visit|take|get|do|read|cook|bake|prep|pack|unpack|walk|jog|run|swim|stretch|meditate|nap|shower|wash|iron|fold|hang|sort|file|organise|organize|fix|repair|replace|change|exchange|order|check|review|update|install|charge|prepare|plan|study|learn|revise|practice|practise|rehearse|work on|reply|answer|ask|bring|return|drop off|collect|fetch|grab|make|see|watch|listen|record|feed|water|apply|register|sign up|research|declutter|wrap|shave|brush|help|hit|swing by|put|catch|hand in|give|decorate|hoover|empty|bathe|sweep|dust|bin|top up"
     private val andVerbRx = Regex(""",?\s+(?:and|then)\s+(?=(?:(?:in\s+the\s+(?:morning|afternoon|evening)|tonight|tomorrow|later)\s+)?(?:(?:i\s+(?:need|have|got|want)\s+to|i'?ll|i\s+should|i\s+must|need\s+to|have\s+to)\s+)?(?:$verbs)\b)""", opts)
     private val numberComma = Regex("""(\d),(\d)""")
 
@@ -105,12 +106,12 @@ object EnglishParser {
             for (c in chunks) {
                 val prev = merged.lastOrNull()
                 // «buy bread, milk and eggs»: a short chunk without a verb, time or day continues the list.
-                val listItem = prev != null && startsWithVerb(prev) && !startsWithVerb(c) && Regex("""[\p{L}']+""").findAll(c).count() <= 3 &&
+                val listItem = prev != null && !c.startsWith(Flow.AFTER) && startsWithVerb(prev) && !startsWithVerb(c) && Regex("""[\p{L}']+""").findAll(c).count() <= 3 &&
                     clockRx.find(c) == null && !dayRx.containsMatchIn(c) && !c.contains(CORRECTION) && !c.contains(OPTIONAL) &&
                     !Regex("""^(?:it|that|this|i|after)\b""", opts).containsMatchIn(c)
                 if (prev != null && (addOnRx.containsMatchIn(c) || listItem)) merged[merged.size - 1] = prev + ", " + c else merged += c
             }
-            merged.forEach { m -> out += m.split(andVerbRx).map { it.trim() }.filter { it.isNotEmpty() } }
+            merged.forEach { m -> out += m.split(andVerbRx).map { it.trim() }.filter { it.isNotEmpty() }.mapIndexed { i, x -> if (i > 0) Flow.WITH + " " + x else x } }
         }
         return out
     }
@@ -120,8 +121,12 @@ object EnglishParser {
     private val spaces = Regex("""\s+""")
 
     /** True for a phrase in Latin letters: the English rules take it. */
-    fun handles(phrase: String): Boolean =
-        phrase.any { it in 'a'..'z' || it in 'A'..'Z' } && phrase.none { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' }
+    fun handles(phrase: String): Boolean {
+        // «buy продукти and call мама tonight»: mostly English words with a few others are still English.
+        val ws = Regex("""\p{L}+""").findAll(phrase).map { it.value }.toList()
+        val latin = ws.count { w -> w.all { it in 'a'..'z' || it in 'A'..'Z' } }
+        return latin > 0 && latin * 2 > ws.size
+    }
 
     private fun num(s: String): Double {
         val w = s.lowercase()
@@ -166,22 +171,23 @@ object EnglishParser {
         }
     }
 
-    internal fun clock(s: String): Pair<String, Int?> {
+    internal fun clock(s: String): CommandParser.Clock {
         val m = clockRx.find(s)
         if (m == null) {
-            // «in the evening» alone: a usual time of that part of the day.
-            val p = partOfDayRx.find(s) ?: return s to null
-            val minute = when (p.value.lowercase().removePrefix("in the ")) {
-                "morning" -> 9 * 60
-                "afternoon" -> 14 * 60
-                "evening" -> 19 * 60
-                else -> 21 * 60
+            // «in the evening» alone: a part of the day, not a clock time; its usual time is only a suggestion.
+            val p = partOfDayRx.find(s) ?: return CommandParser.Clock(s, null)
+            val part = when (p.value.lowercase().removePrefix("in the ")) {
+                "morning" -> DayPart.Morning
+                "afternoon" -> DayPart.Afternoon
+                "evening" -> DayPart.Evening
+                else -> DayPart.Night
             }
-            return without(s, p) to minute
+            return CommandParser.Clock(without(s, p), part.usual, part)
         }
         val g = m.groupValues
         var h: Int
         var mm = 0
+        var bare = false
         when {
             g[1].isNotEmpty() -> {
                 h = g[1].toInt() % 12; mm = g[2].ifEmpty { "0" }.toInt()
@@ -189,10 +195,9 @@ object EnglishParser {
             }
             g[4].isNotEmpty() -> {
                 h = num(g[4]).toInt(); mm = g[5].ifEmpty { "0" }.toInt()
-                // «at 3» means the afternoon: nobody books a meeting at three at night.
-                if (h in 1..5) h += 12
+                bare = true
             }
-            g[6].isNotEmpty() -> { h = g[6].toInt(); mm = g[7].toInt() }
+            g[6].isNotEmpty() -> { h = g[6].toInt(); mm = g[7].toInt(); bare = !g[6].startsWith("0") }
             else -> h = if (g[8].lowercase() == "midnight") 0 else 12
         }
         var rest = without(s, m)
@@ -202,7 +207,13 @@ object EnglishParser {
         }
         if (part.isNotEmpty() && part != "in the morning" && h in 1..11) h += 12
         if (part == "in the morning" && h == 12) h = 0
-        return rest to (if (h in 0..23 && mm in 0..59) h * 60 + mm else null)
+        if (h !in 0..23 || mm !in 0..59) return CommandParser.Clock(rest, null)
+        // «at 3» is the afternoon, «at half past six» may be either: see [Halves.guess].
+        if (part.isEmpty() && bare) {
+            val g = Halves.guess(h, mm, s)
+            return CommandParser.Clock(rest, g.start, choices = g.choices, other = g.other)
+        }
+        return CommandParser.Clock(rest, h * 60 + mm)
     }
 
     private fun words(s: String): String = " " + Regex("""[^\p{L}\p{N}]+""").replace(s.lowercase(), " ").trim() + " "
@@ -256,7 +267,7 @@ object EnglishParser {
             var date: LocalDate? = null
             dayRx.find(dest)?.let { d -> date = day(d, r.today); dest = without(dest, d).trim() }
             if (Regex("""^\d""").containsMatchIn(dest) && !Regex("""[ap]m|:""", opts).containsMatchIn(dest)) dest = "at $dest"
-            val start = clock(dest).second
+            val start = clock(dest).start
             if (date == null && start == null) return none(tr("Скажи, на когда перенести: «Перенеси зарядку на завтра в 10»."))
             return edited(targets(m.groupValues[1], r)) { ids -> EditChange(ids, EditKind.Move, date = date, startMinute = start) }
         }
@@ -419,6 +430,16 @@ object EnglishParser {
                 return listOf(piece.substring(0, w.range.first)) + runOn(piece.substring(w.range.first))
             }
         }
+        // «clean the kitchen do the laundry»: a second verb after a few words starts a new task, unless it is a noun
+        // here («go for a run», «take the car in for a check»).
+        if (first != null && verbRx.matches(first)) {
+            val nouny = setOf("a", "an", "the", "my", "your", "his", "her", "our", "their", "for", "some", "of", "to", "and", "i", "we", "you", "it", "will", "can", "'ll", "please", "me", "this", "that", "no", "quick", "big", "little", "in", "on", "at", "by", "with")
+            for (i in 3 until ws.size) {
+                if (!verbRx.matches(ws[i].value)) continue
+                if (ws[i - 1].value.lowercase() in nouny || verbRx.matches(ws[i - 1].value)) continue
+                return listOf(piece.substring(0, ws[i].range.first)) + runOn(piece.substring(ws[i].range.first))
+            }
+        }
         val clocks = Regex(B + """at\s+\d{1,2}(?::\d{2})?(?:\s*[ap]m)?""" + E, opts).findAll(piece).toList()
         if (clocks.size >= 2) {
             val between = piece.substring(clocks[0].range.last + 1, clocks[1].range.first)
@@ -463,11 +484,18 @@ object EnglishParser {
         var baseDay = r.selectedDay
         var dayNamed = false
         val avoid = mutableSetOf<Int>()
-        val said = prepare(clean, r.today, avoid, r.nowMinute)
+        val said = prepare(Flow.enDates(Flow.en(clean), r.today), r.today, avoid, r.nowMinute)
+        var lastPart: DayPart? = null
 
         fun build(part: String): EventDraft {
-            var s = leadingJoin.replaceFirst(part.trim(), "")
+            var t0 = part.trim()
             var after = false
+            var with = false
+            while (t0.startsWith(Flow.AFTER) || t0.startsWith(Flow.WITH)) {
+                if (t0.startsWith(Flow.AFTER)) after = true else with = true
+                t0 = t0.drop(1).trimStart()
+            }
+            var s = leadingJoin.replaceFirst(t0, "")
             afterRx.find(s)?.let { after = true; s = without(s, it) }
             val optional = s.contains(OPTIONAL).also { s = s.replace(OPTIONAL, " ") }
             var important = false
@@ -475,7 +503,13 @@ object EnglishParser {
             var deadline: LocalDate? = null
             var deadlineMinute: Int? = null
             byDayRx.find(s)?.let { m -> deadline = deadlineDay(m, r.today); s = without(s, m) }
-            byTimeRx.find(s)?.let { m -> deadlineMinute = deadlineTime(m); s = without(s, m) }
+            var endOfDay = false
+            byTimeRx.find(s)?.let { m ->
+                deadlineMinute = deadlineTime(m)
+                // «до конца дня», «by end of day»: the day itself is the deadline.
+                endOfDay = Regex("""(?i)(конц\p{L}*\s+дня|кінц\p{L}*\s+дня|end\s+of\s+(?:the\s+)?day|eod)""").containsMatchIn(m.value)
+                s = without(s, m)
+            }
             val rm = repeatRx.find(s)
             val repeat = rm?.let(::repeatOf)
             s = without(s, rm)
@@ -497,7 +531,10 @@ object EnglishParser {
                 }
                 if (minutes in 1..1440) { dur = minutes; named = true; s = without(s, m) }
             }
-            val (rest, start) = clock(s)
+            var clk = clock(s)
+            if (with && clk.start == null) lastPart?.let { p -> clk = clk.copy(start = p.usual, part = p) }
+            lastPart = if (clk.start == null) lastPart else clk.part
+            val rest = clk.text
             // Commas inside a title stay («Buy bread, milk and eggs»).
             var title = Regex("""\s*,[\s,]*""").replace(Regex("""[.\s]+""").replace(leadingVerb.replaceFirst(rest.trim(), ""), " "), ", ").trim(' ', ',')
                 .replace(Regex("""^(?:at|on|in|for)\s+|\s+(?:at|on|in|for)$""", opts), "").trim()
@@ -507,18 +544,21 @@ object EnglishParser {
             if (aside.matches(title)) title = ""
             var date = if (repeat == null) baseDay else Recurrence.first(repeat, if (dayNamed) baseDay else maxOf(r.today, r.selectedDay))
             while (repeat == null && date.dayOfWeek.ordinal + 1 in avoid && avoid.size < 7) date = Days.shift(date, 1)
+            val (start, choices) = Halves.settle(clk.start, clk.choices, clk.other, date, r)
             return EventDraft(
                 title = title.replaceFirstChar { it.uppercase() },
                 date = date,
                 repeat = repeat,
                 startMinute = start,
+                part = clk.part,
+                timeChoices = choices,
                 durationMin = dur,
                 color = color,
                 symbol = if (important) EventSymbol.Bolt else guessSymbol(title),
                 durationNamed = named,
                 dayNamed = dayNamed,
                 after = after,
-                deadline = deadline?.takeIf { it > date },
+                deadline = deadline?.takeIf { it >= date } ?: (if (endOfDay) date else null),
                 deadlineMinute = deadlineMinute,
                 important = important,
                 optional = optional,
@@ -527,7 +567,8 @@ object EnglishParser {
 
         val drafts = Speech.assemble(pieces(said).flatMap(::runOn), CORRECTION, ::build, ::startsWithVerb, { dayRx.containsMatchIn(it) }, prepareFix = { fix ->
             // «Yoga at 7 pm, actually 8»: a bare number corrects the time.
-            if (Regex("""^\s*\d{1,2}(?::\d{2})?\s*$""").matches(fix)) "at ${fix.trim()}" else fix
+            val f = Regex("""^\s*(?:make\s+(?:it|that)|let'?s\s+say|say|rather|more\s+like)\s+""", opts).replace(fix, "")
+            if (Regex("""^\s*(?:\d{1,2}(?::\d{2})?|$spoken)(?:\s*(?:[ap]m|o'?clock|in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight))?\s*$""", opts).matches(f)) "at ${f.trim()}" else f
         }, day = { baseDay }, setDay = { baseDay = it }).map { d -> d.copy(title = leadArticle.replaceFirst(d.title, "").replaceFirstChar { it.uppercase() }) }
         if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
         return InterpretResult(

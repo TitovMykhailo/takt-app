@@ -82,7 +82,7 @@ private fun Swatch(col: EventColor, on: Boolean, min: Dp, modifier: Modifier, on
             Modifier.size(d)
                 .then(if (on) Modifier.border(3.dp, c.accent, CircleShape).padding(5.dp) else Modifier)
                 .clip(CircleShape)
-                .background(if (col == EventColor.Gray) c.sunken else Palette.fill(col))
+                .background(if (col == EventColor.Gray) c.sunken else c.paint(col))
                 .border(1.dp, if (col == EventColor.Gray) c.fieldLine else Color(0x140F172A), CircleShape),
             contentAlignment = Alignment.Center,
         ) { if (on) Icon(TaktIcon.Tick, if (col == EventColor.Gray) c.ink else Palette.onPaint, 16.dp, strokeWidth = 3f) }
@@ -118,7 +118,7 @@ fun SymbolGrid(selected: EventSymbol, onSelect: (EventSymbol) -> Unit, modifier:
 @Composable
 fun Swatch(color: EventColor, size: Dp = 24.dp) {
     val c = LocalTaktColors.current
-    Box(Modifier.size(size).clip(CircleShape).background(if (color == EventColor.Gray) c.sunken else Palette.fill(color)).border(1.dp, c.fieldLine, CircleShape))
+    Box(Modifier.size(size).clip(CircleShape).background(if (color == EventColor.Gray) c.sunken else c.paint(color)).border(1.dp, c.fieldLine, CircleShape))
 }
 
 /** Grid of event tiles: 2 columns on phones, 3 on wide content. */

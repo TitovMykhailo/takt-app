@@ -6,7 +6,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// System pickers, the share sheet and Quick Look. kind: 0 photo (camera or library), 1 photos and videos,
-/// 2 sticker image, 3 calendar (.ics).
+/// 2 sticker image, 3 calendar (.ics), 4 audio, 5 backup (.json).
 final class FilesBridge: NSObject, IosFilesBridge, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate,
     UINavigationControllerDelegate, UIDocumentPickerDelegate, QLPreviewControllerDataSource {
 
@@ -31,6 +31,13 @@ final class FilesBridge: NSObject, IosFilesBridge, PHPickerViewControllerDelegat
             present(sheet)
         case 1: presentPhotoPicker(filter: .any(of: [.images, .videos]), limit: multiple ? 20 : 1)
         case 2: presentPhotoPicker(filter: .images, limit: 1)
+        case 5:
+            // A Takt backup (.json) saved to Files.
+            audioPick = false
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json, .data], asCopy: true)
+            picker.allowsMultipleSelection = false
+            picker.delegate = self
+            present(picker)
         case 4:
             // Voice memos, Telegram audio saved to Files, any recording.
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.audio, .mpeg4Audio, .mp3, .wav, .aiff, .movie], asCopy: true)

@@ -80,6 +80,11 @@ fun EditorScreen() {
             },
             { RepeatChooser(d) },
         ))
+        // How the day may treat it when plans change («я задерживаюсь», «перенеси необязательное»).
+        FormGroup(rows = listOfNotNull<@Composable () -> Unit>(
+            if (!d.flexible) ({ SwitchRow(tr("Не двигать при перестройке дня"), e.fixed, { v -> m.updateDraftEvent { it.copy(fixed = v) } }, flat = true) }) else null,
+            { SwitchRow(tr("Если будет время"), e.optional, { v -> m.updateDraftEvent { it.copy(optional = v) } }, flat = true) },
+        ))
         ColorPicker(e.color, { col -> m.updateDraftEvent { it.copy(color = col) } })
         val people by m.data.collectAsState()
         PeopleChooser(e.people, people.people, m::toggleDraftPerson, m::addDraftPerson)

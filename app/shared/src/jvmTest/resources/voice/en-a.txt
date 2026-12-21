@@ -1,0 +1,416 @@
+## en-a-001 ordinary relative
+> call mom tomorrow at 6 pm
+task: Call mom | day=1; time=18:00
+
+## en-a-002 ordinary
+> dentist on monday at 9:30 am
+task: Dentist / Dentist appointment | day=3; time=09:30
+
+## en-a-003 ordinary
+> buy milk eggs and bread on the way home
+task: Buy milk, eggs and bread / Buy milk eggs and bread / Buy groceries | day=0
+
+## en-a-004 ordinary duration
+> gym tonight for an hour
+task: Gym / Go to the gym | day=0; time=evening; dur=60
+
+## en-a-005 ordinary deadline
+> remind me to pay the electricity bill by wednesday
+task: Pay the electricity bill | by=5
+
+## en-a-006 ordinary repeat
+> team standup every weekday at 9 15
+task: Team standup / Standup | repeat=weekdays; time=09:15
+
+## en-a-007 ordinary
+> pick up the kids from school at half past three
+task: Pick up the kids from school / Pick up the kids | day=0; time=15:30
+
+## en-a-008 ordinary
+> haircut saturday at 11 a.m.
+task: Haircut | day=1; time=11:00
+
+## en-a-009 ordinary deadline priority
+> finish the quarterly report by monday it's urgent
+task: Finish the quarterly report | by=3; important
+
+## en-a-010 ordinary multi relation
+> tomorrow morning go for a run and then shower and have breakfast with anna
+task: Go for a run / Run | day=1; time=morning
+task: Shower / Take a shower | day=1; after
+task: Have breakfast with Anna / Breakfast with Anna | day=1; after
+
+## en-a-011 ordinary repeat
+> water the plants every sunday
+task: Water the plants | day=2; repeat=weekly:sun
+
+## en-a-012 ordinary
+> doctor's appointment on the twenty second at 2 30
+task: Doctor's appointment / Doctor | day=4; time=14:30
+
+## en-a-013 ordinary duration
+> study for the chemistry exam for two hours this afternoon
+task: Study for the chemistry exam | day=0; time=afternoon; dur=120
+
+## en-a-014 ordinary
+> send the invoice to the client today
+task: Send the invoice to the client | day=0; time=-
+
+## en-a-015 ordinary
+> lunch with sarah at noon on tuesday
+task: Lunch with Sarah | day=4; time=12:00
+
+## en-a-016 ordinary repeat
+> walk the dog at 7 a.m. every day
+task: Walk the dog | repeat=daily; time=07:00
+
+## en-a-017 ordinary deadline
+> book flights home for christmas by wednesday
+task: Book flights home for Christmas / Book flights home | by=5
+
+## en-a-018 ordinary
+> call the plumber first thing monday morning
+task: Call the plumber | day=3; time=morning
+
+## en-a-019 ordinary duration
+> yoga class thursday 6 pm 45 minutes
+task: Yoga class / Yoga | day=6; time=18:00; dur=45
+
+## en-a-020 ordinary
+> grab a coffee with mike after work today
+task: Coffee with Mike / Grab a coffee with Mike | day=0; time=evening
+
+## en-a-021 ordinary repeat
+> take my vitamins every morning
+task: Take my vitamins / Take vitamins | repeat=daily; time=morning
+
+## en-a-022 ordinary relative
+> renew my passport next week if i have time
+task: Renew my passport / Renew passport | day=3-9; optional
+
+## en-a-023 ordinary
+> parent teacher meeting on wednesday at four
+task: Parent-teacher meeting / Parent teacher meeting | day=5; time=16:00
+
+## en-a-024 ordinary multi
+> i need to clean the kitchen do the laundry and vacuum the living room this weekend
+task: Clean the kitchen | day=1-2
+task: Do the laundry | day=1-2
+task: Vacuum the living room | day=1-2
+
+## en-a-025 ordinary relative
+> piano lesson in two days at 5 pm
+task: Piano lesson | day=2; time=17:00
+
+## en-a-026 ordinary
+> call grandma on christmas day
+task: Call grandma | day=7; time=-
+
+## en-a-027 ordinary deadline
+> submit the expense report by end of day
+task: Submit the expense report | day=0; by=0
+
+## en-a-028 ordinary
+> dinner with the parents tomorrow at 7
+task: Dinner with the parents / Dinner with parents | day=1; time=19:00
+
+## en-a-029 ordinary duration
+> reply to emails for 30 minutes after lunch
+task: Reply to emails / Answer emails | day=0; time=afternoon; dur=30
+
+## en-a-030 ordinary
+> get the car serviced on monday morning
+task: Get the car serviced / Car service | day=3; time=morning
+
+## en-a-031 ordinary repeat
+> pay rent on the first of every month
+task: Pay rent | day=14; repeat=monthly
+
+## en-a-032 ordinary deadline
+> buy mum a birthday present by tuesday
+task: Buy mum a birthday present / Buy a birthday present for mum | by=4
+
+## en-a-033 ordinary
+> meeting with the design team at 11
+task: Meeting with the design team | day=0; time=11:00
+
+## en-a-034 ordinary relative
+> in an hour remind me to take the chicken out of the freezer
+task: Take the chicken out of the freezer | day=0; time=11:00
+
+## en-a-035 ordinary
+> pick up the dry cleaning on saturday afternoon
+task: Pick up the dry cleaning | day=1; time=afternoon
+
+## en-a-036 ordinary repeat duration
+> read for 20 minutes before bed every night
+task: Read | repeat=daily; time=night; dur=20
+
+## en-a-037 ordinary
+> physio on tuesday at 10 15
+task: Physio / Physio appointment / Physiotherapy | day=4; time=10:15
+
+## en-a-038 ordinary multi relation
+> tomorrow at nine dentist then pharmacy
+task: Dentist | day=1; time=09:00
+task: Pharmacy / Go to the pharmacy | day=1; after
+
+## en-a-039 ordinary duration
+> prepare slides for the presentation two hours on monday
+task: Prepare slides for the presentation / Prepare presentation slides | day=3; dur=120
+
+## en-a-040 ordinary
+> call the bank about the mortgage at 2 pm
+task: Call the bank about the mortgage / Call the bank | day=0; time=14:00
+
+## en-a-041 ordinary duration
+> swimming on sunday morning for an hour
+task: Swimming / Go swimming | day=2; time=morning; dur=60
+
+## en-a-042 ordinary
+> don't forget to put the bins out tonight
+task: Put the bins out / Take the bins out | day=0; time=evening
+
+## en-a-043 ordinary deadline
+> write the essay intro by thursday if possible
+task: Write the essay intro / Write the essay introduction | by=6; optional
+
+## en-a-044 ordinary
+> vet appointment for the cat on wednesday at 3 30 pm
+task: Vet appointment for the cat / Take the cat to the vet | day=5; time=15:30
+
+## en-a-045 ordinary repeat
+> spanish lesson every monday and wednesday at 6 p.m.
+task: Spanish lesson | day=3; time=18:00; repeat=weekly:mon,wed
+
+## en-a-046 ordinary
+> clean out the garage on the weekend
+task: Clean out the garage | day=1-2
+
+## en-a-047 ordinary priority
+> call the insurance company tomorrow it's important
+task: Call the insurance company | day=1; important
+
+## en-a-048 ordinary
+> go grocery shopping after work
+task: Go grocery shopping / Grocery shopping | day=0; time=evening
+
+## en-a-049 ordinary multi
+> at 10 30 call with the supplier and at 12 review the contract
+task: Call with the supplier / Call the supplier | day=0; time=10:30
+task: Review the contract | day=0; time=12:00
+
+## en-a-050 ordinary repeat duration
+> meditate for ten minutes every morning
+task: Meditate | repeat=daily; time=morning; dur=10
+
+## en-a-051 ordinary deadline
+> hand in the library books by the twenty third
+task: Return the library books / Hand in the library books | by=5
+
+## en-a-052 ordinary
+> movie night with the kids on saturday evening
+task: Movie night with the kids | day=1; time=evening
+
+## en-a-053 ordinary
+> fix the leaking tap in the bathroom this weekend if there's time
+task: Fix the leaking tap in the bathroom / Fix the bathroom tap | day=1-2; optional
+
+## en-a-054 ordinary
+> book a GP appointment on monday
+task: Book a GP appointment | day=3; time=-
+
+## en-a-055 ordinary repeat
+> take out the recycling every thursday
+task: Take out the recycling | day=6; repeat=weekly:thu
+
+## en-a-056 ordinary duration
+> one on one with my manager at 3 pm on monday for half an hour
+task: One-on-one with my manager / 1:1 with my manager | day=3; time=15:00; dur=30
+
+## en-a-057 ordinary
+> wrap the presents on christmas eve
+task: Wrap the presents | day=6
+
+## en-a-058 ordinary
+> football practice for the boys at 4 on saturday
+task: Football practice for the boys / Football practice | day=1; time=16:00
+
+## en-a-059 ordinary
+> order a new phone charger
+task: Order a new phone charger | day=0; time=-
+
+## en-a-060 ordinary multi
+> this evening cook dinner and help emma with her homework
+task: Cook dinner | day=0; time=evening
+task: Help Emma with her homework | day=0; time=evening
+
+## en-a-061 ordinary
+> job interview on the 28th at 11 am
+task: Job interview | day=10; time=11:00
+
+## en-a-062 ordinary
+> ring the electrician tomorrow afternoon
+task: Ring the electrician / Call the electrician | day=1; time=afternoon
+
+## en-a-063 ordinary
+> half past eight tomorrow morning the school run
+task: School run | day=1; time=08:30
+
+## en-a-064 ordinary relative
+> update my cv this week
+task: Update my CV / Update CV | day=0-2
+
+## en-a-065 ordinary
+> coffee with an old friend on sunday at 11
+task: Coffee with an old friend | day=2; time=11:00
+
+## en-a-066 ordinary duration
+> study maths for an hour and a half tonight
+task: Study maths | day=0; time=evening; dur=90
+
+## en-a-067 ordinary deadline priority
+> pay the credit card bill by the 22nd it's urgent
+task: Pay the credit card bill | by=4; important
+
+## en-a-068 ordinary
+> new year's eve party at 9 pm
+task: New Year's Eve party | day=13; time=21:00
+
+## en-a-069 ordinary
+> pick up the parcel from the post office on monday
+task: Pick up the parcel from the post office / Pick up the parcel | day=3
+
+## en-a-070 ordinary duration
+> evening walk with the dog for 40 minutes
+task: Walk the dog / Evening walk with the dog | day=0; time=evening; dur=40
+
+## en-a-071 hard stream filler multi relation
+> um so tomorrow i gotta like take the car in at eight then um grab groceries call the landlord about the heating you know pick up jake at three and then i dunno maybe hit the gym in the evening so yeah
+task: Take the car in | day=1; time=08:00
+task: Grab groceries / Buy groceries | day=1; after
+task: Call the landlord about the heating | day=1
+task: Pick up Jake | day=1; time=15:00
+task: Gym / Go to the gym / Hit the gym | day=1; time=evening
+
+## en-a-072 hard correction
+> meeting with the accountant on friday no wait saturday at ten
+task: Meeting with the accountant | day=1; time=10:00
+
+## en-a-073 hard correction
+> call dad at five actually make it six in the evening
+task: Call dad | day=0; time=18:00
+
+## en-a-074 hard negation
+> dentist not wednesday thursday at 2
+task: Dentist | day=6; time=14:00
+
+## en-a-075 hard asr
+> by milk and bread too loaves
+task: Buy milk and bread / Buy milk and two loaves of bread | day=0; time=-
+
+## en-a-076 hard asr
+> meeting at for thirty with the marketing team
+task: Meeting with the marketing team | day=0; time=16:30
+
+## en-a-077 hard ambiguous
+> call the gas man tomorrow at seven
+task: Call the gas man | day=1; time=ask:07:00/19:00
+
+## en-a-078 hard ambiguous
+> pick up lena from the station sunday at 6
+task: Pick up Lena from the station / Pick up Lena | day=2; time=ask:06:00/18:00
+
+## en-a-079 hard relative
+> today at nine i have to call the hotel
+task: Call the hotel | day=0; time=21:00
+
+## en-a-080 hard mixed
+> zavtra at 10 meeting with oleg
+task: Meeting with Oleg | day=1; time=10:00
+
+## en-a-081 hard mixed multi
+> buy продукти and call мама tonight
+task: Buy groceries / Buy продукти | day=0
+task: Call mom / Call mum / Call мама | day=0; time=evening
+
+## en-a-082 hard incomplete filler
+> and the um the thing with the bank on monday you know the
+task: The thing with the bank / Bank | day=3
+
+## en-a-083 hard contradiction correction
+> gym at 7 am tomorrow wait tomorrow's sunday right no saturday ok so saturday
+task: Gym / Go to the gym | day=1; time=07:00
+
+## en-a-084 hard replan
+> i'm running about half an hour late
+intent: late 30
+
+## en-a-085 hard replan
+> push everything that's not important to tomorrow
+intent: postpone_optional 1
+
+## en-a-086 hard replan
+> clear two hours for me this afternoon
+intent: free 120 afternoon
+
+## en-a-087 hard replan colloquial
+> today's a write off i'm not getting anything done
+intent: give_up_today
+
+## en-a-088 hard replan
+> the meeting finished early
+intent: ended_early
+
+## en-a-089 hard replan
+> i need a quick 10 minute break
+intent: break 10
+
+## en-a-090 hard
+> never mind cancel that
+none
+
+## en-a-091 hard
+> what's the weather like today
+none
+
+## en-a-092 hard asr
+> uh hello testing testing one two three
+none
+
+## en-a-093 hard stream multi filler relation deadline
+> ok so monday is crazy um first at 8 drop the kids then at nine thirty the standup then i've got the client call at eleven lunch with priya at one and like at four the dentist and then i need to pick up the cake for jess before six
+task: Drop the kids off / Drop off the kids | day=3; time=08:00
+task: Standup | day=3; time=09:30
+task: Client call | day=3; time=11:00
+task: Lunch with Priya | day=3; time=13:00
+task: Dentist | day=3; time=16:00
+task: Pick up the cake for Jess | day=3; by_time=18:00; after
+
+## en-a-094 hard negation correction
+> dentist is not on monday it's tuesday morning
+task: Dentist | day=4; time=morning
+
+## en-a-095 hard asr
+> remind me to callthe vet atten tomorrow
+task: Call the vet | day=1; time=10:00
+
+## en-a-096 hard colloquial
+> gotta swing by tesco after work n grab some bits for tea
+task: Swing by Tesco / Go to Tesco / Grab some bits for tea | day=0; time=evening
+
+## en-a-097 hard repeat correction
+> bin day is every tuesday sorry every wednesday
+task: Bin day / Put the bins out | day=5; repeat=weekly:wed
+
+## en-a-098 hard duration correction
+> run for 30 no 45 minutes tomorrow morning
+task: Run / Go for a run | day=1; time=morning; dur=45
+
+## en-a-099 hard relative
+> in three days at 5 pm the haircut
+task: Haircut | day=3; time=17:00
+
+## en-a-100 hard deadline priority colloquial
+> the tax thing absolutely has to be done before new year
+task: Sort out the taxes / Do the taxes / The tax thing | by=13; important

@@ -28,7 +28,7 @@ import app.takt.ui.theme.TaktType
 @Composable
 fun Avatar(p: Person, size: Dp = 40.dp, ring: Color? = null, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(size).clip(CircleShape).background(Palette.fill(p.color))
+        modifier.size(size).clip(CircleShape).background(LocalTaktColors.current.paint(p.color))
             .then(if (ring != null) Modifier.border(2.dp, ring, CircleShape) else Modifier)
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,

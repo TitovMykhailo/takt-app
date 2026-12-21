@@ -99,7 +99,7 @@ val englishCorpus = listOf(
     // Colloquial parts of the day.
     c("This evening catch up with Ola", "Catch up with Ola@0@19:00"),
     c("First thing in the morning gym", "Gym@0@09:00"),
-    c("Later this afternoon pick up the order", "Pick up the order@0@14:00"),
+    c("Later this afternoon pick up the order", "Pick up the order@0@13:00"),
     c("After work buy groceries", "Buy groceries@0"),
     c("After lunch team sync", "Team sync@0"),
     c("Before bed read", "Read@0"),

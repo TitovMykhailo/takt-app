@@ -33,7 +33,16 @@ object Speech {
             // «Завтра позвонить маме, хотя нет, сегодня, …» moves the whole talk to today; «…, купить продукты, хотя нет,
             // в пятницу» moves only the groceries: the day was not said in that task, so the next ones keep theirs.
             if (kept != null && !namesDay(parts[0])) setDay?.invoke(kept)
-            carried?.let { p -> d = d.copy(startMinute = d.startMinute ?: p.startMinute, optional = d.optional || p.optional, important = d.important || p.important) }
+            carried?.let { p ->
+                val keep = d.startMinute != null
+                d = d.copy(
+                    startMinute = d.startMinute ?: p.startMinute,
+                    part = if (keep) d.part else p.part,
+                    timeChoices = if (keep) d.timeChoices else p.timeChoices,
+                    optional = d.optional || p.optional,
+                    important = d.important || p.important,
+                )
+            }
             carried = null
             if (d.title.isEmpty() && d.durationNamed && d.startMinute == null && built.isNotEmpty()) {
                 built[built.size - 1] = built.last().copy(durationMin = d.durationMin, durationNamed = true)
@@ -57,11 +66,14 @@ object Speech {
             else -> c.title
         }
         // «Yoga at 7 pm, actually 8»: the evening stays the evening.
-        val start = c.startMinute?.let { s -> if ((d.startMinute ?: 0) >= 720 && s in 360 until 720 && (d.startMinute ?: 0) - s > 360) s + 720 else s } ?: d.startMinute
+        val pm = c.startMinute?.let { s -> (d.startMinute ?: 0) >= 720 && s in 360 until 720 && (d.startMinute ?: 0) - s > 360 } == true
+        val start = c.startMinute?.let { s -> if (pm) s + 720 else s } ?: d.startMinute
         return d.copy(
             title = title,
             date = if (dayNamed) c.date else d.date,
             startMinute = start,
+            part = if (c.startMinute != null) c.part else d.part,
+            timeChoices = if (c.startMinute == null) d.timeChoices else if (pm) emptyList() else c.timeChoices,
             durationMin = if (c.durationNamed) c.durationMin else d.durationMin,
             durationNamed = d.durationNamed || c.durationNamed,
             dayNamed = d.dayNamed || dayNamed,

@@ -75,6 +75,25 @@ class ScreenshotTest {
 
     private fun AppModel.firstId(title: String) = data.value.events.first { it.title == title }.id
 
+    /** The key screens in both themes, side by side for the light/dark comparison (`tools` glue them into sheets). */
+    private val pairs: List<Triple<String, Boolean, (AppModel) -> Unit>> = listOf(
+        Triple("start", false) { m -> },
+        Triple("day", true) { m -> },
+        Triple("plan", false) { m -> m.start(typed = true); m.phrase = "Завтра стоматолог в 10, купить хлеб и позвонить маме"; m.parsePhrase(); Thread.sleep(300) },
+        Triple("choice", true) { m -> m.phrase = "Завтра позвонить Ире в половине седьмого"; m.parsePhrase(); Thread.sleep(300) },
+        Triple("replan", true) { m -> m.phrase = "Я задерживаюсь на час"; m.parsePhrase(); Thread.sleep(300) },
+        Triple("detail", true) { m -> m.openDetail(m.firstId("Планёрка"), "x") },
+        Triple("month", true) { m -> m.openMonth("month") },
+        Triple("inbox", true) { m -> m.nav.reset(Route.Inbox) },
+        Triple("focus", true) { m -> m.openFocus(m.firstId("Чтение"), "x") },
+        Triple("meeting", true) { m -> m.openExampleMeeting() },
+        Triple("editor", true) { m -> m.editEvent(m.firstId("Планёрка"), "x") },
+    )
+
+    @Test fun lightAndDark() = pairs.forEach { (name, demo, setup) ->
+        for (dark in listOf(false, true)) shoot("90-$name-${if (dark) "dark" else "light"}", phone = true, dark = dark, demo = demo, at = 9 to 20, setup = setup)
+    }
+
     @Test fun start() = shoot("01-start", demo = false)
     @Test fun startPhone() = shoot("01-start-phone", demo = false, phone = true)
     @Test fun inbox() = shoot("41-inbox", phone = true) { m -> m.phrase = "Завтра купить молоко. Позвонить маме"; m.parsePhrase(); Thread.sleep(300); m.keepUntimed(); m.acceptReview(); Thread.sleep(300); m.nav.reset(Route.Inbox) }

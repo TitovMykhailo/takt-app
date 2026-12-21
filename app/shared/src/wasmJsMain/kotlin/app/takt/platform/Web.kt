@@ -172,6 +172,7 @@ object WebFiles : PlatformFiles {
             PickKind.StickerImage -> "image/png,image/jpeg,image/webp"
             PickKind.Calendar -> ".ics,text/calendar"
             PickKind.Audio -> "audio/*"
+            PickKind.Backup -> ".json,application/json"
         }
         val arr = pickFiles(accept, multiple, kind == PickKind.Photo).await<JsArray<JsAny>>()
         return (0 until arr.length).mapNotNull { arr[it] }.map { o ->
@@ -199,6 +200,9 @@ private fun ocrRun(data: Int8Array, mime: String, onProgress: (Int) -> Unit): Pr
     if (!window.Tesseract) await new Promise((ok, bad) => {
       const s = document.createElement('script');
       s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      // The exact file of the npm release: a changed copy on the CDN is refused by the browser.
+      s.integrity = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
+      s.crossOrigin = 'anonymous';
       s.onload = ok; s.onerror = bad; document.head.appendChild(s);
     });
     const r = await Tesseract.recognize(new Blob([data], { type: mime }), 'rus', {

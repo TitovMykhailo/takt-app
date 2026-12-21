@@ -32,6 +32,12 @@ data class ModelAnswer(
     val recolorColor: String = "",
     /** For `none`: a short question in Russian. */
     val question: String = "",
+    /** For `replan`: late, break, postpone_optional, give_up_today, ended_early or free. */
+    val replanKind: String = "",
+    /** For `replan`: minutes of the delay, break or free time; 0 when not said. */
+    val replanMinutes: Int = 0,
+    /** For `replan` free: morning, afternoon, evening or empty. */
+    val replanPart: String = "",
 )
 
 @Serializable
@@ -44,4 +50,16 @@ data class ModelEvent(
     /** Duration in minutes, 0 when not said. */
     val minutes: Int = 0,
     val color: String = "gray",
+    /** morning, afternoon, evening or night when only a part of the day was said; then start is empty. */
+    val part: String = "",
+    /** Both possible starts (`HH:MM`) when the hour could be morning or evening; then start is empty. */
+    val choices: List<String> = emptyList(),
+    /** `YYYY-MM-DD` of «до пятницы», or empty. */
+    val deadline: String = "",
+    /** `HH:MM` of «до 18:00», or empty. */
+    val deadlineTime: String = "",
+    val important: Boolean = false,
+    val optional: Boolean = false,
+    /** «потом», «после этого»: right after the event before it. */
+    val after: Boolean = false,
 )

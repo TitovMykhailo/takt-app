@@ -1,0 +1,255 @@
+## mx-c-001 ordinary mixed colloquial
+> завтра в десять треба заскочить к нотариусу
+task: Заскочить к нотариусу / К нотариусу / Нотариус | day=1; time=10:00
+
+## mx-c-002 ordinary mixed duration
+> в понедельник созвон в зуме в одиннадцать на полчаса
+task: Созвон в зуме / Колл в зуме | day=3; time=11:00; dur=30
+
+## mx-c-003 ordinary mixed
+> сьогодні ввечері купить хлеба и молока
+task: Купить хлеба и молока / Купить хлеб и молоко | day=0; time=evening
+
+## mx-c-004 ordinary mixed deadline
+> в среду дедлайн по отчёту надо сдать до шести вечера
+task: Сдать отчёт / Отчёт | by=5; by_time=18:00
+
+## mx-c-005 ordinary mixed multi relation relative
+> послезавтра зранку пробежка а потом позавтракать с Олей
+task: Пробежка | day=2; time=morning
+task: Позавтракать с Олей / Завтрак с Олей | day=2; after
+
+## mx-c-006 ordinary mixed repeat
+> каждый понедельник в девять стендап
+task: Стендап / Standup | day=3; time=09:00; repeat=weekly:mon
+
+## mx-c-007 ordinary mixed priority colloquial
+> завтра обязательно позвонить бабушке шоб не забыть
+task: Позвонить бабушке | day=1; time=-; important
+
+## mx-c-008 ordinary mixed
+> в четвер в три ревью кода с Димой
+task: Ревью кода с Димой / Код-ревью с Димой | day=6; time=15:00
+
+## mx-c-009 ordinary mixed
+> сегодня в два часа апдейт для клиента скинуть
+task: Скинуть апдейт клиенту / Отправить апдейт клиенту | day=0; time=14:00
+
+## mx-c-010 ordinary mixed
+> если будет время заехать в Епицентр за лампочками
+task: Заехать в Эпицентр за лампочками / Купить лампочки в Эпицентре | day=0; time=-; optional
+
+## mx-c-011 ordinary mixed
+> на вихідних помыть машину
+task: Помыть машину | day=1-2; time=-
+
+## mx-c-012 ordinary mixed
+> в суботу в двенадцать на день рождения к куму
+task: День рождения у кума / На день рождения к куму | day=1; time=12:00
+
+## mx-c-013 ordinary mixed relative
+> на наступному тижні записаться к стоматологу
+task: Записаться к стоматологу | day=3-9; time=-
+
+## mx-c-014 ordinary mixed repeat
+> щодня в восемь вечера выпить таблетки
+task: Выпить таблетки / Таблетки | day=0; time=20:00; repeat=daily
+
+## mx-c-015 ordinary mixed multi relation
+> в понедельник в десять мит с командой а после этого фидбек Марине написать
+task: Мит с командой / Митинг с командой / Встреча с командой | day=3; time=10:00
+task: Написать фидбек Марине | day=3; after
+
+## mx-c-016 ordinary mixed replan colloquial
+> я задерживаюсь на полчасика бо пробки жуткие
+intent: late 30
+
+## mx-c-017 ordinary mixed
+> ой всё отбой ничого не треба
+none
+
+## mx-c-018 ordinary mixed
+> завтра в девять утра зустріч з бухгалтером
+task: Зустріч з бухгалтером | day=1; time=09:00
+
+## mx-c-019 ordinary mixed
+> у вівторок треба забрать посилку на новій пошті
+task: Забрати посилку на Новій пошті / Забрати посилку | day=4; time=-
+
+## mx-c-020 ordinary mixed duration
+> сьогодні після обіда сходити в спортзал на часик
+task: Сходити в спортзал / Спортзал | day=0; time=afternoon; dur=60
+
+## mx-c-021 ordinary mixed deadline
+> в п'ятницю до обіда здати отчьот шефу
+task: Здати звіт шефу | by=7; by_time=13:00
+
+## mx-c-022 ordinary mixed repeat
+> щодня в сім утра зарядка
+task: Зарядка | time=07:00; repeat=daily
+
+## mx-c-023 ordinary mixed multi relation
+> в середу ввечері кіно з Сашком а потом зайти в магазин
+task: Кіно з Сашком / Піти в кіно з Сашком | day=5; time=evening
+task: Зайти в магазин | day=5; after
+
+## mx-c-024 ordinary mixed relative
+> нагадай мені післязавтра подзвонить сантехніку
+task: Подзвонити сантехніку | day=2; time=-
+
+## mx-c-025 ordinary mixed
+> по возможности сьогодні розібрати пошту
+task: Розібрати пошту | day=0; time=-; optional
+
+## mx-c-026 ordinary mixed
+> в понеділок в пів на першу обед з колегами
+task: Обід з колегами | day=3; time=12:30
+
+## mx-c-027 ordinary mixed priority deadline
+> терміново до понеділка оплатить комуналку
+task: Оплатити комуналку | by=3; important
+
+## mx-c-028 ordinary mixed replan
+> перенеси всё необов'язкове на завтра будь ласка
+intent: postpone_optional 1
+
+## mx-c-029 ordinary mixed multi relation
+> в суботу зранку на рынок а потім до мами в гості
+task: На ринок / Сходити на ринок | day=1; time=morning
+task: До мами в гості / Поїхати до мами | day=1; after
+
+## mx-c-030 ordinary mixed repeat
+> кожної середи о шостій вечора английский
+task: Англійська / Урок англійської | day=5; time=18:00; repeat=weekly:wed
+
+## mx-c-031 ordinary mixed
+> на вихідних треба поменять резину на машині
+task: Поміняти резину / Поміняти резину на машині | day=1-2; time=-
+
+## mx-c-032 ordinary mixed negation
+> ні нічого не записуй это я так
+none
+
+## mx-c-033 ordinary mixed
+> завтра в одиннадцать call с клиентом по проекту
+task: Call с клиентом по проекту / Колл с клиентом по проекту / Созвон с клиентом | day=1; time=11:00
+
+## mx-c-034 ordinary mixed multi relation
+> в понеділок о десятій standup а потім review пул реквестів
+task: Standup / Стендап | day=3; time=10:00
+task: Review пул-реквестів / Рев'ю пул-реквестів | day=3; after
+
+## mx-c-035 ordinary mixed deadline
+> в среду дедлайн по фиче надо зарелизить
+task: Зарелизить фичу / Релиз фичи | by=5
+
+## mx-c-036 ordinary mixed duration
+> сегодня в четыре sync с дизайнером на час
+task: Sync с дизайнером / Синк с дизайнером | day=0; time=16:00; dur=60
+
+## mx-c-037 ordinary mixed
+> в четвер ван он ван з менеджером о другій
+task: One-on-one з менеджером / Ван-он-ван з менеджером / Зустріч з менеджером | day=6; time=14:00
+
+## mx-c-038 ordinary mixed repeat
+> every friday at five weekly retro с командой
+task: Ретро с командой / Weekly retro с командой | time=17:00; repeat=weekly:fri
+
+## mx-c-039 ordinary mixed relative
+> послезавтра запушить апдейт на прод if I have time
+task: Запушить апдейт на прод | day=2; time=-; optional
+
+## mx-c-040 ordinary mixed replan
+> освободи мне два часа вечером нужно focus time
+intent: free 120 evening
+
+## mx-c-041 hard mixed correction colloquial
+> завтра в пять нет в шесть забрать малого с секции
+task: Забрать малого с секции / Забрать ребёнка с секции | day=1; time=18:00
+
+## mx-c-042 hard mixed asr
+> в понедельник в двенадцать созвон в зуб с подрядчиком
+task: Созвон в зуме с подрядчиком / Созвон с подрядчиком / Колл с подрядчиком | day=3; time=12:00
+
+## mx-c-043 hard mixed stream multi relation filler
+> так значит сегодня надо ещё заскочить в аптеку потом ну там забрать костюм из химчистки а вечером в семь ужин с Леной и шо ещё а да завтра утром позвонить в банк
+task: Заскочить в аптеку / Аптека | day=0; time=-
+task: Забрать костюм из химчистки | day=0; after
+task: Ужин с Леной | day=0; time=19:00
+task: Позвонить в банк | day=1; time=morning
+
+## mx-c-044 hard mixed ambiguous
+> в пятницу в полвосьмого забрать маму с вокзала
+task: Забрать маму с вокзала | day=7; time=ask:07:30/19:30
+
+## mx-c-045 hard mixed correction
+> в четверг ой нет в среду в два встреча с риелтором
+task: Встреча с риелтором | day=5; time=14:00
+
+## mx-c-046 hard mixed negation correction
+> завтра маникюр в одиннадцать а не в десять як я думала
+task: Маникюр | day=1; time=11:00
+
+## mx-c-047 hard mixed asr deadline
+> дедлайн по презентации к понедельнику ну то есть дет лайн короче к понедельнику до двенадцати
+task: Подготовить презентацию / Презентация | by=3; by_time=12:00
+
+## mx-c-048 hard mixed replan colloquial
+> всё капец сегодня ничо не успеваю день пропал бо машина зламалась
+intent: give_up_today
+
+## mx-c-049 hard mixed correction
+> у четвер ні стоп у п'ятницю о дев'ятій к врачу
+task: До лікаря / Візит до лікаря / К врачу | day=7; time=09:00
+
+## mx-c-050 hard mixed stream multi relation
+> значить так завтра зранку в спортзал потім треба заїхать на мийку а ввечері о восьмій день народження в Ігоря і ще в неділю нагадай подзвонити тьоті Галі
+task: Спортзал / Піти в спортзал | day=1; time=morning
+task: Заїхати на мийку / Помити машину | day=1; after
+task: День народження в Ігоря / День народження Ігоря | day=1; time=20:00
+task: Подзвонити тьоті Галі | day=2
+
+## mx-c-051 hard mixed ambiguous
+> в середу о пів на сьому забрать доньку з басейну
+task: Забрати доньку з басейну | day=5; time=ask:06:30/18:30
+
+## mx-c-052 hard mixed relative duration
+> через два дні о третій генеральна уборка на дві години
+task: Генеральне прибирання / Прибирання | day=2; time=15:00; dur=120
+
+## mx-c-053 hard mixed replan correction
+> я затримуюсь десь на годину ой ні на полтора часа
+intent: late 90
+
+## mx-c-054 hard mixed asr multi relation
+> завтра в десять стен дап then код ревью с Андреем
+task: Стендап / Standup | day=1; time=10:00
+task: Код-ревью с Андреем / Ревью кода с Андреем | day=1; after
+
+## mx-c-055 hard mixed asr multi relation
+> в понеділок об одинадцятій мітинг з інвесторами а після нього фало ап написати
+task: Мітинг з інвесторами / Зустріч з інвесторами | day=3; time=11:00
+task: Написати фоловап / Написати follow-up | day=3; after
+
+## mx-c-056 hard mixed multi relation
+> tomorrow at nine dentist а потом в офис на планинг
+task: Dentist / Стоматолог | day=1; time=09:00
+task: Планинг в офисе / Planning в офисе | day=1; after
+
+## mx-c-057 hard mixed correction
+> в четверг в три review дизайна no wait в четыре
+task: Ревью дизайна / Review дизайна | day=6; time=16:00
+
+## mx-c-058 hard mixed stream multi relation deadline priority
+> ок по плану сегодня в двенадцать колл с бэкендом потом апдейт в джиру закинуть и до шести надо фидбек по резюме кандидата отправить это срочно
+task: Колл с бэкендом / Созвон с бэкендом | day=0; time=12:00
+task: Закинуть апдейт в Джиру / Обновить задачи в Jira | day=0; after
+task: Отправить фидбек по резюме кандидата | day=0; by_time=18:00; important
+
+## mx-c-059 hard mixed repeat correction
+> каждый вторник и четверг в девять утра daily sync ну то есть не дейли а два раза в неделю
+task: Синк / Sync | day=4; time=09:00; repeat=weekly:tue,thu
+
+## mx-c-060 hard mixed replan
+> all right мне нужен брейк минут на двадцать
+intent: break 20

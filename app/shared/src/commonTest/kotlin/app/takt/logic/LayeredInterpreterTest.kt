@@ -16,11 +16,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LayeredInterpreterTest {
-    private class FakeModel(var reply: String?, var available: Boolean = true) : LanguageModel {
+    private class FakeModel(var reply: String?, var available: Boolean = true, val onDeviceModel: Boolean = true) : LanguageModel {
         var calls = 0
         var lastInstructions = ""
         override val name = "Тест"
-        override val onDevice = true
+        override val onDevice = onDeviceModel
         override fun availability() = if (available) Availability.Available else Availability.Unavailable("нет")
         override suspend fun answer(instructions: String, prompt: String): String {
             calls++
@@ -34,10 +34,27 @@ class LayeredInterpreterTest {
     private fun layered(m: FakeModel, on: Boolean = true) = LayeredInterpreter(LocalCommandInterpreter(), { listOf(m) }, { on })
 
     @Test
-    fun simplePhraseStaysWithRules() = runTest {
+    fun anOnDeviceModelIsAskedEveryPhraseButAnEmptyAnswerKeepsTheRules() = runTest {
         val m = FakeModel("""{"action":"none"}""")
         val r = layered(m).interpret(req("Завтра в 9 зарядка"))
+        assertEquals(1, m.calls)
+        assertNull(r.source)
+        assertEquals("Зарядка", r.drafts.single().title)
+    }
+
+    @Test
+    fun aCloudModelGetsOnlyHardPhrasesUnlessAllowed() = runTest {
+        val m = FakeModel("""{"action":"none"}""", onDeviceModel = false)
+        LayeredInterpreter(LocalCommandInterpreter(), { listOf(m) }, { true }).interpret(req("Завтра в 9 зарядка"))
         assertEquals(0, m.calls)
+        LayeredInterpreter(LocalCommandInterpreter(), { listOf(m) }, { true }, always = { true }).interpret(req("Завтра в 9 зарядка"))
+        assertEquals(1, m.calls)
+    }
+
+    @Test
+    fun aModelCannotInventATask() = runTest {
+        val m = FakeModel("""{"action":"create","events":[{"title":"Купить слона","date":"$today","start":"","minutes":0,"color":"gray"}]}""")
+        val r = layered(m).interpret(req("Завтра в 9 зарядка"))
         assertNull(r.source)
         assertEquals("Зарядка", r.drafts.single().title)
     }

@@ -37,6 +37,7 @@ import app.takt.logic.Meetings
 import app.takt.logic.Recurrence
 import app.takt.logic.StickerOps
 import app.takt.logic.Stats
+import app.takt.logic.UsageLog
 import app.takt.platform.PlatformServices
 import app.takt.ui.components.BlobImages
 import app.takt.ui.components.ToastState
@@ -87,6 +88,10 @@ data class ReviewItem(
     val notAfter: Int? = null,
     /** -1 «срочно» first, 1 «если будет время» last, 0 in the order said. */
     val rank: Int = 0,
+    /** «В половине седьмого»: the person picks 6:30 or 18:30 before saving; empty when the time is clear. */
+    val choices: List<Int> = emptyList(),
+    /** «Вечером»: only a part of the day was said; the time shown is a suggestion inside it. */
+    val part: app.takt.domain.contracts.DayPart? = null,
 )
 
 @Immutable
@@ -103,7 +108,10 @@ data class ReviewState(
     val newPeople: List<app.takt.domain.model.Person> = emptyList(),
     /** «Приглашение от …» */
     val from: String? = null,
+    /** «Я задерживаюсь на час»: the proposed change of the day. */
+    val replan: app.takt.logic.Replanner.Proposal? = null,
 ) {
+    val isReplan: Boolean get() = replan != null
     val isRecolor: Boolean get() = recolor.isNotEmpty()
     val isEdit: Boolean get() = edit != null && editTargets.isNotEmpty()
 }
@@ -125,6 +133,9 @@ data class PlanState(
 
 @Immutable
 data class ImportPreview(val events: List<TaktEvent>, val duplicates: Int, val skipped: Int)
+
+/** A backup picked to restore: what it holds, shown before anything is replaced. */
+class BackupPreview(val restored: app.takt.logic.Backup.Restored, val summary: String)
 
 class Photo(val bytes: ByteArray, val mime: String, val bitmap: ImageBitmap)
 
@@ -275,6 +286,8 @@ class AppModel(
 
     /** Right after the calendar loads: move the key to the Keychain, close the app if the lock is on. */
     fun afterLoad() {
+        count { UsageLog.opened(it, today.toEpochDays().toInt(), clock.now().epochSeconds) }
+        toast.undone = { count { it.copy(undos = it.undos + 1) } }
         pendingPhrase?.let { pendingPhrase = null; scope.launch { receivePhrase(it) } }
         pendingIcs?.let { pendingIcs = null; scope.launch { receiveIcs(it) } }
         pendingAudio?.let { pendingAudio = null; scope.launch { receiveAudio(it.first, it.second) } }
@@ -759,6 +772,7 @@ class AppModel(
 
     /** «Пропустить»: straight to the (empty) day. */
     fun skipStart() {
+        count { if (it.onboarding.isEmpty()) it.copy(onboarding = "skipped") else it }
         finishOnboarding()
         nav.reset(Route.Day)
     }
@@ -1793,6 +1807,7 @@ class AppModel(
     /** The pencil on «Проверь план»: the same editor, and «Готово» puts the changes back into the plan. */
     fun editReviewItem(i: Int) {
         val it = review.items.getOrNull(i) ?: return
+        count { u -> u.copy(corrections = u.corrections + 1) }
         draft = EditorDraft(
             event = it.event, isNew = true, title = it.title, date = it.date, start = it.start, duration = it.duration,
             flexible = it.start.isBlank(), note = it.event.note, repeat = it.repeat,
@@ -2027,6 +2042,7 @@ class AppModel(
         services.interpreter,
         { listOfNotNull(services.localModel, phoneModel, app.takt.logic.CloudModel(cloud(), services.http)) },
         { cal.settings.smartParsing },
+        always = { model -> model.onDevice || cloud().everyPhrase },
     )
     /** True while the phrase is being parsed (the model can take a few seconds). */
     var thinking by mutableStateOf(false)
@@ -2056,7 +2072,7 @@ class AppModel(
                     when (ev) {
                         is SpeechEvent.Partial -> phrase = (before + " " + ev.text).trim()
                         is SpeechEvent.Final -> { phrase = (before + " " + ev.text).trim(); heard = ev.text.isNotBlank() }
-                        is SpeechEvent.Failed -> { failed = true; voiceError = when (ev.error) {
+                        is SpeechEvent.Failed -> { failed = true; count { it.copy(voiceErrors = it.voiceErrors + 1) }; voiceError = when (ev.error) {
                             app.takt.domain.contracts.SpeechError.Denied -> tr("Без микрофона можно написать текстом. Включить его: Настройки → Такт → Микрофон.")
                             app.takt.domain.contracts.SpeechError.NoSpeech -> tr("Ничего не услышал. Скажи ещё раз или напиши текстом.")
                             else -> ev.error.message + tr(" Можно написать текстом.")
@@ -2140,6 +2156,10 @@ class AppModel(
             interpreter.lastProblem?.let { toast.show(tr("{0} Разобрал по правилам.", it)) }
             when (r.action) {
                 InterpretAction.None -> voiceError = r.clarifications.firstOrNull() ?: tr("Скажи или напиши, что нужно сделать.")
+                InterpretAction.Replan -> {
+                    val intent = r.replan ?: return@launch
+                    proposeReplan(intent)
+                }
                 InterpretAction.Recolor -> {
                     val change = r.recolor ?: return@launch
                     val ids = change.candidateIds.toSet()
@@ -2162,20 +2182,54 @@ class AppModel(
                 InterpretAction.Create -> {
                     review = ReviewState(
                         items = proposeTimes(r.drafts.map { d ->
-                            val e = TaktEvent(newId(), d.title, d.date, d.startMinute, d.durationMin.coerceIn(1, 1440), zone, color = d.color, symbol = d.symbol,
-                                people = app.takt.logic.People.mentioned(d.title, cal.people).map { it.id })
+                            val who = app.takt.logic.People.mentioned(d.title, cal.people).map { it.id }
+                            // «Вечером»: no clock time yet; the planner finds a free window inside the evening.
+                            val e = TaktEvent(newId(), d.title, d.date, if (d.part != null) null else d.startMinute, d.durationMin.coerceIn(1, 1440), zone, color = d.color, symbol = d.symbol,
+                                people = who, fixed = isAgreed(d, who), optional = d.optional, important = d.important, deadline = d.deadline)
                             ReviewItem(
                                 e.copy(note = deadlineNote(d)), d.durationNamed, e.title, Ru.numeric(e.date), e.startMinute?.let(Ru::time) ?: "", e.durationMin.toString(), d.repeat,
                                 dayNamed = d.dayNamed, after = d.after, notAfter = d.deadlineMinute,
                                 rank = if (d.important) -1 else if (d.optional) 1 else 0,
+                                choices = d.timeChoices, part = d.part,
                             )
-                        }),
+                        }).also { items -> count { u -> u.copy(phrases = u.phrases + 1, timeQuestions = u.timeQuestions + items.count { it.choices.isNotEmpty() }) } },
                     )
                     reviewError = null
                     nav.push(Route.Review, "parse")
                 }
             }
         }
+    }
+
+    /** A spoken change of the whole day: computed, shown, and applied only after «Применить». */
+    private fun proposeReplan(intent: app.takt.domain.contracts.ReplanIntent) {
+        val p = app.takt.logic.Replanner.propose(intent, cal.events, today, clock.minuteOfDay(), newId = ::newId, zone = zone)
+        if (p.isEmpty) {
+            voiceError = p.notes.firstOrNull() ?: tr("Менять нечего — день и так свободен.")
+            return
+        }
+        review = ReviewState(replan = p)
+        count { it.copy(replansShown = it.replansShown + 1) }
+        reviewError = null
+        nav.push(Route.Review, "parse")
+    }
+
+    /** Words of a time agreed with others: such an event is fixed and replanning never moves it. */
+    private val agreed = Regex(
+        """(?i)(встреч|созвон|звонок\s+с|совещ|планёрк|планерк|собрани|собеседован|интервью|при[её]м|врач|доктор|стоматолог|зубн|терапевт|окулист|парикмахер|маникюр|нотариус|поезд|рейс|самол[её]т|автобус|концерт|театр|кино|сеанс|урок|лекци|пара\b|экзамен|репетитор|зустріч|дзвінок\s+з|нарад|співбесід|прийом|лікар|перукар|потяг|літак|іспит|meeting|call\s+with|appointment|interview|doctor|dentist|flight|train|class\b|lecture|exam|haircut|standup|stand-up|sync\b|1:1|one-on-one)""",
+    )
+
+    private fun isAgreed(d: app.takt.domain.contracts.EventDraft, people: List<String>): Boolean =
+        d.startMinute != null && d.part == null && (people.isNotEmpty() || agreed.containsMatchIn(d.title))
+
+    /** The person picked one of the times an item could mean («6:30 или 18:30»). */
+    fun pickTime(index: Int, minute: Int) {
+        val rv = review
+        val it = rv.items.getOrNull(index) ?: return
+        review = rv.copy(items = rv.items.toMutableList().also { l ->
+            l[index] = it.copy(event = it.event.copy(startMinute = minute), start = Ru.time(minute), choices = emptyList(), proposed = false)
+        })
+        reviewError = null
     }
 
     /** «до пятницы», «до 18:00», «если будет время»: kept in the note so no part of the phrase is lost. */
@@ -2248,11 +2302,43 @@ class AppModel(
         reviewError = null
     }
 
-    fun removeReviewItem(i: Int) { review = review.copy(items = review.items.filterIndexed { j, _ -> j != i }) }
+    fun removeReviewItem(i: Int) {
+        review = review.copy(items = review.items.filterIndexed { j, _ -> j != i })
+        count { it.copy(corrections = it.corrections + 1) }
+    }
+
+    /**
+     * Private usage numbers (see [app.takt.domain.model.Usage]): counted on this device only, and only while the
+     * person leaves «Считать на устройстве» on. Never the words, only how many.
+     */
+    private fun count(f: (app.takt.domain.model.Usage) -> app.takt.domain.model.Usage) {
+        if (!cal.settings.countUsage || repo.state.value != app.takt.data.LoadState.Ready) return
+        scope.launch { repo.update { c -> if (!c.settings.countUsage) c else c.copy(settings = c.settings.copy(usage = f(c.settings.usage))) } }
+    }
+
+    fun setCountUsage(on: Boolean) {
+        scope.launch { repo.update { c -> c.copy(settings = c.settings.copy(countUsage = on, usage = if (on) c.settings.usage else app.takt.domain.model.Usage())) } }
+    }
 
     /** Saves the checked plan: said times stay as said, proposed ones as shown («Сохранить план»). */
     fun acceptReview() {
         val rv = review
+        rv.replan?.let { p ->
+            scope.launch {
+                val snap = repo.update { c -> c.copy(events = p.applyTo(c.events)) }
+                count { it.copy(replansApplied = it.replansApplied + 1) }
+                phrase = ""
+                nav.reset(Route.Day)
+                sound(app.takt.platform.Sound.Added)
+                toast.show(tr("День перестроен")) { scope.launch { repo.restore(snap) } }
+            }
+            return
+        }
+        // «В половине седьмого»: saving waits until the person says morning or evening.
+        if (rv.items.any { it.choices.isNotEmpty() }) {
+            reviewError = tr("Выбери время: утро или вечер.")
+            return
+        }
         if (rv.isEdit) {
             val change = rv.edit ?: return
             val id = rv.chosen ?: return run { reviewError = tr("Выбери одно дело.") }
@@ -2326,6 +2412,8 @@ class AppModel(
             sound(app.takt.platform.Sound.Added)
             day = events.first().date
             phrase = ""
+            val now = clock.now().epochSeconds
+            count { UsageLog.planSaved(it, now).let { u -> if (onboarding && u.onboarding.isEmpty()) u.copy(onboarding = "plan") else u } }
             val first = onboarding
             if (onboarding) finishOnboarding()
             nav.reset(Route.Day)
@@ -2361,8 +2449,9 @@ class AppModel(
                     date, fixed, ordered.map { it.event }, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null, spread = true,
                     follows = follows, notAfter = notAfter,
                     // «срочно»: the first free window, not a spread one.
-                    notBefore = list.filter { it.rank < 0 }.associate { it.event.id to from - gap },
-                ),
+                    notBefore = list.filter { it.rank < 0 }.associate { it.event.id to from - gap } +
+                        list.mapNotNull { i -> i.part?.let { i.event.id to it.from - gap } },
+                ).let { req -> req.copy(notAfter = req.notAfter + list.mapNotNull { i -> i.part?.let { p -> i.event.id to minOf(p.to, maxOf(to, p.from + i.event.durationMin)) } }) },
             )
             r.placed.forEach { placed[it.eventId] = it.startMinute }
         }
@@ -2627,6 +2716,61 @@ class AppModel(
             importPreview = null
             nav.reset(Route.Day)
             toast.show(tr("Добавлено: {0}", Ru.plural(p.events.size, Ru.EVENTS))) { scope.launch { repo.restore(snap) } }
+        }
+    }
+
+    // ---------- backup ----------
+
+    var backupPreview by mutableStateOf<BackupPreview?>(null)
+    var backupError by mutableStateOf<String?>(null)
+    var backupBusy by mutableStateOf(false)
+
+    /** The whole calendar with its files in one file, saved where the person chooses. */
+    fun saveBackup() {
+        if (backupBusy) return
+        backupBusy = true; backupError = null
+        scope.launch {
+            try {
+                val data = repo.data.value
+                val files = app.takt.logic.CloudMerge.blobs(data).mapNotNull { id -> repo.blobs.get(id)?.let { id to it } }.toMap()
+                val now = clock.now().toLocalDateTime(clock.timeZone())
+                val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { app.takt.logic.Backup.encode(data, files, now.toString()) }
+                val ok = runCatching { services.files.save("Takt-${now.date}.json", "application/json", text.encodeToByteArray()) }.getOrDefault(false)
+                if (ok) toast.show(tr("Копия сохранена"))
+            } finally { backupBusy = false }
+        }
+    }
+
+    fun pickBackup() {
+        backupPreview = null; backupError = null
+        scope.launch {
+            val f = runCatching { services.files.pick(PickKind.Backup, multiple = false) }.getOrNull()?.firstOrNull() ?: return@launch
+            if (f.size > app.takt.logic.Backup.MAX_BYTES) { backupError = tr("Файл слишком большой."); return@launch }
+            backupBusy = true
+            try {
+                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching { app.takt.logic.Backup.decode(f.bytes.decodeToString(), ::newId) }
+                }
+                r.onFailure { backupError = tr(it.message ?: "Файл повреждён") }
+                r.onSuccess { b ->
+                    val d = b.data
+                    var text = tr("В копии: {0}, страниц дневника — {1}, людей — {2}, встреч — {3}.", Ru.plural(d.events.size, Ru.TASKS), d.pages.size, d.people.size, d.meetings.size)
+                    if (b.missingFiles > 0) text += " " + tr("Без файлов: {0}.", b.missingFiles)
+                    backupPreview = BackupPreview(b, text)
+                }
+            } finally { backupBusy = false }
+        }
+    }
+
+    /** Replaces the calendar with the backup; the toast undoes it. */
+    fun acceptBackup() {
+        val p = backupPreview ?: return
+        scope.launch {
+            p.restored.files.forEach { (id, bytes) -> repo.blobs.put(id, bytes) }
+            val snap = repo.update { app.takt.logic.Backup.applyTo(it, p.restored.data) }
+            backupPreview = null
+            nav.reset(Route.Day)
+            toast.show(tr("Данные восстановлены из копии")) { scope.launch { repo.restore(snap) } }
         }
     }
 

@@ -211,7 +211,7 @@ fun DayScreen(modifier: Modifier = Modifier) {
 private fun MeetingIntro() {
     val m = LocalModel.current
     Column(
-        Modifier.fillMaxWidth().appear(0, "intro").card(color = Palette.fill(EventColor.Sky)).padding(16.dp),
+        Modifier.fillMaxWidth().appear(0, "intro").card(color = LocalTaktColors.current.paint(EventColor.Sky)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -241,7 +241,7 @@ private fun Answer(q: app.takt.logic.Ask.Question, list: List<app.takt.domain.mo
         else -> Ru.weekday(q.date)
     } + ", " + Ru.dayMonth(q.date)
     Column(
-        Modifier.fillMaxWidth().appear(0, "answer-${q.kind}-${q.date}").smoothSize().card(color = Palette.fill(EventColor.Lime)).padding(16.dp),
+        Modifier.fillMaxWidth().appear(0, "answer-${q.kind}-${q.date}").smoothSize().card(color = LocalTaktColors.current.paint(EventColor.Lime)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -293,7 +293,7 @@ private fun Leftovers(list: List<app.takt.domain.model.TaktEvent>) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Palette.fill(EventColor.Yellow)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(LocalTaktColors.current.paint(EventColor.Yellow)), contentAlignment = Alignment.Center) {
                 Icon(TaktIcon.Time, Palette.deep(EventColor.Yellow), 22.dp)
             }
             Column(Modifier.weight(1f)) {

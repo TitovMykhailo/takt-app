@@ -23,22 +23,36 @@ class CloudSync(private val repo: CalendarRepository, private val drive: CloudDr
     suspend fun run(): Outcome = lock.withLock {
         drive.unavailableReason()?.let { return Outcome.Unavailable(it) }
         runCatching {
-            // Only what the cloud confirms: a file it has but cannot give now must never be written over.
-            val there = drive.names() ?: return Outcome.Failed
-            val remote = if (FILE in there) drive.read(FILE)?.let { decode(it) } ?: return Outcome.Failed else null
-            val base = repo.blobs.get(CalendarRepository.BASE_BLOB)?.let { decode(it) }
-            val before = repo.data.value
-            if (remote != null) repo.update { CloudMerge.merge(base, it, remote) }
-            val merged = CloudMerge.shared(repo.data.value)
-            val received = repo.data.value != before
-            val sent = remote == null || CloudMerge.shared(remote) != merged
-            val text = CalendarCodec.encode(merged).encodeToByteArray()
-            if (sent && !drive.write(FILE, text)) return Outcome.Failed
-            repo.blobs.put(CalendarRepository.BASE_BLOB, text)
-            files(merged, there)
-            Outcome.Done(received, sent)
+            var received = false
+            repeat(ATTEMPTS) {
+                // Only what the cloud confirms: a file it has but cannot give now must never be written over.
+                val there = drive.names() ?: return Outcome.Failed
+                val bytes = if (FILE in there) drive.read(FILE) ?: return Outcome.Failed else null
+                val remote = bytes?.let { decode(it) ?: return Outcome.Failed }
+                val base = repo.blobs.get(CalendarRepository.BASE_BLOB)?.let { decode(it) }
+                val before = repo.data.value
+                if (remote != null) repo.update { CloudMerge.merge(base, it, remote) }
+                val merged = CloudMerge.shared(repo.data.value)
+                received = received || repo.data.value != before
+                val sent = remote == null || CloudMerge.shared(remote) != merged
+                val text = CalendarCodec.encode(merged).encodeToByteArray()
+                if (sent) {
+                    // Another device may have written while we merged: writing now would drop its changes, and its
+                    // next sync would then read them as deleted here. Read again and merge again instead.
+                    val now = if (FILE in (drive.names() ?: return Outcome.Failed)) drive.read(FILE) ?: return Outcome.Failed else null
+                    if (!(now contentEqualsOrNull bytes)) return@repeat
+                    if (!drive.write(FILE, text)) return Outcome.Failed
+                }
+                repo.blobs.put(CalendarRepository.BASE_BLOB, text)
+                files(merged, there)
+                return Outcome.Done(received, sent)
+            }
+            Outcome.Failed
         }.getOrElse { Outcome.Failed }
     }
+
+    private infix fun ByteArray?.contentEqualsOrNull(other: ByteArray?): Boolean =
+        if (this == null || other == null) this == null && other == null else contentEquals(other)
 
     private fun decode(bytes: ByteArray): CalendarData? = runCatching { CalendarCodec.decode(bytes.decodeToString(), newId).data }.getOrNull()
 
@@ -57,5 +71,6 @@ class CloudSync(private val repo: CalendarRepository, private val drive: CloudDr
     companion object {
         const val FILE = "calendar.json"
         const val PREFIX = "file-"
+        private const val ATTEMPTS = 3
     }
 }

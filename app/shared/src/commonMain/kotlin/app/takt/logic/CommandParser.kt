@@ -4,6 +4,7 @@ import app.takt.domain.text.tr
 import app.takt.domain.contracts.CommandInterpreter
 import app.takt.domain.contracts.EditChange
 import app.takt.domain.contracts.EditKind
+import app.takt.domain.contracts.DayPart
 import app.takt.domain.contracts.EventDraft
 import app.takt.domain.contracts.EventSummary
 import app.takt.domain.contracts.InterpretAction
@@ -157,11 +158,20 @@ object CommandParser {
         for (chunk in part.split(numberComma).map { it.trim() }.filter { it.isNotEmpty() }) {
             val prev = merged.lastOrNull()
             val n = words.findAll(chunk).count()
-            val listItem = prev != null && startsWithVerb(prev) && !startsWithVerb(chunk) && n <= 3 && clockRx.find(chunk) == null && !relativeRx.containsMatchIn(chunk)
+            val listItem = prev != null && !chunk.startsWith(Flow.AFTER) && !aside.matches(chunk) && startsWithVerb(prev) && !startsWithVerb(chunk) && n <= 3 && clockRx.find(chunk) == null && !relativeRx.containsMatchIn(chunk)
             val colour = prev != null && colorCommand(", " + chunk)?.let { m -> m.range.first <= 3 } == true
             if (listItem || colour) merged[merged.size - 1] = prev + ", " + chunk else merged += chunk
         }
-        merged.flatMap { it.split(andVerb) }.flatMap(::runOn).map { filler.replace(it.trim(), "") }.filter { it.isNotBlank() && !aside.matches(it.trim()) }
+        merged.flatMap { m -> m.split(andVerb).mapIndexed { i, x -> if (i > 0) Flow.WITH + " " + x else x } }
+            .flatMap { p -> Flow.verbs(p).mapIndexed { i, x -> if (i > 0) Flow.WITH + " " + x else x } }
+            .flatMap(::runOn)
+            .map { p ->
+                // The join marks stay in front, the fillers after them go.
+                val t = p.trim()
+                val mark = Regex("""^[${Flow.AFTER}${Flow.WITH}\s]+""").find(t)?.value?.replace(" ", "") ?: ""
+                (if (mark.isEmpty()) "" else "$mark ") + filler.replace(t.removePrefix(mark).trimStart(' ', Flow.AFTER.first(), Flow.WITH.first()), "")
+            }
+            .filter { it.isNotBlank() && !aside.matches(it.trim()) && it.trim(' ', Flow.AFTER.first(), Flow.WITH.first()).isNotBlank() }
     }
 
     /**
@@ -233,15 +243,15 @@ object CommandParser {
         }
     }
 
-    internal class Clock(val text: String, val start: Int?)
+    internal data class Clock(val text: String, val start: Int?, val part: DayPart? = null, val choices: List<Int> = emptyList(), val other: Int? = null)
 
     internal fun speechTime(s: String): Clock {
         val m = clockRx.find(s)
         if (m == null) {
-            // «вечером» alone: the usual time of that part of the day.
+            // «вечером» alone: a part of the day, not a clock time; its usual time is only a suggestion.
             val p = partOfDayRx.find(s) ?: return Clock(s, null)
-            val minute = when (p.value.lowercase().take(3)) { "утр" -> 9 * 60; "дне", "днё" -> 13 * 60; "веч" -> 19 * 60; else -> 22 * 60 }
-            return Clock(without(s, p), minute)
+            val part = when (p.value.lowercase().take(3)) { "утр" -> DayPart.Morning; "дне", "днё" -> DayPart.Afternoon; "веч" -> DayPart.Evening; else -> DayPart.Night }
+            return Clock(without(s, p), part.usual, part)
         }
         var h = wordsToNum(m.groupValues[1]).toInt()
         val mm = m.groupValues[2].ifEmpty { "0" }.toInt()
@@ -251,10 +261,14 @@ object CommandParser {
             partOfDayRx.find(rest)?.let { p -> rest = without(rest, p); p.value.lowercase() } ?: ""
         }
         if ((part.startsWith("веч") || part.startsWith("дн") || part == "дня") && h < 12) h += 12
-        // «в 3 созвон»: nobody plans a call at three at night; 1–5 without «утра/ночи» is the afternoon.
-        if (part.isEmpty() && h in 1..5 && !m.groupValues[1].startsWith("0")) h += 12
         if (part.startsWith("ноч") && h == 12) h = 0
-        return Clock(rest, if (h in 0..23 && mm in 0..59) h * 60 + mm else null)
+        if (h !in 0..23 || mm !in 0..59) return Clock(rest, null)
+        // «в 3 созвон», «в половине седьмого позвонить»: see [Halves.guess]; «в 07:30» with a zero is the morning.
+        if (part.isEmpty() && !m.groupValues[1].startsWith("0")) {
+            val g = Halves.guess(h, mm, s)
+            return Clock(rest, g.start, choices = g.choices, other = g.other)
+        }
+        return Clock(rest, h * 60 + mm)
     }
 
     /** Words of a title without short Russian endings, padded with spaces, so «йогу» matches «Йога». */
@@ -368,7 +382,8 @@ object CommandParser {
     private val fuzzyParts = listOf(
         Regex(B + """(?:с\s+утра\s+пораньше|с\s+самого\s+утра|рано\s+утром|рано\s+вранці|с\s+утра|утречком|с\s+утреца|з\s+самого\s+ранку)""" + E, opts) to "утром",
         Regex(B + """(?:ближе\s+к\s+вечеру|ближче\s+до\s+вечера|под\s+вечер|під\s+вечір|надвечір|вечерком|после\s+работы|після\s+роботи)""" + E, opts) to "вечером",
-        Regex(B + """(?:после\s+обеда|після\s+обіду|в\s+обед|в\s+обід|на\s+обід)""" + E, opts) to "днём",
+        Regex(B + """(?:в\s+обед|в\s+обід|на\s+обід|в\s+обеденный\s+перерыв|в\s+обідню\s+перерву)""" + E, opts) to "в 13:00",
+        Regex(B + """(?:после\s+обеда|після\s+обіду)""" + E, opts) to "днём",
         Regex(B + """(?:поздно\s+вечером|пізно\s+ввечері|перед\s+сном)""" + E, opts) to "ночью",
     )
     /** «, если будет время,»: the task is optional. */
@@ -450,7 +465,7 @@ object CommandParser {
      * [parse] resolves, and «только не во вторник» goes to [avoid].
      */
     internal fun prepare(phrase: String, avoid: MutableSet<Int> = mutableSetOf(), now: Int? = null): String {
-        var s = phrase
+        var s = Flow.ru(phrase)
         // «с 10 до 12»: a start and a length.
         s = rangeRx.replace(s) { m ->
             val a = clockMinutes(m.groupValues[1], m.groupValues[2]); val b = clockMinutes(m.groupValues[3], m.groupValues[4])
@@ -496,10 +511,13 @@ object CommandParser {
     }
 
     fun parse(request: InterpretRequest): InterpretResult {
+        // «Я задерживаюсь на час», «отмена», «алло»: not tasks.
+        Intents.detect(request.phrase)?.let { return it }
         // A phrase in Latin letters goes to the English rules, whatever the interface language.
         if (EnglishParser.handles(request.phrase)) return EnglishParser.parse(request)
         // Ukrainian: the words the rules act on become Russian; titles stay as said.
-        val r = if (app.takt.domain.text.Lang.uk || Ukrainian.looksUkrainian(request.phrase)) request.copy(phrase = Ukrainian.normalize(request.phrase)) else request
+        val heard = request.copy(phrase = Flow.asr(request.phrase))
+        val r = if (app.takt.domain.text.Lang.uk || Ukrainian.looksUkrainian(heard.phrase)) heard.copy(phrase = Ukrainian.normalize(heard.phrase)) else heard
         var baseDay: LocalDate = r.selectedDay
         fun removeDay(s: String): String = relativeRx.replace(s) { m ->
             dayOf(m, r.today)?.let { baseDay = it }
@@ -532,13 +550,20 @@ object CommandParser {
         editCommand(clean, r)?.let { return it }
 
         var dayNamed = false
+        var lastPart: DayPart? = null
         val avoid = mutableSetOf<Int>()
         val said = prepare(r.phrase, avoid, r.nowMinute)
 
         /** One task said in [v]; [baseDay] and [dayNamed] carry on to the tasks after it. */
         fun build(v: String): EventDraft {
-            var s = spaces.replace(leadingJoin.replaceFirst(v, ""), " ")
+            var t0 = v.trim()
             var after = false
+            var with = false
+            while (t0.startsWith(Flow.AFTER) || t0.startsWith(Flow.WITH)) {
+                if (t0.startsWith(Flow.AFTER)) after = true else with = true
+                t0 = t0.drop(1).trimStart()
+            }
+            var s = spaces.replace(leadingJoin.replaceFirst(t0, ""), " ")
             afterRx.find(s)?.let { after = true; s = without(s, it) }
             var optional = false
             optionalRx.find(s)?.let { optional = true; s = without(s, it) }
@@ -548,7 +573,13 @@ object CommandParser {
             var deadline: LocalDate? = null
             var deadlineMinute: Int? = null
             byDayRx.find(s)?.let { m -> deadline = deadlineDay(m, r.today); s = without(s, m) }
-            byTimeRx.find(s)?.let { m -> deadlineMinute = deadlineTime(m); s = without(s, m) }
+            var endOfDay = false
+            byTimeRx.find(s)?.let { m ->
+                deadlineMinute = deadlineTime(m)
+                // «до конца дня», «by end of day»: the day itself is the deadline.
+                endOfDay = Regex("""(?i)(конц\p{L}*\s+дня|кінц\p{L}*\s+дня|end\s+of\s+(?:the\s+)?day|eod)""").containsMatchIn(m.value)
+                s = without(s, m)
+            }
             val rm = repeatRx.find(s)
             val repeat = rm?.let(::repeatOf)
             s = without(s, rm)
@@ -565,7 +596,10 @@ object CommandParser {
                 dur = if (m.groupValues.size <= 2) 60 else minutesOf(m)
                 s = without(s, m)
             }
-            val clock = speechTime(s)
+            var clock = speechTime(s)
+            // «После работы заехать в аптеку и купить корм»: the part of the day covers both.
+            if (with && clock.start == null) lastPart?.let { p -> clock = clock.copy(start = p.usual, part = p) }
+            lastPart = if (clock.start == null) lastPart else clock.part
             // Commas inside a title stay («Купить хлеб, молоко и яйца»); fillers before it go («надо купить…» → «Купить…»).
             var title = filler.replace(
                 Regex("""\s*,[\s,]*""").replace(Regex("""[.\s]+""").replace(leadingVerb.replaceFirst(clock.text.trim(), ""), " "), ", ").trim(' ', ','),
@@ -578,18 +612,21 @@ object CommandParser {
                 else Recurrence.first(repeat, if (dayNamed) baseDay else maxOf(r.today, r.selectedDay))
             // «только не во вторник»: the next day instead.
             while (repeat == null && date.dayOfWeek.ordinal + 1 in avoid && avoid.size < 7) date = Days.shift(date, 1)
+            val (start, choices) = Halves.settle(clock.start, clock.choices, clock.other, date, r)
             return EventDraft(
                 title = if (title.isEmpty()) "" else capitalize(title),
                 date = date,
                 repeat = repeat,
-                startMinute = clock.start,
+                startMinute = start,
+                part = clock.part,
+                timeChoices = choices,
                 durationMin = dur,
                 color = color,
                 symbol = if (important) EventSymbol.Bolt else guessSymbol(title),
                 durationNamed = named,
                 dayNamed = dayNamed,
                 after = after,
-                deadline = deadline?.takeIf { d -> d > date },
+                deadline = deadline?.takeIf { d -> d >= date } ?: (if (endOfDay) date else null),
                 deadlineMinute = deadlineMinute,
                 important = important,
                 optional = optional,

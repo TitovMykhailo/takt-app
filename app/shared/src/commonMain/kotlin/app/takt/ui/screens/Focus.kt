@@ -69,7 +69,7 @@ fun NowStrip(events: List<TaktEvent>) {
         val left = Now.secondsLeft(now, second)
         val part = 1f - left / (now.durationMin * 60f)
         Column(
-            Modifier.fillMaxWidth().appear(0, "now-${now.id}").card(color = Palette.fill(now.color))
+            Modifier.fillMaxWidth().appear(0, "now-${now.id}").card(color = c.paint(now.color))
                 .clickable(onClickLabel = tr("Открыть")) { m.openDetail(now.id, "now") }.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -145,11 +145,15 @@ fun FocusScreen(id: String) {
     // Before the start the timer shows the whole length; after the end it says the time is up.
     val left = if (second < e.startMinute * 60) total else Now.secondsLeft(e, second)
     val part = 1f - left / total.toFloat()
-    val ink = Palette.onPaint
-    val track = Color.White.copy(alpha = 0.55f)
-    val arc = Palette.deep(e.color)
+    val c = LocalTaktColors.current
+    // Light theme: the whole screen in the task's colour. Dark theme: a black screen with a coloured ring, so a
+    // timer left on the nightstand does not light up the room.
+    val dark = c.dark
+    val ink = if (dark) c.ink else Palette.onPaint
+    val track = if (dark) c.line else Color.White.copy(alpha = 0.55f)
+    val arc = if (dark) c.paint(e.color) else Palette.deep(e.color)
     Column(
-        Modifier.fillMaxSize().background(Palette.fill(e.color)).safeDrawingPadding().padding(20.dp),
+        Modifier.fillMaxSize().background(if (dark) c.bg else c.paint(e.color)).safeDrawingPadding().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -172,7 +176,7 @@ fun FocusScreen(id: String) {
                     style = TaktType.title.copy(color = ink, fontSize = if (left == 0) 28.sp else 52.sp, textAlign = TextAlign.Center),
                     modifier = Modifier.semantics { contentDescription = if (left == 0) tr("Время вышло") else tr("Осталось {0}", Ru.duration(maxOf(1, (left + 59) / 60))); liveRegion = LiveRegionMode.Polite },
                 )
-                BasicText(Ru.range(e), style = TaktType.small.copy(color = Palette.onPaint2))
+                BasicText(Ru.range(e), style = TaktType.small.copy(color = if (dark) c.muted else Palette.onPaint2))
             }
         }
         Spacer(Modifier.height(24.dp))

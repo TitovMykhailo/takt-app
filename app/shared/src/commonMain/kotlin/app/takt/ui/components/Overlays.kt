@@ -157,7 +157,9 @@ fun BottomSheet(title: String, onClose: () -> Unit, autoFocus: Boolean = true, c
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) { onClose(); true } else false },
         contentAlignment = Alignment.BottomCenter,
     ) {
-        AnimatedVisibility(shown, enter = slideInVertically(tween(220, easing = PressEasing)) { it / 3 } + fadeIn(tween(200)), exit = fadeOut()) {
+        // Reduce Motion: the sheet fades in where it stands instead of sliding up.
+        val still = app.takt.ui.theme.LocalTaktSettings.current.reduceMotion
+        AnimatedVisibility(shown, enter = if (still) fadeIn(tween(150)) else slideInVertically(tween(220, easing = PressEasing)) { it / 3 } + fadeIn(tween(200)), exit = fadeOut()) {
             val shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)
             Column(
                 Modifier.widthIn(max = 540.dp).fillMaxWidth()
@@ -194,6 +196,9 @@ class ToastState {
     }
 
     fun dismiss() { current = null }
+
+    /** Told when the person taps «Отменить» (counted, privately, as an undo). */
+    var undone: () -> Unit = {}
 }
 
 @Composable
@@ -220,7 +225,7 @@ fun ToastHost(state: ToastState, bottomOffset: androidx.compose.ui.unit.Dp) {
             if (undo != null) {
                 Box(
                     Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button) { state.dismiss(); undo() }
+                        .clickable(role = Role.Button) { state.dismiss(); undo(); state.undone() }
                         .semantics { role = Role.Button; contentDescription = tr("Отменить") }
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,

@@ -187,7 +187,7 @@ fun AiScreen() {
         TopBar(tr("ИИ и распознавание"), m::back)
         m.services.phoneAi?.let { PhoneAiCard(it) }
         Card(padding = 16.dp) {
-            SwitchRow(tr("Помогать с трудными фразами"), s.smartParsing, { m.setSmartParsing(it) }, flat = true, hint = tr("ИИ — только когда правила не уверены"))
+            SwitchRow(tr("Помогать с трудными фразами"), s.smartParsing, { m.setSmartParsing(it) }, flat = true, hint = tr("Модель на устройстве — для каждой фразы, облако — только для трудных"))
             SwitchRow(tr("Голос сам начинает и заканчивает"), s.voiceAuto, { m.setVoiceAuto(it) }, flat = true)
         }
         // Apple's model reads neither Russian nor Ukrainian: shown only where it works.
@@ -215,6 +215,11 @@ fun AiScreen() {
             PrimaryButton(if (m.cloudChecking) tr("Проверяю…") else tr("Проверить"), m::checkCloud, style = ButtonStyle.White, enabled = !m.cloudChecking && cloud.key.isNotBlank())
             m.cloudStatus?.let { Note(it, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, color = c.ink2) }
             if (cloud.key.isNotBlank()) SwitchRow(tr("Использовать облако"), cloud.enabled, { v -> m.updateCloud { it.copy(enabled = v) } }, flat = true)
+            // Privacy: by default only phrases the rules are unsure about leave the device.
+            if (cloud.key.isNotBlank() && cloud.enabled) SwitchRow(
+                tr("Отправлять каждую фразу"), cloud.everyPhrase, { v -> m.updateCloud { it.copy(everyPhrase = v) } }, flat = true,
+                hint = tr("Точнее, но каждая фраза уходит в облако. Выключено — только трудные."),
+            )
         }
         Disclosure(tr("Что уходит в облако")) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -50,6 +50,8 @@ enum class InterpretAction {
     @SerialName("recolor") Recolor,
     /** Move, shift, rename, delete or mark done an existing event: see [InterpretResult.edit]. */
     @SerialName("edit") Edit,
+    /** A change of the whole day («я задерживаюсь на час»): see [InterpretResult.replan]. */
+    @SerialName("replan") Replan,
     /** Nothing to do; [InterpretResult.clarifications] says what is missing. */
     @SerialName("none") None,
 }
@@ -65,6 +67,7 @@ data class InterpretResult(
     val drafts: List<EventDraft> = emptyList(),
     val recolor: RecolorChange? = null,
     val edit: EditChange? = null,
+    val replan: ReplanIntent? = null,
     val clarifications: List<String> = emptyList(),
     val warnings: List<String> = emptyList(),
     /** Name of the on-device model that produced this result; null for the rule-based parser. */
@@ -98,6 +101,52 @@ data class EventDraft(
     val important: Boolean = false,
     /** «если будет время», «по возможности»: planned last, never pushes anything out. */
     val optional: Boolean = false,
+    /**
+     * Only a part of the day was said («вечером», «после обеда»): [startMinute] is a suggestion inside it,
+     * the planner may move it within the part, and the review says «вечером», not a clock time.
+     */
+    val part: DayPart? = null,
+    /**
+     * The clock time could mean either of these («в половине седьмого» — 6:30 or 18:30). [startMinute] holds the
+     * likelier one, but the app asks before saving: a wrong guess could make the person miss something.
+     */
+    val timeChoices: List<Int> = emptyList(),
+)
+
+/** Parts of the day, with the minutes a task said «вечером» may start in. */
+@Serializable
+enum class DayPart(val from: Int, val to: Int, val usual: Int) {
+    @SerialName("morning") Morning(6 * 60, 12 * 60, 9 * 60),
+    @SerialName("afternoon") Afternoon(12 * 60, 17 * 60, 13 * 60),
+    @SerialName("evening") Evening(17 * 60, 23 * 60, 19 * 60),
+    @SerialName("night") Night(21 * 60, 24 * 60, 22 * 60);
+
+    fun holds(minute: Int): Boolean = minute in from until to
+}
+
+@Serializable
+enum class ReplanKind {
+    /** «Я задерживаюсь на час»: everything not fixed from now on moves later by [ReplanIntent.minutes]. */
+    @SerialName("late") Late,
+    /** «Перенеси всё необязательное на завтра»: optional tasks of the day go to [ReplanIntent.dayOffset]. */
+    @SerialName("postpone_optional") PostponeOptional,
+    /** «Освободи мне два часа вечером»: movable tasks leave a free stretch of [ReplanIntent.minutes] in [ReplanIntent.part]. */
+    @SerialName("free") Free,
+    /** «Сегодня ничего не успеваю»: what is left of today, except fixed meetings, goes to tomorrow. */
+    @SerialName("give_up_today") GiveUpToday,
+    /** «Встреча закончилась раньше»: the meeting going on now ends now, the next tasks may start earlier. */
+    @SerialName("ended_early") EndedEarly,
+    /** «Мне нужен перерыв»: a break of [ReplanIntent.minutes] now, movable tasks shift after it. */
+    @SerialName("break") Break,
+}
+
+/** A spoken change of the whole day. The app shows what would change before applying it. */
+@Serializable
+data class ReplanIntent(
+    val kind: ReplanKind,
+    val minutes: Int = 0,
+    val dayOffset: Int = 1,
+    val part: DayPart? = null,
 )
 
 /** Recolouring: [candidateIds] has one id when the match is unique, several when the person must choose. */

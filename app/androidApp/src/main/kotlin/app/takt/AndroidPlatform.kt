@@ -56,6 +56,7 @@ class AndroidPlatform(private val activity: ComponentActivity) {
     private val pickManyMedia = register(ActivityResultContracts.PickMultipleVisualMedia(20))
     private val openDoc = register(ActivityResultContracts.OpenDocument())
     private val createIcs = register(ActivityResultContracts.CreateDocument("text/calendar"))
+    private val createJson = register(ActivityResultContracts.CreateDocument("application/json"))
     private val chooser = register(ActivityResultContracts.StartActivityForResult())
 
     private suspend fun <I> launch(l: ActivityResultLauncher<I>, input: I): Any? {
@@ -90,12 +91,13 @@ class AndroidPlatform(private val activity: ComponentActivity) {
                     listOfNotNull(launch(openDoc, arrayOf("text/calendar", "text/x-vcalendar", "application/octet-stream", "text/plain")) as? Uri)
                 PickKind.Photo -> listOfNotNull(pickPhotoOrCamera())
                 PickKind.Audio -> listOfNotNull(launch(openDoc, arrayOf("audio/*")) as? Uri)
+                PickKind.Backup -> listOfNotNull(launch(openDoc, arrayOf("application/json", "application/octet-stream", "text/plain")) as? Uri)
             }
             return withContext(Dispatchers.IO) { uris.mapNotNull(::read) }
         }
 
         override suspend fun save(suggestedName: String, mime: String, bytes: ByteArray): Boolean {
-            val uri = launch(createIcs, suggestedName) as? Uri ?: return false
+            val uri = launch(if (mime == "application/json") createJson else createIcs, suggestedName) as? Uri ?: return false
             return withContext(Dispatchers.IO) {
                 runCatching { activity.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) } }.isSuccess
             }

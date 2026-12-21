@@ -3,6 +3,7 @@ package app.takt.ui.screens
 import app.takt.domain.text.tr
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -120,7 +121,7 @@ private fun MoodRow(mood: Int?, onPick: (Int) -> Unit) {
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
             for (level in 1..5) {
                 val on = mood == level
-                val scale by animateFloatAsState(if (on) 1.18f else 1f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "mood")
+                val scale by animateFloatAsState(if (on) 1.18f else 1f, if (app.takt.ui.theme.LocalTaktSettings.current.reduceMotion) snap() else spring(dampingRatio = 0.45f, stiffness = 500f), label = "mood")
                 Box(
                     Modifier.size(52.dp).graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (mood == null || on) 1f else 0.42f }
                         .clip(CircleShape)

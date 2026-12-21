@@ -1,0 +1,429 @@
+## en-c-001 ordinary relative
+> remind me to call the dentist tomorrow morning
+task: Call the dentist | day=1; time=morning
+
+## en-c-002 ordinary multi relative
+> day after tomorrow pick up the dry cleaning and buy wrapping paper
+task: Pick up the dry cleaning | day=2; time=-
+task: Buy wrapping paper | day=2; time=-
+
+## en-c-003 hard correction
+> book the car in for its mot on tuesday no wait wednesday at nine
+task: Car MOT / Take the car in for its MOT / Book the car in for its MOT | day=5; time=09:00
+
+## en-c-004 ordinary
+> gym at half past six tonight
+task: Gym | day=0; time=18:30
+
+## en-c-005 ordinary repeat
+> every monday morning put the bins out
+task: Put the bins out | time=morning; repeat=weekly:mon
+
+## en-c-006 hard filler asr deadline
+> um so like i need to uh e male professor hendricks about the extension you know by friday
+task: Email Professor Hendricks about the extension / Email Professor Hendricks | by=7
+
+## en-c-007 ordinary multi relation
+> at 2 meet with the accountant then go to the post office
+task: Meet with the accountant / Meeting with the accountant | day=0; time=14:00
+task: Go to the post office | day=0; after
+
+## en-c-008 ordinary duration relative
+> tomorrow afternoon an hour and a half for the essay
+task: Work on the essay / Essay | day=1; time=afternoon; dur=90
+
+## en-c-009 ordinary replan
+> running about half an hour behind today
+intent: late 30
+
+## en-c-010 hard stream multi relation
+> ok so tomorrow first thing take the dog to the vet then at eleven haircut and after that i gotta grab groceries for sunday lunch and oh pick up mum's prescription too
+task: Take the dog to the vet | day=1; time=morning
+task: Haircut | day=1; time=11:00
+task: Grab groceries for Sunday lunch / Buy groceries for Sunday lunch | day=1; after
+task: Pick up Mum's prescription | day=1
+
+## en-c-011 ordinary deadline priority
+> finish the quarterly report by wednesday it's urgent
+task: Finish the quarterly report | by=5; important
+
+## en-c-012 ordinary
+> thursday at 3 parent teacher conference
+task: Parent-teacher conference / Parent teacher conference | day=6; time=15:00
+
+## en-c-013 hard asr
+> remind me to by flowers for ant carol tomorrow
+task: Buy flowers for Aunt Carol | day=1
+
+## en-c-014 ordinary
+> monday morning call the plumber about the leaky tap
+task: Call the plumber about the leaky tap / Call the plumber | day=3; time=morning
+
+## en-c-015 ordinary optional
+> if i have time this afternoon i'll clean out the garage
+task: Clean out the garage | day=0; time=afternoon; optional
+
+## en-c-016 hard contradiction correction
+> dinner with jess on saturday at 7 or is it sunday i'm not sure put it saturday
+task: Dinner with Jess | day=1; time=19:00
+
+## en-c-017 ordinary multi
+> today i need to do laundry pay the electric bill and water the plants
+task: Do laundry / Laundry | day=0; time=-
+task: Pay the electric bill / Pay the electricity bill | day=0; time=-
+task: Water the plants | day=0; time=-
+
+## en-c-018 ordinary
+> lunch with the team at noon on wednesday
+task: Lunch with the team / Team lunch | day=5; time=12:00
+
+## en-c-019 ordinary repeat
+> every weekday at seven fifteen drop lily at school
+task: Drop Lily at school / Drop Lily off at school | time=07:15; repeat=weekdays
+
+## en-c-020 hard incomplete filler
+> tomorrow at ten the um the thing with the bank
+task: Thing with the bank / Bank appointment / Bank | day=1; time=10:00
+
+## en-c-021 ordinary relative
+> quarter to seven tomorrow evening yoga class
+task: Yoga class / Yoga | day=1; time=18:45
+
+## en-c-022 ordinary negation
+> never mind cancel that i don't need anything
+none
+
+## en-c-023 hard colloquial multi relation
+> gotta hit up the barber sat arvo and then grab a pint with the lads
+task: Barber / Go to the barber / Haircut | day=1; time=afternoon
+task: Pint with the lads / Grab a pint with the lads | day=1; after
+
+## en-c-024 ordinary ambiguous
+> take my blood pressure pills at eight tomorrow
+task: Take my blood pressure pills / Take blood pressure pills | day=1; time=ask:08:00/20:00
+
+## en-c-025 ordinary relative
+> in three days submit the visa application
+task: Submit the visa application | day=3
+
+## en-c-026 hard correction
+> set up a call with the client at four actually make it half four
+task: Call with the client / Set up a call with the client | day=0; time=16:30
+
+## en-c-027 ordinary replan
+> could you push all the non essential stuff to tomorrow
+intent: postpone_optional 1
+
+## en-c-028 ordinary priority
+> really important call the insurance company about the claim today
+task: Call the insurance company about the claim / Call the insurance company | day=0; important
+
+## en-c-029 ordinary relative
+> sometime this weekend fix the bike tyre
+task: Fix the bike tyre / Fix the bike tire | day=1-2
+
+## en-c-030 hard asr multi relation
+> tomorrow at nine thirty a m dentistappointment and then pick up the kids from swimming at twelve
+task: Dentist appointment / Dentist | day=1; time=09:30
+task: Pick up the kids from swimming | day=1; time=12:00; after
+
+## en-c-031 ordinary
+> book club at 7:30 pm on tuesday
+task: Book club | day=4; time=19:30
+
+## en-c-032 ordinary multi deadline
+> before lunch reply to the supplier emails and print the invoices
+task: Reply to the supplier emails | day=0; by_time=13:00
+task: Print the invoices | day=0; by_time=13:00
+
+## en-c-033 hard stream multi duration relation optional
+> right so monday i'm on the early shift so seven to three and after that i have to pick up the uniform from the laundry then tuesday's my day off so maybe a big food shop if i have time
+task: Early shift / Shift | day=3; time=07:00; dur=480
+task: Pick up the uniform from the laundry | day=3; after
+task: Big food shop / Food shopping | day=4; optional
+
+## en-c-034 ordinary relative
+> sometime next week get the car washed
+task: Get the car washed / Car wash | day=3-9
+
+## en-c-035 ordinary
+> at 3 call the bank
+task: Call the bank | day=0; time=15:00
+
+## en-c-036 hard filler correction
+> uh can you add like a meeting with dave on friday no not friday monday um at ten
+task: Meeting with Dave | day=3; time=10:00
+
+## en-c-037 ordinary relative
+> tomorrow at half past eight breakfast with grandpa
+task: Breakfast with Grandpa | day=1; time=08:30
+
+## en-c-038 ordinary repeat duration
+> spend 20 minutes on duolingo every evening
+task: Duolingo / Practise on Duolingo | time=evening; dur=20; repeat=daily
+
+## en-c-039 ordinary multi relation
+> tomorrow drop off the parcel at the depot at 6 am then fuel up the van
+task: Drop off the parcel at the depot | day=1; time=06:00
+task: Fuel up the van | day=1; after
+
+## en-c-040 hard asr
+> write a thank you note to the hole team for there help wednesday
+task: Write a thank-you note to the whole team / Thank-you note to the team | day=5
+
+## en-c-041 ordinary relative
+> a week from today ship the etsy orders
+task: Ship the Etsy orders | day=7
+
+## en-c-042 ordinary repeat
+> water the tomatoes every morning
+task: Water the tomatoes | time=morning; repeat=daily
+
+## en-c-043 hard contradiction correction deadline
+> i need to finish the slides by thursday wait the presentation got moved up so by wednesday
+task: Finish the slides | by=5
+
+## en-c-044 ordinary
+> christmas eve wrap the presents in the evening
+task: Wrap the presents | day=6; time=evening
+
+## en-c-045 ordinary replan
+> my four o'clock finished early so i've got some free time now
+intent: ended_early
+
+## en-c-046 hard colloquial multi priority
+> ugh lowkey need to do my laundry tonight and like text maya back asap
+task: Do my laundry / Laundry | day=0; time=evening
+task: Text Maya back | day=0; important
+
+## en-c-047 ordinary
+> pick up the kids at 5 on monday
+task: Pick up the kids | day=3; time=17:00
+
+## en-c-048 ordinary multi
+> wednesday morning team standup and in the afternoon dentist
+task: Team standup / Standup | day=5; time=morning
+task: Dentist | day=5; time=afternoon
+
+## en-c-049 ordinary
+> new year's eve party at nine at sarah's
+task: New Year's Eve party at Sarah's / Party at Sarah's | day=13; time=21:00
+
+## en-c-050 hard asr deadline
+> rem ind me to cancel the net flicks subscription before the end of the month
+task: Cancel the Netflix subscription | by=13
+
+## en-c-051 ordinary ambiguous
+> my train to manchester leaves at 6:40 on monday
+task: Train to Manchester | day=3; time=ask:06:40/18:40
+
+## en-c-052 ordinary optional relative
+> if there's time tomorrow sort out the bookshelf
+task: Sort out the bookshelf | day=1; optional
+
+## en-c-053 hard correction multi relation
+> tomorrow gym and then shopping oh actually swap them shopping first then gym
+task: Shopping | day=1
+task: Gym | day=1; after
+
+## en-c-054 ordinary deadline
+> send the contract to legal by 5 today
+task: Send the contract to legal | day=0; by_time=17:00
+
+## en-c-055 ordinary repeat
+> piano lessons every tuesday and thursday at four
+task: Piano lesson / Piano lessons | time=16:00; repeat=weekly:tue,thu
+
+## en-c-056 hard stream multi negation
+> ok so for next week monday i invoice the acme project tuesday i have the design review at eleven wednesday i'm totally off and thursday i need to back up all my files before the holidays
+task: Invoice the Acme project / Send the Acme invoice | day=3
+task: Design review | day=4; time=11:00
+task: Back up all my files / Back up files | day=6
+
+## en-c-057 ordinary
+> what's the weather like tomorrow
+none
+
+## en-c-058 ordinary
+> haircut tuesday at quarter past two
+task: Haircut | day=4; time=14:15
+
+## en-c-059 ordinary replan duration
+> i need a quick ten minute break
+intent: break 10
+
+## en-c-060 hard asr relative
+> pick up the cake from the bakery at for thirty tomorrow
+task: Pick up the cake from the bakery / Pick up the cake | day=1; time=16:30
+
+## en-c-061 ordinary multi relative
+> tomorrow morning the garden centre and in the afternoon bridge club with marjorie
+task: Garden centre / Go to the garden centre | day=1; time=morning
+task: Bridge club with Marjorie / Bridge club | day=1; time=afternoon
+
+## en-c-062 ordinary multi
+> today buy milk and eggs and call my sister
+task: Buy milk and eggs | day=0; time=-
+task: Call my sister | day=0; time=-
+
+## en-c-063 hard incomplete
+> remind me on sunday to
+none
+
+## en-c-064 ordinary relative
+> the day after tomorrow at ten church
+task: Church / Go to church | day=2; time=10:00
+
+## en-c-065 ordinary deadline
+> renew my passport before the end of january
+task: Renew my passport / Renew the passport | by=44
+
+## en-c-066 hard mixed relative
+> mañana at nine call the abogado about the lease
+task: Call the lawyer about the lease / Call the abogado about the lease | day=1; time=09:00
+
+## en-c-067 ordinary priority deadline
+> must not forget top priority pay the rent by monday
+task: Pay the rent | by=3; important
+
+## en-c-068 ordinary relative
+> evening run tomorrow 5k
+task: Run 5k / 5k run / Run | day=1; time=evening
+
+## en-c-069 ordinary repeat
+> pay the credit card bill on the first of every month
+task: Pay the credit card bill | repeat=monthly
+
+## en-c-070 hard correction
+> doctor's appointment at eleven fifteen no sorry eleven fifty on tuesday
+task: Doctor's appointment / Doctor | day=4; time=11:50
+
+## en-c-071 ordinary ambiguous
+> feed the neighbour's cat at seven on sunday
+task: Feed the neighbour's cat | day=2; time=ask:07:00/19:00
+
+## en-c-072 ordinary replan
+> clear two hours for me this evening
+intent: free 120 evening
+
+## en-c-073 hard asr relative
+> tomorrowmorning pickup grandma from thestation
+task: Pick up Grandma from the station / Pick up Grandma | day=1; time=morning
+
+## en-c-074 ordinary
+> parents evening at school on wednesday at six
+task: Parents' evening / Parents evening at school | day=5; time=18:00
+
+## en-c-075 ordinary multi relation
+> finish the lab report and after that study for the chem quiz
+task: Finish the lab report | day=0
+task: Study for the chem quiz / Study for the chemistry quiz | day=0; after
+
+## en-c-076 hard stream multi deadline
+> so the boys have football saturday at nine and i need to wash their kits before that and for mum's birthday on sunday order the flowers today and book a table for lunch
+task: Football / Boys' football | day=1; time=09:00
+task: Wash their kits / Wash the football kits | by=1
+task: Order the flowers / Order flowers for Mum's birthday | day=0
+task: Book a table for lunch / Book a table for Mum's birthday lunch
+
+## en-c-077 ordinary duration relative
+> block 45 minutes for emails at nine tomorrow
+task: Emails / Answer emails | day=1; time=09:00; dur=45
+
+## en-c-078 ordinary
+> take the bins out tonight
+task: Take the bins out | day=0; time=evening
+
+## en-c-079 ordinary
+> friday call the landlord about the heating
+task: Call the landlord about the heating / Call the landlord | day=7
+
+## en-c-080 hard contradiction correction relative
+> movie with tom tonight at 8 hmm no he can't tonight so tomorrow same time
+task: Movie with Tom | day=1; time=20:00
+
+## en-c-081 ordinary repeat
+> remind me every sunday evening to plan the week
+task: Plan the week | time=evening; repeat=weekly:sun
+
+## en-c-082 ordinary multi
+> monday renew the parking permit drop the jacket at the tailor and buy printer ink
+task: Renew the parking permit | day=3
+task: Drop the jacket at the tailor | day=3
+task: Buy printer ink | day=3
+
+## en-c-083 hard asr
+> call the vet about rockys shots at too thirty
+task: Call the vet about Rocky's shots / Call the vet | day=0; time=14:30
+
+## en-c-084 ordinary duration
+> 2 hours of revision for history this afternoon
+task: History revision / Revise history | day=0; time=afternoon; dur=120
+
+## en-c-085 ordinary replan colloquial
+> i'm totally done today nothing's getting done just write it off
+intent: give_up_today
+
+## en-c-086 hard filler multi relative
+> er so basically um tomorrow i've got to like return the library books and um yeah also get a birthday card for ben
+task: Return the library books | day=1
+task: Get a birthday card for Ben / Buy a birthday card for Ben | day=1
+
+## en-c-087 ordinary
+> 9 am tuesday conference call with the berlin office
+task: Conference call with the Berlin office / Call with the Berlin office | day=4; time=09:00
+
+## en-c-088 ordinary relative
+> in two weeks dentist checkup
+task: Dentist checkup / Dentist check-up | day=14
+
+## en-c-089 ordinary optional
+> maybe bake cookies on sunday if i get a chance
+task: Bake cookies | day=2; optional
+
+## en-c-090 hard correction
+> put the electrician down for thursday hang on christmas eve is thursday so make it wednesday at one
+task: Electrician | day=5; time=13:00
+
+## en-c-091 ordinary duration
+> meditate ten minutes before bed
+task: Meditate | day=0; time=night; dur=10
+
+## en-c-092 ordinary repeat
+> weekdays at 6 30 pm walk the dog
+task: Walk the dog | time=18:30; repeat=weekdays
+
+## en-c-093 hard replan colloquial filler
+> ugh traffic's a nightmare i'm gonna be like forty five minutes late for everything
+intent: late 45
+
+## en-c-094 ordinary
+> new year's day brunch at my parents at eleven
+task: Brunch at my parents' / Brunch with my parents | day=14; time=11:00
+
+## en-c-095 ordinary deadline
+> by tomorrow evening finish reading chapter five
+task: Finish reading chapter five / Read chapter five | by=1
+
+## en-c-096 hard asr
+> meat jane for coffee at the cafe on saturday at ten
+task: Meet Jane for coffee / Coffee with Jane | day=1; time=10:00
+
+## en-c-097 ordinary ambiguous
+> pick up dad from the airport at quarter past seven on boxing day
+task: Pick up Dad from the airport | day=8; time=ask:07:15/19:15
+
+## en-c-098 ordinary priority
+> urgent fax the signed forms to the clinic this morning
+task: Fax the signed forms to the clinic | day=0; time=morning; important
+
+## en-c-099 ordinary multi relation
+> tuesday evening clean the fish tank and then call auntie rose
+task: Clean the fish tank | day=4; time=evening
+task: Call Auntie Rose | day=4; after
+
+## en-c-100 hard stream correction relation optional
+> okay saturday morning farmers market then at two the kids' party no wait the party is at three and after that if i have time drop by the hardware store
+task: Farmers market / Farmers' market | day=1; time=morning
+task: Kids' party | day=1; time=15:00; after
+task: Drop by the hardware store / Hardware store | day=1; after; optional

@@ -285,6 +285,39 @@ fun StatsScreen() {
         }
         val colors = Stats.byColor(data.events, s.start, s.end)
         if (colors.isNotEmpty()) ColorShare(colors)
+        UsageCard(data.settings.usage, data.settings.countUsage, m.today.toEpochDays().toInt())
+    }
+}
+
+/** The private usage numbers, all of them, with the switch that stops counting and clears them. */
+@Composable
+private fun UsageCard(u: app.takt.domain.model.Usage, on: Boolean, today: Int) {
+    val m = LocalModel.current
+    Card(padding = 16.dp) {
+        CardTitle(tr("Как ты пользуешься Тактом"))
+        if (on && u.days.isNotEmpty()) {
+            fun ret(n: Int) = when (app.takt.logic.UsageLog.returned(u, n, today)) { true -> tr("да"); false -> tr("нет"); null -> "—" }
+            val rows = listOfNotNull(
+                tr("Дней с Тактом") to u.days.size.toString(),
+                u.firstPlanSeconds?.let { tr("Первый план — через") to Ru.duration(maxOf(1, ((it + 59) / 60).toInt())) },
+                tr("Фраз разобрано") to u.phrases.toString(),
+                tr("Планов сохранено") to u.plansSaved.toString(),
+                tr("Исправлений перед сохранением") to u.corrections.toString(),
+                tr("Вопросов «утром или вечером?»") to u.timeQuestions.toString(),
+                tr("Перестроек дня") to "${u.replansApplied} / ${u.replansShown}",
+                tr("Отмен") to u.undos.toString(),
+                tr("Ошибок микрофона") to u.voiceErrors.toString(),
+                tr("Вернулся на 1-й / 7-й / 30-й день") to "${ret(1)} / ${ret(7)} / ${ret(30)}",
+            )
+            rows.forEach { (k, v) ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    BasicText(k, Modifier.weight(1f), style = TaktType.body)
+                    BasicText(v, style = TaktType.bodyStrong)
+                }
+            }
+        }
+        SwitchRow(tr("Считать на этом устройстве"), on, { m.setCountUsage(it) }, flat = true,
+            hint = tr("Только числа, без слов и дел. Никуда не отправляется: ни в iCloud, ни в копию, ни нам. Выключишь — числа сотрутся."))
     }
 }
 
@@ -530,7 +563,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                 )
             },
             {
-                NavRow(TaktIcon.Swap, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Импорт и экспорт"), tr("Файл .ics для других календарей"), { m.openTransfer("transfer") }, Modifier.returnFocus("transfer"), grouped = true)
+                NavRow(TaktIcon.Swap, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Импорт и экспорт"), tr("Резервная копия и файл .ics"), { m.openTransfer("transfer") }, Modifier.returnFocus("transfer"), grouped = true)
             },
         ))
         val minutes = data.settings.defaultDurationMin
@@ -616,6 +649,19 @@ fun TransferScreen() {
                 else PrimaryButton(tr("Добавить ") + Ru.plural(p.events.size, Ru.EVENTS), m::acceptImport)
             }
             Note(tr("Разовый перенос, не синхронизация."), Modifier.padding(horizontal = 4.dp))
+        }
+        Card(padding = 16.dp) {
+            CardTitle(tr("Резервная копия"))
+            Note(tr("Все дела, дневник, люди, встречи и файлы в одном файле. Открывается в Такте на любом устройстве."), Modifier.padding(horizontal = 4.dp))
+            PrimaryButton(tr("Сохранить копию"), m::saveBackup, enabled = !m.backupBusy, icon = TaktIcon.Download)
+            PrimaryButton(tr("Восстановить из копии"), m::pickBackup, enabled = !m.backupBusy, style = ButtonStyle.White, icon = TaktIcon.Upload)
+            ErrorText(m.backupError)
+            m.backupPreview?.let { p ->
+                Note(p.summary, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                Note(tr("Текущие данные заменятся копией. Отменить можно сразу после."), Modifier.padding(horizontal = 4.dp))
+                PrimaryButton(tr("Заменить данные копией"), m::acceptBackup)
+            }
+            Note(tr("Файл не зашифрован — храни его там, где хранишь личное."), Modifier.padding(horizontal = 4.dp))
         }
     }
 }

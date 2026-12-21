@@ -114,7 +114,7 @@ class CloudModel(private val s: CloudAi, private val http: HttpPost, private val
         fun resetNetwork() { lostAt = null }
 
         const val SCHEMA = """Reply with one JSON object only, no other text:
-{"action":"create|recolor|none","events":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM or empty","minutes":0,"color":"gray"}],"recolorId":"","recolorColor":"gray","question":""}"""
+{"action":"create|replan|recolor|none","events":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM or empty","minutes":0,"color":"gray","part":"morning|afternoon|evening|night or empty","choices":["HH:MM","HH:MM"] or [],"deadline":"YYYY-MM-DD or empty","deadlineTime":"HH:MM or empty","important":false,"optional":false,"after":false}],"replanKind":"late|break|postpone_optional|give_up_today|ended_early|free or empty","replanMinutes":0,"replanPart":"","recolorId":"","recolorColor":"gray","question":""}"""
 
         /** The JSON object in a reply, also when a model wraps it in ``` fences or adds a sentence. */
         fun extractJson(text: String): String? {
