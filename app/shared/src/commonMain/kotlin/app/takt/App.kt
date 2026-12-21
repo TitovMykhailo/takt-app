@@ -153,6 +153,7 @@ private fun Screens(m: AppModel) {
         }
         if (route == Route.Add) AddSheet()
         m.quick?.let { QuickSheet(it) }
+        m.picker?.let { app.takt.ui.components.PickerSheet(it, m.services.keyboardFirst) { m.picker = null } }
     }
 }
 

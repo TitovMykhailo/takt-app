@@ -75,13 +75,14 @@ fun VoiceScreen() {
         if (m.onboarding) StepLabel(2)
         BasicText(tr("Что нужно сделать?"), style = TaktType.title.copy(color = Color.White), modifier = Modifier.semantics { heading() })
         BasicText(tr("Говори как удобно: время и порядок не обязательны."), style = TaktType.body.copy(color = Color.White.copy(alpha = 0.9f)))
-        Wave(listening, Modifier.fillMaxWidth().height(if (m.typeFirst) 48.dp else 96.dp))
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            MicButton(listening, enabled = av !is Availability.Unavailable, onClick = m::toggleMic)
+        // No speech here (a computer without dictation, access denied): no dead microphone, just the field.
+        if (av is Availability.Unavailable) Note(av.reason, color = Color.White)
+        else Wave(listening, Modifier.fillMaxWidth().height(if (m.typeFirst) 48.dp else 96.dp))
+        if (av !is Availability.Unavailable) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            MicButton(listening, enabled = true, onClick = m::toggleMic)
             BasicText(
                 when {
                     listening -> tr("Слушаю…")
-                    av is Availability.Unavailable -> av.reason
                     else -> tr("Нажми и говори")
                 },
                 style = TaktType.bodyStrong.copy(color = Color.White, textAlign = TextAlign.Center),
@@ -293,7 +294,7 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.inner))
-                    .tactile(RoundedCornerShape(Radius.inner), label = tr("Изменить"), scale = 1f) { m.editReviewItem(i) }
+                    .tactile(RoundedCornerShape(Radius.inner), label = tr("Изменить дело {0}", i + 1), scale = 1f) { m.editReviewItem(i) }
                     .semantics(mergeDescendants = true) { heading() },
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -320,7 +321,7 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                 )
                 if (extra.isNotEmpty()) BasicText(extra.joinToString(" · "), style = TaktType.small.copy(color = c.accentText))
             }
-            IconButton(TaktIcon.Pencil, tr("Изменить дело {0}", i + 1), { m.editReviewItem(i) }, style = IconStyle.Plain, tint = c.accentText)
+            Icon(TaktIcon.Right, c.muted, 18.dp)
             IconButton(TaktIcon.Trash, tr("Убрать дело {0}", i + 1), { m.removeReviewItem(i) }, style = IconStyle.Plain, tint = c.muted)
         }
     }

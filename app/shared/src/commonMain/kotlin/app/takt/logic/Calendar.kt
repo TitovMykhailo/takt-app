@@ -53,30 +53,47 @@ object Conflicts {
  * occupied interval. Fixed events never move; tasks placed earlier occupy time for later ones.
  */
 class LocalDayPlanner : DayPlanner {
+    /**
+     * Invariants (tested in `PlannerInvariantsTest`): fixed events never move; a placed task never overlaps anything
+     * and keeps [PlanRequest.gapMin] around it; it starts on a 5-minute step, inside the day and not before now.
+     * Tasks keep the order they were said in when the day allows; a task that does not fit is reported, never squeezed.
+     */
     override fun propose(request: PlanRequest): PlanProposal {
         val r = request
-        val from = maxOf(r.dayStartMinute, r.nowMinute?.let { roundUp(it, 5) } ?: 0)
+        val from = roundUp(maxOf(r.dayStartMinute, r.nowMinute ?: 0), 5)
         val to = r.dayEndMinute
         data class Busy(val start: Int, val end: Int, val title: String)
         val occupied = r.fixed.mapNotNull { e -> e.startMinute?.let { Busy(it, it + e.durationMin, e.title) } }.toMutableList()
         val placed = mutableListOf<PlannedSlot>()
         val unplaced = mutableListOf<String>()
-        for (task in r.tasks) {
-            if (task.startMinute != null) continue
+        fun free(i: Int, d: Int) = i >= from && i + d <= to && occupied.all { y -> i + d + r.gapMin <= y.start || i >= y.end + r.gapMin }
+        val loose = r.tasks.filter { it.startMinute == null }
+        val span = (to - from).coerceAtLeast(0)
+        var orderFrom = from
+        loose.forEachIndexed { k, task ->
             val d = task.durationMin
-            var found: Int? = null
-            var i = if (r.preferLate) to - d else from
-            while (i >= from && i + d <= to) {
-                if (occupied.all { y -> i + d + r.gapMin <= y.start || i >= y.end + r.gapMin }) { found = i; break }
-                i += if (r.preferLate) -1 else 1
+            val after = r.notBefore[task.id]?.let { roundUp(it + r.gapMin, 5) }
+            val grid = (from..(to - d)).filter { it % 5 == 0 }
+            val found: Int? = when {
+                r.preferLate -> grid.lastOrNull { free(it, d) }
+                after != null -> grid.firstOrNull { it >= after && free(it, d) }
+                    ?: grid.firstOrNull { free(it, d) }
+                r.spread -> {
+                    // Even anchors over what is left of the day: two tasks go near 12:00 and 18:00, not 9:00 and 9:40.
+                    val anchor = from + ((k + 0.5) * span / loose.size).toInt()
+                    val inOrder = grid.filter { it >= orderFrom && free(it, d) }
+                    (inOrder.ifEmpty { grid.filter { free(it, d) } }).minWithOrNull(compareBy({ kotlin.math.abs(it - anchor) }, { it }))
+                }
+                else -> grid.firstOrNull { free(it, d) }
             }
-            if (found == null) { unplaced += task.id; continue }
+            if (found == null) { unplaced += task.id; return@forEachIndexed }
             val start = found
+            orderFrom = maxOf(orderFrom, start + d)
             val before = occupied.filter { it.end <= start }.maxByOrNull { it.end }
-            val after = occupied.filter { it.start >= start + d }.minByOrNull { it.start }
+            val next = occupied.filter { it.start >= start + d }.minByOrNull { it.start }
             val reason = when {
                 !r.preferLate && before != null -> tr("После «{0}», перерыв {1} мин", before.title, r.gapMin)
-                r.preferLate && after != null -> tr("До «{0}», перерыв {1} мин", after.title, r.gapMin)
+                r.preferLate && next != null -> tr("До «{0}», перерыв {1} мин", next.title, r.gapMin)
                 r.preferLate -> tr("В конце дня, до {0}", Ru.time(to))
                 else -> tr("С начала дня, с {0}", Ru.time(from))
             }
@@ -84,7 +101,13 @@ class LocalDayPlanner : DayPlanner {
             occupied += Busy(start, start + d, task.title)
         }
         val explanation = buildString {
-            append(tr("Выбраны {0} свободные интервалы с {1} до {2}. ", if (r.preferLate) tr("последние") else tr("первые"), Ru.time(r.dayStartMinute), Ru.time(to)))
+            append(
+                when {
+                    r.preferLate -> tr("Выбраны {0} свободные интервалы с {1} до {2}. ", tr("последние"), Ru.time(r.dayStartMinute), Ru.time(to))
+                    r.spread -> tr("Дела распределены по дню с {0} до {1}, чтобы между ними было время. ", Ru.time(r.dayStartMinute), Ru.time(to))
+                    else -> tr("Выбраны {0} свободные интервалы с {1} до {2}. ", tr("первые"), Ru.time(r.dayStartMinute), Ru.time(to))
+                },
+            )
             append(tr("Перерыв — {0} мин. Встречи остаются на месте.", r.gapMin))
             if (r.nowMinute != null && r.nowMinute > r.dayStartMinute) append(tr(" Время до {0} уже прошло.", Ru.time(from)))
         }

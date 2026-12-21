@@ -62,11 +62,11 @@ fun EditorScreen() {
         TaktTextField(d.title, { v -> m.updateDraft { it.copy(title = v) } }, tr("Название"), placeholder = tr("Например, прогулка"), maxLength = 80)
         // When: date and start side by side, then one card of rows (time or not, how long, repeat).
         if (largeText()) {
-            TaktTextField(d.date, { v -> m.updateDraft { it.copy(date = v) } }, tr("Дата"), placeholder = tr("ДД.ММ.ГГГГ"), keyboardType = KeyboardType.Number, trailing = TaktIcon.Calendar, maxLength = 10)
-            if (!d.flexible) TaktTextField(d.start, { v -> m.updateDraft { it.copy(start = v) } }, tr("Начало"), placeholder = tr("ЧЧ:ММ"), trailing = TaktIcon.Time, maxLength = 5)
+            TaktTextField(d.date, { v -> m.updateDraft { it.copy(date = v) } }, tr("Дата"), placeholder = tr("ДД.ММ.ГГГГ"), keyboardType = KeyboardType.Number, trailing = TaktIcon.Calendar, onTrailing = m::pickDate, trailingLabel = tr("Выбрать дату"), maxLength = 10)
+            if (!d.flexible) TaktTextField(d.start, { v -> m.updateDraft { it.copy(start = v) } }, tr("Начало"), placeholder = tr("ЧЧ:ММ"), trailing = TaktIcon.Time, onTrailing = m::pickTime, trailingLabel = tr("Выбрать время"), maxLength = 5)
         } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TaktTextField(d.date, { v -> m.updateDraft { it.copy(date = v) } }, tr("Дата"), Modifier.weight(1.2f), placeholder = tr("ДД.ММ.ГГГГ"), keyboardType = KeyboardType.Number, trailing = TaktIcon.Calendar, maxLength = 10)
-            if (!d.flexible) TaktTextField(d.start, { v -> m.updateDraft { it.copy(start = v) } }, tr("Начало"), Modifier.weight(1f), placeholder = tr("ЧЧ:ММ"), trailing = TaktIcon.Time, maxLength = 5)
+            TaktTextField(d.date, { v -> m.updateDraft { it.copy(date = v) } }, tr("Дата"), Modifier.weight(1.2f), placeholder = tr("ДД.ММ.ГГГГ"), keyboardType = KeyboardType.Number, trailing = TaktIcon.Calendar, onTrailing = m::pickDate, trailingLabel = tr("Выбрать дату"), maxLength = 10)
+            if (!d.flexible) TaktTextField(d.start, { v -> m.updateDraft { it.copy(start = v) } }, tr("Начало"), Modifier.weight(1f), placeholder = tr("ЧЧ:ММ"), trailing = TaktIcon.Time, onTrailing = m::pickTime, trailingLabel = tr("Выбрать время"), maxLength = 5)
         }
         val minutes = d.duration.toIntOrNull() ?: 30
         FormGroup(rows = listOf(

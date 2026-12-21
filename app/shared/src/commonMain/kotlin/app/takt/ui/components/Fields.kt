@@ -73,6 +73,9 @@ fun TaktTextField(
     surface: FieldSurface = FieldSurface.Screen,
     textStyle: TextStyle? = null,
     trailing: TaktIcon? = null,
+    /** Makes [trailing] a button (the date or time picker); without it the icon is only a hint. */
+    onTrailing: (() -> Unit)? = null,
+    trailingLabel: String? = null,
     labelColor: Color? = null,
     accessibleLabel: String? = null,
     maxLength: Int = 2000,
@@ -127,7 +130,13 @@ fun TaktTextField(
                         }
                         inner()
                     }
-                    if (trailing != null) Icon(trailing, c.muted, 18.dp, Modifier.padding(start = 8.dp))
+                    if (trailing != null && onTrailing != null) Box(
+                        Modifier.padding(start = 4.dp).size(44.dp).clip(CircleShape)
+                            .tactile(CircleShape, onClick = onTrailing)
+                            .semantics { (trailingLabel ?: label)?.let { contentDescription = it } },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(trailing, c.accentText, 20.dp) }
+                    else if (trailing != null) Icon(trailing, c.muted, 18.dp, Modifier.padding(start = 8.dp))
                 }
             },
         )

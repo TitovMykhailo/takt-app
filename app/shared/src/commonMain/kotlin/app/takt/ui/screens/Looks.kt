@@ -43,7 +43,7 @@ fun ThemeScreen() {
     val current = data.settings.background
     val cols = if (LocalScreenWidth.current >= 600.dp) 3 else 2
     ScreenColumn {
-        TopBar(tr("Фон"), m::back)
+        TopBar(tr("Оформление"), m::back)
         val keys: List<String?> = Backdrop.entries.map { it.key } + listOf(null)
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             keys.chunked(cols).forEach { row ->
@@ -255,7 +255,7 @@ fun AlertsScreen() {
     val s = data.settings
     androidx.compose.runtime.LaunchedEffect(Unit) { m.refreshRemindersState() }
     ScreenColumn {
-        TopBar(tr("Звуки и напоминания"), m::back)
+        TopBar(tr("Напоминания и звуки"), m::back)
         FormGroup(rows = listOfNotNull(
             if (m.services.sound != null) ({ SwitchRow(tr("Звуки"), s.sounds, { m.setSounds(it) }, flat = true, hint = tr("Тихие, молчат в беззвучном")) }) else null,
             if (m.services.reminders != null) ({
@@ -282,7 +282,7 @@ fun ConnectScreen() {
     val s = data.settings
     @Suppress("DEPRECATION") val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     ScreenColumn {
-        TopBar(tr("Подключения"), m::back)
+        TopBar(tr("Календари и подключения"), m::back)
         m.services.systemCalendar?.let { sys ->
             Card(padding = 16.dp) {
                 CardTitle(sys.label)

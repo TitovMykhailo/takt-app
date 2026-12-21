@@ -245,11 +245,16 @@ fun StatsScreen() {
         TopBar(tr("Статистика"), m::back)
         Row(Modifier.fillMaxWidth().card(color = Palette.lime).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                BasicText(tr("Выполнено"), style = TaktType.label.copy(color = Palette.onPaint2))
-                val shown = animatedCount(s.percent ?: 0)
-                BasicText(s.percent?.let { "$shown %" } ?: "—", style = TaktType.metric.copy(color = Palette.onPaint))
+                // What got done, not a score: a percentage reads as a grade, and a low one as a failure.
+                BasicText(tr("Сделано"), style = TaktType.label.copy(color = Palette.onPaint2))
+                val shown = animatedCount(s.done)
+                BasicText(shown.toString(), style = TaktType.metric.copy(color = Palette.onPaint))
                 BasicText(
-                    if (s.timed == 0) tr("За этот период нет дел") else tr("{0} из {1} по расписанию", s.done, Ru.plural(s.timed)),
+                    when {
+                        s.timed == 0 -> tr("За этот период нет дел")
+                        s.done == 0 -> tr("Каждое отмеченное дело появится здесь")
+                        else -> Ru.plural(s.done, Ru.TASKS).substringAfter(' ') + tr(" — хороший шаг")
+                    },
                     style = TaktType.bodyStrong.copy(color = Palette.onPaint2),
                 )
             }
@@ -260,7 +265,7 @@ fun StatsScreen() {
         if (!review.isEmpty) Glance(review)
         Card(padding = 16.dp) {
             CardTitle(tr("Загруженность"))
-            Note(Ru.dayMonth(s.start) + " — " + Ru.dayMonth(s.end) + tr(" · событий в день"), Modifier.padding(horizontal = 4.dp))
+            Note(Ru.dayMonth(s.start) + " — " + Ru.dayMonth(s.end) + tr(" · дел в день"), Modifier.padding(horizontal = 4.dp))
             if (s.timed == 0) Note(tr("За этот период нет дел"), Modifier.padding(4.dp))
             else Chart(s)
             Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

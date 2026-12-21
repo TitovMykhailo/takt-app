@@ -415,9 +415,29 @@ class ComfortTest {
             added.size == 3 && added.all { it.startMinute != null }
         }
         val tomorrow = m.data.value.events.filter { it.date == app.takt.domain.time.Days.shift(m.today, 1) }.sortedBy { it.startMinute }
-        // From 9:00, ten minutes apart, never overlapping.
-        assertEquals(540, tomorrow.first().startMinute)
+        // Spread over the working day with room between them, never overlapping.
+        assertTrue(tomorrow.first().startMinute!! >= 540)
+        assertTrue(tomorrow.zipWithNext().all { (a, b) -> b.startMinute!! - (a.startMinute!! + a.durationMin) >= 30 })
         tomorrow.forEach { assertEquals(null, app.takt.logic.Conflicts.overlap(it, tomorrow)) }
+    }
+
+    @Test
+    fun dateAndTimeArePickedWithTapsNotTyped() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        m.newEvent(); waitForIdle()
+        onNodeWithContentDescription("Выбрать дату", useUnmergedTree = true).performClick(); waitForIdle()
+        onNodeWithText("Завтра", useUnmergedTree = true).performClick(); waitForIdle()
+        assertEquals(app.takt.domain.text.Ru.numeric(app.takt.domain.time.Days.shift(m.today, 1)), m.draft!!.date)
+        onNodeWithContentDescription("Выбрать время", useUnmergedTree = true).performClick(); waitForIdle()
+        onNodeWithText("18", useUnmergedTree = true).performClick()
+        onNodeWithText(":30", useUnmergedTree = true).performClick()
+        onNodeWithText("Готово", useUnmergedTree = true).performClick(); waitForIdle()
+        assertEquals("18:30", m.draft!!.start)
+        assertEquals(null, m.picker)
     }
 
     @Test
@@ -454,8 +474,7 @@ class ComfortTest {
         m.phrase = "Завтра купить молоко. Позвонить маме"
         m.parsePhrase()
         waitUntil(timeoutMillis = 5_000) { m.nav.current == app.takt.ui.nav.Route.Review }
-        val n = m.review.items.indexOfFirst { it.title == "Позвонить маме" }
-        onNodeWithContentDescription("Изменить дело ${n + 1}", useUnmergedTree = true).performClick()
+        onNodeWithText("Позвонить маме", useUnmergedTree = true).performClick()
         waitForIdle()
         onNodeWithText("Изменить дело", useUnmergedTree = true).assertExists()
         onNode(hasSetTextAction() and hasContentDescription("Название")).performTextReplacement("Позвонить бабушке")

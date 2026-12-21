@@ -447,7 +447,7 @@ fun WeekStrip(day: LocalDate, today: LocalDate, busy: Set<LocalDate>, onPick: (L
                     .clip(shape)
                     .background(fill)
                     .selectable(on, role = Role.Tab) { onPick(d) }
-                    .semantics { contentDescription = Ru.weekday(d) + ", " + Ru.dayMonth(d) + (if (d == today) tr(", сегодня") else "") + (if (d in busy) tr(", есть события") else "") }
+                    .semantics { contentDescription = Ru.weekday(d) + ", " + Ru.dayMonth(d) + (if (d == today) tr(", сегодня") else "") + (if (d in busy) tr(", есть дела") else "") }
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),

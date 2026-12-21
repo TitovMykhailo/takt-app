@@ -81,6 +81,8 @@ class ScreenshotTest {
     @Test fun inboxEmpty() = shoot("41-inbox-empty", phone = true, demo = false) { m -> m.skipStart(); m.nav.reset(Route.Inbox) }
     @Test fun startVoice() = shoot("01-start-voice", demo = false, phone = true) { it.start(typed = true) }
     @Test fun startPlan() = shoot("01-start-plan", demo = false, phone = true) { m -> m.start(typed = true); m.phrase = "Завтра стоматолог в 10, купить хлеб и позвонить маме"; m.parsePhrase(); Thread.sleep(300) }
+    @Test fun pickDate() = shoot("07-pick-date", phone = true) { it.newEvent(); it.pickDate() }
+    @Test fun pickTime() = shoot("07-pick-time", phone = true, dark = true) { it.newEvent(); it.pickTime() }
     @Test fun startEnglish() = shoot("01-start-en", demo = false, phone = true, system = "en")
     @Test fun startPlanUkrainian() = shoot("01-start-plan-uk", demo = false, phone = true, system = "uk") { m -> m.start(typed = true); m.phrase = "Завтра стоматолог о 10, купити хліб і подзвонити мамі"; m.parsePhrase(); Thread.sleep(300) }
     @Test fun inboxEnglish() = shoot("41-inbox-en", phone = true, system = "en") { it.nav.reset(Route.Inbox) }

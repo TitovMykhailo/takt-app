@@ -136,6 +136,13 @@ data class PlanRequest(
     val gapMin: Int,
     val preferLate: Boolean,
     val nowMinute: Int? = null,
+    /**
+     * Spread the tasks over the day (the default for a spoken plan) instead of packing them into the first windows:
+     * a person gets breathing room, and errands do not all land at 9:00.
+     */
+    val spread: Boolean = false,
+    /** «после него»: a task that should start right after this minute (the end of the event it follows). */
+    val notBefore: Map<String, Int> = emptyMap(),
 )
 
 /** [reason] is the concrete note under a suggestion («После «Обед», перерыв 10 мин»). */

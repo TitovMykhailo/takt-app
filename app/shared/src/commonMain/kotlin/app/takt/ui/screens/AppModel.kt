@@ -795,7 +795,7 @@ class AppModel(
             val placed = mutableMapOf<String, Pair<LocalDate, Int>>()
             for ((date, list) in tasks.groupBy { it.date }) {
                 val fixed = cal.events.filter { it.date == date && it.startMinute != null }
-                val r = services.planner.propose(PlanRequest(date, fixed, list, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null))
+                val r = services.planner.propose(PlanRequest(date, fixed, list, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null, spread = true))
                 r.placed.forEach { placed[it.eventId] = date to it.startMinute }
             }
             if (placed.isEmpty()) { toast.show(tr("Свободных окон нет. Дело подождёт во входящих.")); return@launch }
@@ -840,7 +840,7 @@ class AppModel(
                 val defaults = PlanState()
                 val fixed = events.filter { it.date == today && it.startMinute != null }
                 services.planner.propose(
-                    PlanRequest(today, fixed, loose, Ru.parseTime(defaults.from) ?: 540, Ru.parseTime(defaults.to) ?: 1260, defaults.gap.toIntOrNull() ?: 10, false, nowMinute = now),
+                    PlanRequest(today, fixed, loose, Ru.parseTime(defaults.from) ?: 540, Ru.parseTime(defaults.to) ?: 1260, defaults.gap.toIntOrNull() ?: 10, false, nowMinute = now, spread = true),
                 ).placed.associate { it.eventId to it.startMinute }
             }
             val ready = events.map { e -> placed[e.id]?.let { e.copy(startMinute = it) } ?: e }.filter { it.id in ids }.associateBy { it.id }
@@ -1749,6 +1749,19 @@ class AppModel(
 
     // ---------- editor ----------
 
+    /** The open date or time picker sheet. */
+    var picker by mutableStateOf<app.takt.ui.components.Picker?>(null)
+
+    fun pickDate() {
+        val d = draft ?: return
+        picker = app.takt.ui.components.Picker.Date(Ru.parseDate(d.date, today.year), today) { v -> updateDraft { it.copy(date = Ru.numeric(v)) } }
+    }
+
+    fun pickTime() {
+        val d = draft ?: return
+        picker = app.takt.ui.components.Picker.Time(Ru.parseTime(d.start)) { v -> updateDraft { it.copy(start = Ru.time(v), flexible = false) } }
+    }
+
     var draft by mutableStateOf<EditorDraft?>(null)
     var editorError by mutableStateOf<String?>(null)
 
@@ -2276,7 +2289,7 @@ class AppModel(
             // Busy: the calendar of that day and the times said in this same phrase.
             val fixed = cal.events.filter { it.date == date && it.startMinute != null } +
                 items.filter { it.event.date == date && it.start.isNotBlank() }.mapNotNull { r -> Ru.parseTime(r.start)?.let { r.event.copy(startMinute = it) } }
-            val r = services.planner.propose(PlanRequest(date, fixed, list.map { it.event }, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null))
+            val r = services.planner.propose(PlanRequest(date, fixed, list.map { it.event }, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null, spread = true))
             r.placed.forEach { placed[it.eventId] = it.startMinute }
         }
         // Late in the evening today is full: tasks said without a day go to tomorrow's free windows.
@@ -2287,7 +2300,7 @@ class AppModel(
             val fixed = cal.events.filter { it.date == tomorrow && it.startMinute != null } +
                 items.filter { it.event.date == tomorrow && it.start.isNotBlank() }.mapNotNull { r -> Ru.parseTime(r.start)?.let { r.event.copy(startMinute = it) } } +
                 loose.filter { it.event.date == tomorrow && it.event.id in placed }.map { it.event.copy(startMinute = placed[it.event.id]) }
-            val r = services.planner.propose(PlanRequest(tomorrow, fixed, late.map { it.event.copy(date = tomorrow) }, from, to, gap, false, nowMinute = null))
+            val r = services.planner.propose(PlanRequest(tomorrow, fixed, late.map { it.event.copy(date = tomorrow) }, from, to, gap, false, nowMinute = null, spread = true))
             r.placed.forEach { moved[it.eventId] = it.startMinute }
         }
         return items.map { r ->
@@ -2398,7 +2411,7 @@ class AppModel(
         val list = eventsOn(day)
         val tasks = list.filter { it.id in p.tasks && it.startMinute == null }
         val r = services.planner.propose(
-            PlanRequest(day, list.filter { it.startMinute != null }, tasks, a, b, gap, p.late, nowMinute = if (day == today) clock.minuteOfDay() else null),
+            PlanRequest(day, list.filter { it.startMinute != null }, tasks, a, b, gap, p.late, nowMinute = if (day == today) clock.minuteOfDay() else null, spread = true),
         )
         plan = p.copy(
             proposal = r.placed.mapNotNull { s -> tasks.firstOrNull { it.id == s.eventId }?.let { ProposalItem(it, s.startMinute, s.reason) } },
