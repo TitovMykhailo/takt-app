@@ -421,6 +421,30 @@ class ComfortTest {
     }
 
     @Test
+    fun lateAtNightTasksWithoutADayAreSuggestedForTomorrow() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(22, 30))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        val tomorrow = app.takt.domain.time.Days.shift(m.today, 1)
+        m.phrase = "Купить хлеб. Позвонить маме"
+        m.parsePhrase()
+        waitUntil(timeoutMillis = 5_000) { m.nav.current == app.takt.ui.nav.Route.Review }
+        assertTrue(m.review.items.all { it.movedToTomorrow && it.event.date == tomorrow && it.start.isNotBlank() })
+        onNodeWithText("На сегодня времени уже нет — поставил на завтра: 2 дела. Всё можно изменить.", useUnmergedTree = true).assertExists()
+        // «Оставить без времени» keeps them on today.
+        m.keepUntimed()
+        assertTrue(m.review.items.all { it.event.date == m.today && it.start.isBlank() })
+        m.back(); waitForIdle()
+        // A day said out loud is never moved.
+        m.phrase = "Сегодня купить хлеб"
+        m.parsePhrase()
+        waitUntil(timeoutMillis = 5_000) { m.nav.current == app.takt.ui.nav.Route.Review }
+        assertTrue(m.review.items.single().let { it.event.date == m.today && !it.proposed })
+    }
+
+    @Test
     fun aPlanItemIsChangedInTheSameEditorAndSavedWithThePlan() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))

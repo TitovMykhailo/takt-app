@@ -391,6 +391,7 @@ object CommandParser {
                 color = color,
                 symbol = guessSymbol(title),
                 durationNamed = named,
+                dayNamed = dayNamed,
             )
         }
         if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))

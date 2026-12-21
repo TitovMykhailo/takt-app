@@ -305,6 +305,7 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                 // Where the time came from: said, found by Takt, or none yet.
                 BasicText(
                     when {
+                        it.movedToTomorrow -> tr("Сегодня окон уже нет — предлагаю завтра")
                         it.proposed -> tr("Предложенное время")
                         start != null -> tr("Время указано тобой")
                         it.repeat != null -> tr("Повторяется")
@@ -344,8 +345,10 @@ private fun PlanHeader(items: List<ReviewItem>) {
             BasicText(tr("Твой день готов"), style = TaktType.title, modifier = Modifier.semantics { heading() })
         }
         val waiting = items.count { !it.proposed && it.start.isBlank() && it.repeat == null }
+        val tomorrow = items.count { it.movedToTomorrow }
         BasicText(
             when {
+                tomorrow > 0 && tomorrow == found -> tr("На сегодня времени уже нет — поставил на завтра: {0}. Всё можно изменить.", Ru.plural(tomorrow, Ru.TASKS))
                 found > 0 && waiting > 0 -> tr("Поместилось {0} из {1}. Остальное подождёт во входящих.", found, found + waiting)
                 found > 0 -> tr("Расставил по времени: {0}. Всё можно изменить.", Ru.plural(found, Ru.TASKS))
                 else -> tr("Проверь и сохрани. Всё можно изменить.")

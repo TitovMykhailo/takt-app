@@ -993,5 +993,7 @@ internal object En {
         "Например: завтра в 10 стоматолог, купить хлеб, позвонить маме" to "For example: dentist tomorrow at 10, buy bread, call mum",
         "Изменить дело" to "Edit task",
         "Вчера" to "Yesterday",
+        "Сегодня окон уже нет — предлагаю завтра" to "No free time left today — suggesting tomorrow",
+        "На сегодня времени уже нет — поставил на завтра: {0}. Всё можно изменить." to "No time left today — put on tomorrow: {0}. You can change anything.",
     )
 }

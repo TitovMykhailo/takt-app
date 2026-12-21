@@ -77,6 +77,10 @@ data class ReviewItem(
     val repeat: app.takt.domain.model.Repeat? = null,
     /** The time was found by Takt in a free window, not said by the person («Предложенное время»). */
     val proposed: Boolean = false,
+    /** The day was said, not just the one on screen: a late evening never moves such a task to tomorrow. */
+    val dayNamed: Boolean = true,
+    /** Today had no free window left, so Takt suggests tomorrow. */
+    val movedToTomorrow: Boolean = false,
 )
 
 @Immutable
@@ -1820,6 +1824,7 @@ class AppModel(
                     event = d.event.copy(note = d.note), title = d.title.trim(), date = Ru.numeric(date),
                     start = start?.let(Ru::time) ?: "", duration = dur.toString(), repeat = d.repeat,
                     proposed = r.proposed && start != null && start == Ru.parseTime(r.start),
+                    movedToTomorrow = r.movedToTomorrow && start != null && start == Ru.parseTime(r.start) && Ru.numeric(date) == r.date,
                     durationNamed = r.durationNamed || dur.toString() != r.duration,
                 )
             }
@@ -2116,7 +2121,7 @@ class AppModel(
                         items = proposeTimes(r.drafts.map { d ->
                             val e = TaktEvent(newId(), d.title, d.date, d.startMinute, d.durationMin.coerceIn(1, 1440), zone, color = d.color, symbol = d.symbol,
                                 people = app.takt.logic.People.mentioned(d.title, cal.people).map { it.id })
-                            ReviewItem(e, d.durationNamed, e.title, Ru.numeric(e.date), e.startMinute?.let(Ru::time) ?: "", e.durationMin.toString(), d.repeat)
+                            ReviewItem(e, d.durationNamed, e.title, Ru.numeric(e.date), e.startMinute?.let(Ru::time) ?: "", e.durationMin.toString(), d.repeat, dayNamed = d.dayNamed)
                         }),
                     )
                     reviewError = null
@@ -2274,12 +2279,34 @@ class AppModel(
             val r = services.planner.propose(PlanRequest(date, fixed, list.map { it.event }, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null))
             r.placed.forEach { placed[it.eventId] = it.startMinute }
         }
-        return items.map { r -> placed[r.event.id]?.let { r.copy(start = Ru.time(it), proposed = true) } ?: r }
+        // Late in the evening today is full: tasks said without a day go to tomorrow's free windows.
+        val tomorrow = Days.shift(today, 1)
+        val late = loose.filter { it.event.id !in placed && !it.dayNamed && it.event.date == today }
+        val moved = mutableMapOf<String, Int>()
+        if (late.isNotEmpty()) {
+            val fixed = cal.events.filter { it.date == tomorrow && it.startMinute != null } +
+                items.filter { it.event.date == tomorrow && it.start.isNotBlank() }.mapNotNull { r -> Ru.parseTime(r.start)?.let { r.event.copy(startMinute = it) } } +
+                loose.filter { it.event.date == tomorrow && it.event.id in placed }.map { it.event.copy(startMinute = placed[it.event.id]) }
+            val r = services.planner.propose(PlanRequest(tomorrow, fixed, late.map { it.event.copy(date = tomorrow) }, from, to, gap, false, nowMinute = null))
+            r.placed.forEach { moved[it.eventId] = it.startMinute }
+        }
+        return items.map { r ->
+            placed[r.event.id]?.let { r.copy(start = Ru.time(it), proposed = true) }
+                ?: moved[r.event.id]?.let { r.copy(event = r.event.copy(date = tomorrow), date = Ru.numeric(tomorrow), start = Ru.time(it), proposed = true, movedToTomorrow = true) }
+                ?: r
+        }
     }
 
     /** «Оставить без времени»: drops the proposed times, the tasks wait in «Без времени». */
     fun keepUntimed() {
-        review = review.copy(items = review.items.map { if (it.proposed) it.copy(start = "", proposed = false) else it })
+        review = review.copy(items = review.items.map {
+            when {
+                // Back to the day that was meant: without a time it waits there.
+                it.movedToTomorrow -> it.copy(start = "", proposed = false, movedToTomorrow = false, event = it.event.copy(date = today), date = Ru.numeric(today))
+                it.proposed -> it.copy(start = "", proposed = false)
+                else -> it
+            }
+        })
     }
 
     // ---------- photo note ----------

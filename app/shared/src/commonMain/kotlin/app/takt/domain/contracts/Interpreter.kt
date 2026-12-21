@@ -84,6 +84,8 @@ data class EventDraft(
     val durationNamed: Boolean = false,
     /** «Каждый вторник», «по будням»: the draft is the first occurrence. */
     val repeat: app.takt.domain.model.Repeat? = null,
+    /** The person named the day («завтра», «в пятницу»); false when it is just the selected day. */
+    val dayNamed: Boolean = true,
 )
 
 /** Recolouring: [candidateIds] has one id when the match is unique, several when the person must choose. */
