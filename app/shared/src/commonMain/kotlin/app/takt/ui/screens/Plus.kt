@@ -39,7 +39,7 @@ private class Perk(val icon: TaktIcon, val color: EventColor, private val ru: St
 
 private val PERKS = listOf(
     Perk(TaktIcon.Palette, EventColor.Pink, "Все фоны и свои стикеры без счёта", "Твоё фото под днём и сколько угодно картинок"),
-    Perk(TaktIcon.Bolt, EventColor.Yellow, "Сезонные костюмы Тика", "Новые к праздникам, все серии сохраняются"),
+    Perk(TaktIcon.Bolt, EventColor.Yellow, "Сезонные костюмы Тика", "Новые к праздникам, накопленные дни остаются"),
     Perk(TaktIcon.Chart, EventColor.Lime, "Статистика за месяц и год", "Сколько сделано, какие дни самые плотные"),
     Perk(TaktIcon.Transcribe, EventColor.Sky, "Итоги встреч без подписи", "Общие итоги уходят без строки «Записано в Такте»"),
 )
