@@ -295,7 +295,7 @@ class AppModel(
         if (cal.settings.remindersAsked) return
         repo.update { it.copy(settings = it.settings.copy(remindersAsked = true)) }
         if (r.allowed()) return
-        val yes = alert.confirm(tr("Напоминать о делах?"), tr("Такт тихо напомнит за {0} минут, когда пора начинать следующее дело, и утром покажет план.", cal.settings.remindBefore), tr("Напоминать"))
+        val yes = alert.confirm(tr("Напоминать о делах?"), tr("Такт тихо напомнит за {0} минут, когда пора начинать следующее дело, и утром покажет план.", cal.settings.remindBefore), tr("Напоминать"), tr("Не сейчас"))
         if (yes && r.allow()) syncReminders()
     }
 
@@ -2484,7 +2484,7 @@ class AppModel(
         val name = "Takt-${items.first().date}-${items.last().date}.ics"
         scope.launch {
             val ok = runCatching { services.files.save(name, "text/calendar", text.encodeToByteArray()) }.getOrDefault(false)
-            if (ok) toast.show(tr("Файл сохранён: {0}", Ru.plural(items.size)))
+            if (ok) toast.show(tr("Файл сохранён: {0}", Ru.plural(items.size, Ru.EVENTS)))
         }
     }
 
@@ -2512,7 +2512,7 @@ class AppModel(
             day = p.events.minOf { it.date }
             importPreview = null
             nav.reset(Route.Day)
-            toast.show(tr("Добавлено: {0}", Ru.plural(p.events.size))) { scope.launch { repo.restore(snap) } }
+            toast.show(tr("Добавлено: {0}", Ru.plural(p.events.size, Ru.EVENTS))) { scope.launch { repo.restore(snap) } }
         }
     }
 

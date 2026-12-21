@@ -608,7 +608,7 @@ fun TransferScreen() {
                 }
                 if (p.events.size > 6) Note(tr("И ещё {0}", p.events.size - 6), Modifier.padding(horizontal = 4.dp))
                 if (p.events.isEmpty()) Note(tr("Новых событий нет — всё уже есть в календаре."), Modifier.padding(horizontal = 4.dp))
-                else PrimaryButton(tr("Добавить ") + Ru.plural(p.events.size), m::acceptImport)
+                else PrimaryButton(tr("Добавить ") + Ru.plural(p.events.size, Ru.EVENTS), m::acceptImport)
             }
             Note(tr("Разовый перенос, не синхронизация."), Modifier.padding(horizontal = 4.dp))
         }

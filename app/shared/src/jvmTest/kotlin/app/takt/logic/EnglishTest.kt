@@ -39,7 +39,7 @@ class EnglishTest {
         assertEquals("18 грудня", Ru.dayMonth(d))
         assertEquals("Пʼятниця", Ru.weekday(d))
         assertEquals("1 год 30 хв", Ru.duration(90))
-        assertEquals("3 події", Ru.plural(3))
+        assertEquals("3 події", Ru.plural(3, Ru.EVENTS))
         assertEquals("5 днів", Ru.plural(5, Ru.DAYS))
         assertEquals("Привіт, Олю!", tr("Привет, {0}!", "Олю"))
         assertEquals("uk", Lang.resolve("auto", "uk-UA"))
@@ -53,7 +53,7 @@ class EnglishTest {
         assertEquals("December 18", Ru.dayMonth(d))
         assertEquals("Friday", Ru.weekday(d))
         assertEquals("1 h 30 min", Ru.duration(90))
-        assertEquals("3 events", Ru.plural(3))
+        assertEquals("3 events", Ru.plural(3, Ru.EVENTS))
         assertEquals("1 day", Ru.plural(1, Ru.DAYS))
         assertEquals("Hi, Ann!", tr("Привет, {0}!", "Ann"))
         Lang.current = "ru"

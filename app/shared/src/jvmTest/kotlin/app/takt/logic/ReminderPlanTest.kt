@@ -29,7 +29,7 @@ class ReminderPlanTest {
         assertTrue(ids.any { it.startsWith("event-") && plan.first { p -> p.id == it }.title == "Йога" })
         assertEquals(listOf("Йога", "План на день", "Завтра"), plan.map { it.title })
         assertEquals("Через 10 мин, в 09:00", plan.first().body)
-        assertEquals("1 событие · первое в 07:00: Завтра", plan[1].body)
+        assertEquals("1 дело · первое в 07:00: Завтра", plan[1].body)
         // Sorted in time; the morning plan of today (08:00) has already passed.
         assertEquals(plan.sortedBy { it.atEpochSec }, plan)
     }

@@ -70,7 +70,7 @@ object Ru {
         else if (min >= 60) "${min / 60} ч" + (if (min % 60 != 0) " ${min % 60} мин" else "") else "$min мин"
 
     /** Russian plural: plural(2) → «2 события». */
-    fun plural(n: Int, forms: List<String> = EVENTS): String {
+    fun plural(n: Int, forms: List<String> = TASKS): String {
         if (Lang.en) {
             val (one, many) = enForms[forms[0]] ?: (tr(forms[0]) to tr(forms[2]))
             return "$n " + if (n == 1) one else many
