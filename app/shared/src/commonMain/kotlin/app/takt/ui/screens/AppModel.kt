@@ -81,6 +81,12 @@ data class ReviewItem(
     val dayNamed: Boolean = true,
     /** Today had no free window left, so Takt suggests tomorrow. */
     val movedToTomorrow: Boolean = false,
+    /** «после него»: planned after the item before it. */
+    val after: Boolean = false,
+    /** «до 18:00»: must end by this minute. */
+    val notAfter: Int? = null,
+    /** -1 «срочно» first, 1 «если будет время» last, 0 in the order said. */
+    val rank: Int = 0,
 )
 
 @Immutable
@@ -2101,6 +2107,7 @@ class AppModel(
                         phrase = phrase, today = today, selectedDay = day, timeZone = zone, locale = app.takt.domain.text.Lang.speechLocale,
                         defaultDurationMin = cal.settings.defaultDurationMin,
                         existing = cal.events.map { EventSummary(it.id, it.title, it.date, it.startMinute, it.durationMin, it.color) },
+                        nowMinute = clock.minuteOfDay(),
                     ),
                 )
             } finally {
@@ -2134,7 +2141,11 @@ class AppModel(
                         items = proposeTimes(r.drafts.map { d ->
                             val e = TaktEvent(newId(), d.title, d.date, d.startMinute, d.durationMin.coerceIn(1, 1440), zone, color = d.color, symbol = d.symbol,
                                 people = app.takt.logic.People.mentioned(d.title, cal.people).map { it.id })
-                            ReviewItem(e, d.durationNamed, e.title, Ru.numeric(e.date), e.startMinute?.let(Ru::time) ?: "", e.durationMin.toString(), d.repeat, dayNamed = d.dayNamed)
+                            ReviewItem(
+                                e.copy(note = deadlineNote(d)), d.durationNamed, e.title, Ru.numeric(e.date), e.startMinute?.let(Ru::time) ?: "", e.durationMin.toString(), d.repeat,
+                                dayNamed = d.dayNamed, after = d.after, notAfter = d.deadlineMinute,
+                                rank = if (d.important) -1 else if (d.optional) 1 else 0,
+                            )
                         }),
                     )
                     reviewError = null
@@ -2143,6 +2154,14 @@ class AppModel(
             }
         }
     }
+
+    /** «до пятницы», «до 18:00», «если будет время»: kept in the note so no part of the phrase is lost. */
+    private fun deadlineNote(d: app.takt.domain.contracts.EventDraft): String = listOfNotNull(
+        d.deadline?.let { tr("Срок — до {0}", Ru.weekdayOf(it.dayOfWeek) + ", " + Ru.dayMonth(it)) },
+        d.deadlineMinute?.takeIf { d.deadline == null }?.let { tr("Срок — до {0}", Ru.time(it)) },
+        if (d.important) tr("Срочно") else null,
+        if (d.optional) tr("Если будет время") else null,
+    ).joinToString(" · ")
 
     /** Which on-device model parsed the last phrase (shown on the review screen), or null for the rules. */
     var reviewSource by mutableStateOf<String?>(null)
@@ -2289,7 +2308,13 @@ class AppModel(
             // Busy: the calendar of that day and the times said in this same phrase.
             val fixed = cal.events.filter { it.date == date && it.startMinute != null } +
                 items.filter { it.event.date == date && it.start.isNotBlank() }.mapNotNull { r -> Ru.parseTime(r.start)?.let { r.event.copy(startMinute = it) } }
-            val r = services.planner.propose(PlanRequest(date, fixed, list.map { it.event }, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null, spread = true))
+            // «срочно» first, «если будет время» last; «после него» right after the task said before it.
+            val ordered = list.sortedBy { it.rank }
+            val follows = items.zipWithNext().filter { (_, b) -> b.after && b.event.date == date }.associate { (a, b) -> b.event.id to a.event.id }
+            val notAfter = list.mapNotNull { i -> i.notAfter?.let { i.event.id to it } }.toMap()
+            val r = services.planner.propose(
+                PlanRequest(date, fixed, ordered.map { it.event }, from, to, gap, false, nowMinute = if (date == today) clock.minuteOfDay() else null, spread = true, follows = follows, notAfter = notAfter),
+            )
             r.placed.forEach { placed[it.eventId] = it.startMinute }
         }
         // Late in the evening today is full: tasks said without a day go to tomorrow's free windows.

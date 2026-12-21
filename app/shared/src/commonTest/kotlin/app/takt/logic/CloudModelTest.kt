@@ -43,7 +43,7 @@ class CloudModelTest {
     fun sendsKeyAndModelToGroq() = runTest {
         val http = FakeHttp(chat("```json\n$answer\n```"))
         val m = CloudModel(CloudAi(key = " gsk_test "), http)
-        assertEquals(answer, m.answer("instructions", "На выходных вечером бассейн"))
+        assertEquals(answer, m.answer("instructions", "Через месяц вечером бассейн"))
         val (url, headers, body) = http.sent.single()
         assertEquals("https://api.groq.com/openai/v1/chat/completions", url)
         assertEquals("Bearer gsk_test", headers["Authorization"])
@@ -79,7 +79,7 @@ class CloudModelTest {
         val http = FakeHttp(chat(answer))
         val cloud = CloudModel(CloudAi(key = "k"), http)
         val layered = LayeredInterpreter(LocalCommandInterpreter(), { listOf(cloud) }, { true })
-        val req = InterpretRequest("На выходных вечером бассейн", today = today, selectedDay = today, timeZone = "Europe/Berlin", defaultDurationMin = 30)
+        val req = InterpretRequest("Через месяц вечером бассейн", today = today, selectedDay = today, timeZone = "Europe/Berlin", defaultDurationMin = 30)
         val r = layered.interpret(req)
         assertEquals("Groq", r.source)
         assertEquals(monday, r.drafts.single().date)
@@ -91,7 +91,7 @@ class CloudModelTest {
     @Test
     fun cloudFailureIsReportedAndRulesUsed() = runTest {
         val layered = LayeredInterpreter(LocalCommandInterpreter(), { listOf(CloudModel(CloudAi(key = "k"), FakeHttp(HttpReply(429, "")))) }, { true })
-        val r = layered.interpret(InterpretRequest("На выходных бассейн", today = today, selectedDay = today, timeZone = "Europe/Berlin", defaultDurationMin = 30))
+        val r = layered.interpret(InterpretRequest("Через месяц бассейн", today = today, selectedDay = today, timeZone = "Europe/Berlin", defaultDurationMin = 30))
         assertEquals(null, r.source)
         assertTrue(layered.lastProblem!!.contains("лимит"))
     }

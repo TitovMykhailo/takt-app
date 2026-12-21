@@ -61,7 +61,7 @@ object EnglishParser {
 
     private val dayRx = Regex(
         B + """(?:(day after tomorrow)|(today|tonight)|(tomorrow)|(?:on\s+|next\s+|this\s+)?($WEEKDAYS)|in\s+(\d+|$spoken)\s+days?|""" +
-            """(?:on\s+)?(?:($monthRx)\s+(\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($monthRx)))""" + E,
+            """(?:on\s+)?(?:the\s+)?(?:($monthRx)\s+(\d{1,2})(?:st|nd|rd|th)?|(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?($monthRx)))""" + E,
         opts,
     )
     private val clockRx = Regex(
@@ -87,13 +87,13 @@ object EnglishParser {
         opts,
     )
     private val splitRx = Regex(
-        """[;\n!?]+|\.(?!\d)|,?\s+(?:and|then|also)\s+(?=at\s|on\s|in\s|tomorrow|today|tonight|\d)|,\s*(?=at\s+\d|tomorrow|today|tonight)""",
+        """[;\n!?]+|\.(?!\d)|,?\s+and\s+then\s+|,\s*then\s+|,?\s+(?:and|then|also)\s+(?=at\s|on\s|in\s|tomorrow|today|tonight|\d)|,\s*(?=at\s+\d|tomorrow|today|tonight)""",
         opts,
     )
     /** A chunk after a comma that only adds to the one before: a colour, a length, «make it…». */
     private val addOnRx = Regex("""^(?:make it|colou?r it|paint it|highlight|mark it|in\s+(?:$colorWords)|for\s+(?:\d|an?\s|half|one|two|three)|lasting)\b""", opts)
-    private val verbs = "call|buy|go|pick up|pick|send|write|finish|clean|pay|book|email|text|meet|visit|take|get|do|read|cook|walk|wash|fix|order|check|prepare|plan|study|learn|practice|practise|work on|reply|answer|ask|bring|return|drop off|grab|make|see|watch|feed|water"
-    private val andVerbRx = Regex(""",?\s+(?:and|then)\s+(?=(?:$verbs)\b)""", opts)
+    private val verbs = "call|ring|phone|buy|go|head|pick up|pick|send|write|draft|edit|finish|start|clean|tidy|vacuum|mop|pay|renew|cancel|sign|submit|print|scan|post|mail|ship|book|reserve|email|text|message|ping|meet|visit|take|get|do|read|cook|bake|prep|pack|unpack|walk|jog|run|swim|stretch|meditate|nap|shower|wash|iron|fold|hang|sort|file|organise|organize|fix|repair|replace|change|exchange|order|check|review|update|install|charge|prepare|plan|study|learn|revise|practice|practise|rehearse|work on|reply|answer|ask|bring|return|drop off|collect|fetch|grab|make|see|watch|listen|record|feed|water|apply|register|sign up|research|declutter|wrap|shave|brush"
+    private val andVerbRx = Regex(""",?\s+(?:and|then)\s+(?=(?:(?:in\s+the\s+(?:morning|afternoon|evening)|tonight|tomorrow|later)\s+)?(?:$verbs)\b)""", opts)
     private val numberComma = Regex("""(\d),(\d)""")
 
     /** «Dentist tomorrow at 10, buy bread and call mum» → three pieces; colours and lengths stay with their task. */
@@ -103,7 +103,12 @@ object EnglishParser {
             val chunks = numberComma.replace(part) { it.groupValues[1] + "\u0000" + it.groupValues[2] }.split(Regex(""",\s*""")).map { it.replace('\u0000', ',').trim() }.filter { it.isNotEmpty() }
             val merged = mutableListOf<String>()
             for (c in chunks) {
-                if (merged.isNotEmpty() && addOnRx.containsMatchIn(c)) merged[merged.size - 1] = merged.last() + ", " + c else merged += c
+                val prev = merged.lastOrNull()
+                // «buy bread, milk and eggs»: a short chunk without a verb, time or day continues the list.
+                val listItem = prev != null && startsWithVerb(prev) && !startsWithVerb(c) && Regex("""[\p{L}']+""").findAll(c).count() <= 3 &&
+                    clockRx.find(c) == null && !dayRx.containsMatchIn(c) && !c.contains(CORRECTION) && !c.contains(OPTIONAL) &&
+                    !Regex("""^(?:it|that|this|i|after)\b""", opts).containsMatchIn(c)
+                if (prev != null && (addOnRx.containsMatchIn(c) || listItem)) merged[merged.size - 1] = prev + ", " + c else merged += c
             }
             merged.forEach { m -> out += m.split(andVerbRx).map { it.trim() }.filter { it.isNotEmpty() } }
         }
@@ -111,7 +116,7 @@ object EnglishParser {
     }
 
     private val leadingJoin = Regex("""^(?:and|then|also)\s+""", opts)
-    private val leadingVerb = Regex("""^(?:please\s+)?(?:add|schedule|plan|create|put|book|set up|remind me to|i need to|i have to|i have)\s+""", opts)
+    private val leadingVerb = Regex("""^(?:please\s+)?(?:add|schedule|create|set up|put in|pencil in)\s+""", opts)
     private val spaces = Regex("""\s+""")
 
     /** True for a phrase in Latin letters: the English rules take it. */
@@ -190,10 +195,14 @@ object EnglishParser {
             g[6].isNotEmpty() -> { h = g[6].toInt(); mm = g[7].toInt() }
             else -> h = if (g[8].lowercase() == "midnight") 0 else 12
         }
-        val part = g[9].lowercase()
+        var rest = without(s, m)
+        // «in the evening at eight»: the part of the day said before the hour.
+        val part = g[9].lowercase().ifEmpty {
+            partOfDayRx.find(rest)?.let { p -> rest = without(rest, p); p.value.lowercase().let { v -> if (v.startsWith("in the ") || v == "at night" || v == "tonight") v else "in the $v" } } ?: ""
+        }
         if (part.isNotEmpty() && part != "in the morning" && h in 1..11) h += 12
         if (part == "in the morning" && h == 12) h = 0
-        return without(s, m) to (if (h in 0..23 && mm in 0..59) h * 60 + mm else null)
+        return rest to (if (h in 0..23 && mm in 0..59) h * 60 + mm else null)
     }
 
     private fun words(s: String): String = " " + Regex("""[^\p{L}\p{N}]+""").replace(s.lowercase(), " ").trim() + " "
@@ -260,6 +269,171 @@ object EnglishParser {
         return null
     }
 
+
+    private val leadArticle = Regex("""^(?:the|a|an)\s+""", opts)
+    private const val CORRECTION = "\u27F2"
+    private const val OPTIONAL = "\u2756"
+    private val correctionRx = Regex(
+        """\s*(?:,\s*(?:no\s+wait|no|sorry|wait|oops|nope)(?=[\s,])|,?\s*$B(?:no\s+wait|actually|i\s+mean|or\s+rather|scratch\s+that|make\s+that|correction)$E)[\s,]*(?:(?:make\s+it|let'?s\s+say|better|rather)\s+)?""",
+        opts,
+    )
+    private val optionalRx = Regex(""",?\s*$B(?:if\s+(?:i\s+have|there'?s|there\s+is|i\s+get|i\s+find)\s+(?:the\s+|some\s+)?time|if\s+possible|time\s+permitting|if\s+i\s+can|if\s+i\s+manage|when\s+i\s+have\s+time)$E[\s,]*""", opts)
+    private val importantRx = Regex(B + """(?:urgent(?:ly)?|important(?:ly)?|asap|definitely|top\s+priority|high\s+priority|first\s+priority)$E[:!,]?""", opts)
+    private val afterRx = Regex("""^(?:right\s+|straight\s+|just\s+)?after\s+(?:that|it|this|him|her|them|which)$E[\s,]*""", opts)
+    private val avoidRx = Regex(""",?\s*$B(?:but\s+)?(?:not\s+on|except(?:\s+on)?|anything\s+but)\s+($WEEKDAYS)s?$E""", opts)
+    private val byDayRx = Regex(B + """by\s+(?:($WEEKDAYS)|(tomorrow)|(the\s+end\s+of\s+(?:the|this)\s+week|end\s+of\s+(?:the\s+)?week|the\s+weekend))""" + E, opts)
+    private val byTimeRx = Regex(B + """(?:(?:by|before)\s+(?:(lunch|lunchtime|noon|midday)|(the\s+evening|tonight|end\s+of\s+(?:the\s+)?day|eod)|(\d{1,2})(?::(\d{2}))?\s*(am|pm)?))""" + E, opts)
+    private val filler = Regex(
+        """^(?:(?:okay|ok|so|um+|uh+|er+|erm|hmm+|like|you\s+know|well|right|and|also|then|first|firstly|first\s+of\s+all|next|finally|lastly|plus|oh)[\s,]+)*""" +
+            """(?:(?:i\s+)?(?:need|have|got|want|ought)\s+to\s+|i\s+should\s+|i\s+must\s+|must\s+|gotta\s+|remember\s+to\s+|don'?t\s+forget\s+(?:to\s+|about\s+)?(?:the\s+)?|remind\s+me\s+(?:to\s+|about\s+|of\s+)?(?:the\s+)?)*""",
+        opts,
+    )
+    private val aside = Regex("""^(?:(?:i|forgot|you|know|like|um+|uh+|er+|so|okay|ok|well|whatever|that's|thats|it|all|it'll|itll|take|takes|about|roughly|around|or|maybe|probably|oh|hmm+|this|that|something|ish|should|would|will|might|gonna|going|to|need|needs|be)\s*)*[.!?]*$""", opts)
+    private val trailingJoin = Regex("""\s+(?:and|or|but|then|also|plus)$""", opts)
+    /** «find two hours for the project» → «Project». */
+    private val forRx = Regex("""^(?:find|block|carve\s+out|set\s+aside|reserve|make|book)\s+(?:some\s+)?(?:time\s+)?for\s+(?:the\s+|my\s+)?""", opts)
+    private val wordNum = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+    private fun hour(w: String): Int = w.toIntOrNull() ?: (numberWords.indexOf(w.lowercase()))
+    private val halfPastRx = Regex(B + """(?:at\s+)?(?:(half|quarter)\s+past|(quarter)\s+to|(half))\s+(\d{1,2}|$wordNum)""" + E, opts)
+    private val hourMinRx = Regex(B + """at\s+(\d{1,2}|$wordNum)\s+(o'?clock|oh\s+five|fifteen|thirty|forty[\s-]?five|forty|twenty|ten|fifty)""" + E, opts)
+    private val wordAmPm = Regex(B + """($wordNum)\s*(am|pm)""" + E, opts)
+    private val dotTime = Regex("""(?<![\d.])(\d{1,2})\.(\d{2})(?![\d.])""")
+    private val rangeRx = Regex(B + """from\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+(?:to|till|until|-)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?""" + E, opts)
+    private val inHoursRx = Regex(B + """in\s+(?:(an|one|a\s+couple\s+of|two|three|\d+)\s+hours?|(half\s+an\s+hour)|(\d+|ten|fifteen|twenty|thirty|forty)\s+min(?:ute)?s?)""" + E, opts)
+    private val inWeeksRx = Regex(B + """in\s+(?:(a|one)\s+week|(\d+|two|three|four)\s+weeks|a\s+couple\s+of\s+(days|weeks))""" + E, opts)
+    private val fuzzy = listOf(
+        Regex(B + """(?:first\s+thing\s+in\s+the\s+morning|first\s+thing|early\s+(?:in\s+the\s+)?morning|this\s+morning)""" + E, opts) to "in the morning",
+        Regex(B + """(?:later\s+this\s+afternoon|this\s+afternoon|later\s+today|after\s+lunch)""" + E, opts) to "in the afternoon",
+        Regex(B + """(?:this\s+evening|after\s+work|after\s+dinner)""" + E, opts) to "in the evening",
+        Regex(B + """(?:before\s+bed|late\s+at\s+night|late\s+tonight)""" + E, opts) to "at night",
+        Regex(B + """(?:at\s+lunch(?:time)?)""" + E, opts) to "at noon",
+        Regex(B + """(?:tomorrow\s+morning)""" + E, opts) to "tomorrow in the morning",
+        Regex(B + """(?:tomorrow\s+evening)""" + E, opts) to "tomorrow in the evening",
+        Regex(B + """(?:tomorrow\s+afternoon)""" + E, opts) to "tomorrow in the afternoon",
+    )
+
+    private fun on(d: LocalDate) = "on ${months[d.month.ordinal]} ${d.day}"
+
+    internal fun prepare(phrase: String, today: LocalDate, avoid: MutableSet<Int>, now: Int?): String {
+        var s = phrase
+        s = dotTime.replace(s) { m -> "${m.groupValues[1]}:${m.groupValues[2]}" }
+        // «around 10», «at about five»: an approximate time is still the time.
+        s = Regex(B + """(?:at\s+)?(?:around|about|roughly|approximately|ish)\s+(?=\d|(?:$wordNum)$E)""", opts).replace(s, "at ")
+        s = Regex(B + """at\s+(\d{1,2})\s+(\d{2})(?!\s*min)""" + E, opts).replace(s) { m -> "at ${m.groupValues[1]}:${m.groupValues[2]}" }
+        s = Regex(B + """(in\s+the\s+(?:morning|afternoon|evening)|tonight)\s*,\s*(?=at\s)""", opts).replace(s) { m -> m.groupValues[1] + " " }
+        s = wordAmPm.replace(s) { m -> "${hour(m.groupValues[1])} ${m.groupValues[2]}" }
+        s = halfPastRx.replace(s) { m ->
+            val h = hour(m.groupValues[4])
+            when {
+                m.groupValues[2].isNotEmpty() -> "at ${if (h <= 1) 12 else h - 1}:45"
+                m.groupValues[1].lowercase() == "quarter" -> "at $h:15"
+                else -> "at $h:30"
+            }
+        }
+        s = hourMinRx.replace(s) { m ->
+            val mm = when (val w = m.groupValues[2].lowercase().replace('-', ' ').replace(Regex("""\s+"""), " ")) {
+                "o'clock", "oclock" -> 0; "oh five" -> 5; "ten" -> 10; "fifteen" -> 15; "twenty" -> 20; "thirty" -> 30; "forty" -> 40; "forty five" -> 45; "fifty" -> 50
+                else -> 0
+            }
+            "at ${hour(m.groupValues[1])}:${mm.toString().padStart(2, '0')}"
+        }
+        s = rangeRx.replace(s) { m ->
+            fun at(h: String, mm: String, ap: String): Int {
+                var x = h.toInt() % 12
+                if (ap.lowercase() == "pm" || (ap.isEmpty() && x in 1..5)) x += 12
+                if (ap.isEmpty() && h.toInt() >= 12) x = h.toInt()
+                return x * 60 + (mm.toIntOrNull() ?: 0)
+            }
+            val g = m.groupValues
+            val a = at(g[1], g[2], g[3].ifEmpty { g[6] }); val b = at(g[4], g[5], g[6])
+            val len = (b - a).let { if (it <= 0) it + 720 else it }
+            "at ${a / 60}:${(a % 60).toString().padStart(2, '0')} for $len minutes"
+        }
+        if (now != null) s = inHoursRx.replace(s) { m ->
+            val g = m.groupValues
+            val add = when {
+                g[2].isNotEmpty() -> 30
+                g[1].isNotEmpty() -> 60 * when (g[1].lowercase()) { "an", "one" -> 1; "a couple of", "two" -> 2; "three" -> 3; else -> g[1].toIntOrNull() ?: 1 }
+                else -> g[3].toIntOrNull() ?: mapOf("ten" to 10, "fifteen" to 15, "twenty" to 20, "thirty" to 30, "forty" to 40)[g[3].lowercase()] ?: 0
+            }
+            val at = ((now + add + 4) / 5 * 5).coerceAtMost(23 * 60 + 55)
+            "at ${at / 60}:${(at % 60).toString().padStart(2, '0')}"
+        }
+        s = inWeeksRx.replace(s) { m ->
+            val g = m.groupValues
+            val days = when {
+                g[1].isNotEmpty() -> 7
+                g[2].isNotEmpty() -> 7 * (g[2].toIntOrNull() ?: (listOf("two", "three", "four").indexOf(g[2].lowercase()) + 2))
+                g[3].lowercase() == "days" -> 2
+                else -> 14
+            }
+            "in $days days"
+        }
+        s = Regex(B + """next\s+week""" + E, opts).replace(s) { on(Days.shift(Days.weekStart(today), 7)) }
+        s = Regex(B + """(?:this|on\s+the|at\s+the|over\s+the)\s+weekend""" + E, opts).replace(s) { on(Days.shift(today, maxOf(0, 5 - today.dayOfWeek.ordinal))) }
+        for ((rx, to) in fuzzy) s = rx.replace(s, to)
+        s = avoidRx.replace(s) { m -> avoid += WEEKDAYS.split('|').indexOf(m.groupValues[1].lowercase()) + 1; " " }
+        s = optionalRx.replace(s) { m -> (if (m.value.trimStart().startsWith(",")) ", " else " ") + "$OPTIONAL " }
+        s = correctionRx.replace(s) { " $CORRECTION " }
+        return s
+    }
+
+    private fun deadlineDay(m: MatchResult, today: LocalDate): LocalDate {
+        val g = m.groupValues
+        return when {
+            g[1].isNotEmpty() -> {
+                var ahead = (WEEKDAYS.split('|').indexOf(g[1].lowercase()) - today.dayOfWeek.ordinal + 7) % 7
+                if (ahead == 0) ahead = 7
+                Days.shift(today, ahead)
+            }
+            g[2].isNotEmpty() -> Days.shift(today, 1)
+            g[3].lowercase().contains("weekend") -> Days.shift(today, maxOf(0, 5 - today.dayOfWeek.ordinal))
+            else -> Days.shift(today, 6 - today.dayOfWeek.ordinal)
+        }
+    }
+
+    private fun deadlineTime(m: MatchResult): Int? {
+        val g = m.groupValues
+        return when {
+            g[1].isNotEmpty() -> 12 * 60
+            g[2].isNotEmpty() -> 18 * 60
+            else -> {
+                var h = g[3].toIntOrNull() ?: return null
+                val mm = g[4].ifEmpty { "0" }.toInt()
+                if (g[5].lowercase() == "pm" && h < 12) h += 12
+                if (g[5].isEmpty() && h in 1..7) h += 12
+                if (h in 0..24 && mm in 0..59) minOf(h * 60 + mm, 1440) else null
+            }
+        }
+    }
+
+    private val verbRx by lazy { Regex("""^(?:$verbs)$""", opts) }
+    private fun startsWithVerb(s: String): Boolean = Regex("""[\p{L}']+""").find(s)?.value?.let { verbRx.matches(it) } ?: false
+
+    /** «call mum call dad» (the same verb again), «at 10 standup at 12 lunch», «shower at 10 and work at 11». */
+    private fun runOn(piece: String): List<String> {
+        val ws = Regex("""[\p{L}']+""").findAll(piece).toList()
+        val first = ws.firstOrNull()?.value?.lowercase()
+        if (first != null && verbRx.matches(first)) {
+            ws.drop(2).firstOrNull { it.value.lowercase() == first }?.let { w ->
+                return listOf(piece.substring(0, w.range.first)) + runOn(piece.substring(w.range.first))
+            }
+        }
+        val clocks = Regex(B + """at\s+\d{1,2}(?::\d{2})?(?:\s*[ap]m)?""" + E, opts).findAll(piece).toList()
+        if (clocks.size >= 2) {
+            val between = piece.substring(clocks[0].range.last + 1, clocks[1].range.first)
+            Regex("""\s+(?:and|then)\s+""", opts).find(between)?.let { j ->
+                val cut = clocks[0].range.last + 1 + j.range.first
+                return listOf(piece.substring(0, cut)) + runOn(piece.substring(cut + j.value.length))
+            }
+            val titled = { t: String -> Regex("""\p{L}{3,}""").findAll(t.replace(Regex(B + """at\s+\d{1,2}(?::\d{2})?""", opts), " ")).any() }
+            val before = piece.substring(0, clocks[1].range.first)
+            val after = piece.substring(clocks[1].range.last + 1)
+            if (titled(before) && titled(after)) return listOf(before) + runOn(piece.substring(clocks[1].range.first))
+        }
+        return listOf(piece)
+    }
+
     fun parse(r: InterpretRequest): InterpretResult {
         // «a.m.» would be cut by the sentence split.
         val clean = spaces.replace(r.phrase.trim(), " ").replace(Regex("""(?<![\p{L}])([ap])\.m\.""", opts)) { it.groupValues[1] + "m" }
@@ -288,8 +462,20 @@ object EnglishParser {
 
         var baseDay = r.selectedDay
         var dayNamed = false
-        val drafts = pieces(clean).map { part ->
-            var s = leadingJoin.replaceFirst(part, "")
+        val avoid = mutableSetOf<Int>()
+        val said = prepare(clean, r.today, avoid, r.nowMinute)
+
+        fun build(part: String): EventDraft {
+            var s = leadingJoin.replaceFirst(part.trim(), "")
+            var after = false
+            afterRx.find(s)?.let { after = true; s = without(s, it) }
+            val optional = s.contains(OPTIONAL).also { s = s.replace(OPTIONAL, " ") }
+            var important = false
+            importantRx.find(s)?.let { important = true; s = without(s, it) }
+            var deadline: LocalDate? = null
+            var deadlineMinute: Int? = null
+            byDayRx.find(s)?.let { m -> deadline = deadlineDay(m, r.today); s = without(s, m) }
+            byTimeRx.find(s)?.let { m -> deadlineMinute = deadlineTime(m); s = without(s, m) }
             val rm = repeatRx.find(s)
             val repeat = rm?.let(::repeatOf)
             s = without(s, rm)
@@ -312,20 +498,37 @@ object EnglishParser {
                 if (minutes in 1..1440) { dur = minutes; named = true; s = without(s, m) }
             }
             val (rest, start) = clock(s)
-            val title = Regex("""[,.\s]+""").replace(leadingVerb.replaceFirst(rest.trim(), ""), " ")
+            // Commas inside a title stay («Buy bread, milk and eggs»).
+            var title = Regex("""\s*,[\s,]*""").replace(Regex("""[.\s]+""").replace(leadingVerb.replaceFirst(rest.trim(), ""), " "), ", ").trim(' ', ',')
                 .replace(Regex("""^(?:at|on|in|for)\s+|\s+(?:at|on|in|for)$""", opts), "").trim()
-            EventDraft(
+            title = filler.replace(title, "").trim(' ', ',', ':')
+            title = trailingJoin.replace(title, "").trim(' ', ',')
+            title = forRx.replace(title, "")
+            if (aside.matches(title)) title = ""
+            var date = if (repeat == null) baseDay else Recurrence.first(repeat, if (dayNamed) baseDay else maxOf(r.today, r.selectedDay))
+            while (repeat == null && date.dayOfWeek.ordinal + 1 in avoid && avoid.size < 7) date = Days.shift(date, 1)
+            return EventDraft(
                 title = title.replaceFirstChar { it.uppercase() },
-                date = if (repeat == null) baseDay else Recurrence.first(repeat, if (dayNamed) baseDay else maxOf(r.today, r.selectedDay)),
+                date = date,
                 repeat = repeat,
                 startMinute = start,
                 durationMin = dur,
                 color = color,
-                symbol = guessSymbol(title),
+                symbol = if (important) EventSymbol.Bolt else guessSymbol(title),
                 durationNamed = named,
                 dayNamed = dayNamed,
+                after = after,
+                deadline = deadline?.takeIf { it > date },
+                deadlineMinute = deadlineMinute,
+                important = important,
+                optional = optional,
             )
         }
+
+        val drafts = Speech.assemble(pieces(said).flatMap(::runOn), CORRECTION, ::build, ::startsWithVerb, { dayRx.containsMatchIn(it) }) { fix ->
+            // «Yoga at 7 pm, actually 8»: a bare number corrects the time.
+            if (Regex("""^\s*\d{1,2}(?::\d{2})?\s*$""").matches(fix)) "at ${fix.trim()}" else fix
+        }.map { d -> d.copy(title = leadArticle.replaceFirst(d.title, "").replaceFirstChar { it.uppercase() }) }
         if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
         return InterpretResult(
             action = InterpretAction.Create,

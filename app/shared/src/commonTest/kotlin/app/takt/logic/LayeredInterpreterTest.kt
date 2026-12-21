@@ -46,7 +46,7 @@ class LayeredInterpreterTest {
     fun unsurePhraseGoesToModel() = runTest {
         val monday = Days.shift(today, 3)
         val m = FakeModel("""{"action":"create","events":[{"title":"Бассейн","date":"$monday","start":"19:00","minutes":0,"color":"sky"}],"recolorId":"","recolorColor":"gray","question":""}""")
-        val r = layered(m).interpret(req("На выходных вечером бассейн, выдели синим"))
+        val r = layered(m).interpret(req("Через месяц вечером бассейн, выдели синим"))
         assertEquals(1, m.calls)
         assertEquals("Тест", r.source)
         val d = r.drafts.single()
@@ -100,6 +100,6 @@ class LayeredInterpreterTest {
         val ok = CommandParser.parse(req("Завтра в 19:00 скалодром на 90 минут"))
         assertNull(Confidence.unsure("Завтра в 19:00 скалодром на 90 минут", ok))
         assertNotNull(Confidence.unsure("Через месяц к врачу", CommandParser.parse(req("Через месяц к врачу"))))
-        assertNotNull(Confidence.unsure("На следующей неделе кино", CommandParser.parse(req("На следующей неделе кино"))))
+        assertNotNull(Confidence.unsure("Двадцатого числа кино", CommandParser.parse(req("Двадцатого числа кино"))))
     }
 }

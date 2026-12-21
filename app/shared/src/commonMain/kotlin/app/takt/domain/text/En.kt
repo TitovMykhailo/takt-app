@@ -1006,5 +1006,8 @@ internal object En {
         "Выбрать дату" to "Pick a date",
         "Выбрать время" to "Pick a time",
         "Дела распределены по дню с {0} до {1}, чтобы между ними было время. " to "Tasks are spread over the day from {0} to {1}, with time in between. ",
+        "Срок — до {0}" to "Due by {0}",
+        "Срочно" to "Urgent",
+        "Если будет время" to "If there's time",
     )
 }

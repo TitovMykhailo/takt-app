@@ -143,6 +143,10 @@ data class PlanRequest(
     val spread: Boolean = false,
     /** «после него»: a task that should start right after this minute (the end of the event it follows). */
     val notBefore: Map<String, Int> = emptyMap(),
+    /** «после него»: a task (key) that starts after another task or event (value) ends. */
+    val follows: Map<String, String> = emptyMap(),
+    /** «до 18:00», «до обеда»: a task that must end by this minute. */
+    val notAfter: Map<String, Int> = emptyMap(),
 )
 
 /** [reason] is the concrete note under a suggestion («После «Обед», перерыв 10 мин»). */

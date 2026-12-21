@@ -76,6 +76,39 @@ class PlannerInvariantsTest {
     }
 
     @Test
+    fun afterAnotherTaskOfTheSamePlan() {
+        // «Купить продукты, после этого приготовить ужин»: both untimed, the second waits for the first.
+        val shop = event("Купить продукты", null, 40, id = "a")
+        val cook = event("Приготовить ужин", null, 60, id = "b")
+        val p = planner.propose(PlanRequest(today, emptyList(), listOf(shop, cook), 540, 1260, 10, false, spread = true, follows = mapOf("b" to "a")))
+        val a = p.placed.first { it.eventId == "a" }.startMinute
+        val b = p.placed.first { it.eventId == "b" }.startMinute
+        assertEquals(a + 40 + 10, b)
+    }
+
+    @Test
+    fun aChainAfterAMeetingLosesNothing() {
+        val meeting = event("Встреча", 600, 60, id = "m")
+        val a = event("Записать итоги", null, 20, id = "a")
+        val b = event("Отправить письмо", null, 10, id = "b")
+        val c = event("Обед", null, 40, id = "c")
+        val p = planner.propose(PlanRequest(today, listOf(meeting), listOf(c, b, a), 540, 1260, 10, false, spread = true, follows = mapOf("a" to "m", "b" to "a")))
+        assertEquals(setOf("a", "b", "c"), p.placed.map { it.eventId }.toSet())
+        val at = p.placed.associate { it.eventId to it.startMinute }
+        assertEquals(670, at["a"])
+        assertEquals(700, at["b"])
+    }
+
+    @Test
+    fun aDeadlineIsKept() {
+        // «Сдать отчёт до 12:00» on a spread plan of three: the report ends by noon.
+        val tasks = listOf(event("Почта", null, 30, id = "x"), event("Отчёт", null, 90, id = "r"), event("Звонок", null, 30, id = "y"))
+        val p = planner.propose(PlanRequest(today, emptyList(), tasks, 540, 1260, 10, false, spread = true, notAfter = mapOf("r" to 720)))
+        val r = p.placed.first { it.eventId == "r" }.startMinute
+        assertTrue(r + 90 <= 720, "ends at ${r + 90}")
+    }
+
+    @Test
     fun aFullDayReportsInsteadOfSqueezing() {
         val wall = event("Весь день", 540, 720, id = "w")
         val p = planner.propose(PlanRequest(today, listOf(wall), listOf(event("Ещё дело", null, 30, id = "x")), 540, 1260, 10, false, spread = true))

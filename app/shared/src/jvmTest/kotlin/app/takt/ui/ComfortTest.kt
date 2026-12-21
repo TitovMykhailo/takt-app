@@ -422,6 +422,27 @@ class ComfortTest {
     }
 
     @Test
+    fun aSpokenPlanKeepsOrderDeadlinesAndUrgency() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))
+        setContent { TaktApp(services, demo = true, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        m.phrase = "Послезавтра в 10 стоматолог, после него зайти в аптеку, если будет время погулять, срочно позвонить в банк, сдать отчёт до 12"
+        m.parsePhrase()
+        waitUntil(timeoutMillis = 5_000) { m.nav.current == app.takt.ui.nav.Route.Review }
+        val byTitle = m.review.items.associateBy { it.title }
+        fun at(t: String) = app.takt.domain.text.Ru.parseTime(byTitle.getValue(t).start)!!
+        assertEquals(600, at("Стоматолог"))
+        // Right after the dentist (30 min by default) and a 10-minute break.
+        assertEquals(640, at("Зайти в аптеку"))
+        assertTrue(at("Сдать отчёт") + 30 <= 720)
+        assertTrue(at("Позвонить в банк") < at("Погулять"), "urgent before optional")
+        assertTrue(byTitle.getValue("Сдать отчёт").event.note.contains("12:00"))
+        assertTrue(byTitle.getValue("Погулять").event.note.contains("Если будет время"))
+    }
+
+    @Test
     fun dateAndTimeArePickedWithTapsNotTyped() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var model: AppModel? = null
         val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), clock = Fixtures.clock(9, 0))

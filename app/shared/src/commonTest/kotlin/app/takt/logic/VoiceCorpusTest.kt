@@ -16,5 +16,10 @@ class VoiceCorpusTest {
         assertTrue(pass * 100 >= bar * corpus.size, "$name: $pass of ${corpus.size}\n" + fails.joinToString("\n"))
     }
 
-    @Test fun russian() = run("ru", russianCorpus, "ru-RU", 0)
+    @Test fun russian() = run("ru", russianCorpus, "ru-RU", 100)
+    @Test fun ukrainian() = run("uk", ukrainianCorpus, "uk-UA", 100)
+    @Test fun english() = run("en", englishCorpus, "en-US", 100)
+    @Test fun heldOutEn() = run("en held-out", heldOutEnglish, "en-US", 100)
+    @Test fun heldOutRu() = run("ru held-out", heldOutRussian, "ru-RU", 100)
+    @Test fun heldOutUk() = run("uk held-out", heldOutUkrainian, "uk-UA", 100)
 }

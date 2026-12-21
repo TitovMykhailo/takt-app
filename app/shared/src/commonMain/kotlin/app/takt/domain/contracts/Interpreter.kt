@@ -27,6 +27,8 @@ data class InterpretRequest(
     val timeZone: String,
     val defaultDurationMin: Int,
     val existing: List<EventSummary> = emptyList(),
+    /** Minutes since local midnight now, for «через 2 часа»; null when unknown. */
+    val nowMinute: Int? = null,
 )
 
 /** The part of an existing event an interpreter may see. */
@@ -86,6 +88,16 @@ data class EventDraft(
     val repeat: app.takt.domain.model.Repeat? = null,
     /** The person named the day («завтра», «в пятницу»); false when it is just the selected day. */
     val dayNamed: Boolean = true,
+    /** «после него», «сразу после»: starts after the draft before it. */
+    val after: Boolean = false,
+    /** «до пятницы», «к понедельнику»: done by this day; the task itself goes to a free window before it. */
+    val deadline: LocalDate? = null,
+    /** «до обеда», «до 18:00»: done by this minute of its day. */
+    val deadlineMinute: Int? = null,
+    /** «срочно», «важно», «обязательно»: planned first. */
+    val important: Boolean = false,
+    /** «если будет время», «по возможности»: planned last, never pushes anything out. */
+    val optional: Boolean = false,
 )
 
 /** Recolouring: [candidateIds] has one id when the match is unique, several when the person must choose. */

@@ -67,13 +67,25 @@ class LocalDayPlanner : DayPlanner {
         val placed = mutableListOf<PlannedSlot>()
         val unplaced = mutableListOf<String>()
         fun free(i: Int, d: Int) = i >= from && i + d <= to && occupied.all { y -> i + d + r.gapMin <= y.start || i >= y.end + r.gapMin }
-        val loose = r.tasks.filter { it.startMinute == null }
+        // «после него»: a task that follows a fixed event takes its slot first; one that follows a task goes right after it.
+        val fixedIds = r.fixed.map { it.id }.toSet()
+        val raw = r.tasks.filter { it.startMinute == null }
+        val followers = raw.filter { r.follows[it.id] != null && r.follows[it.id] !in fixedIds }.toSet()
+        val heads = raw.filter { r.follows[it.id] in fixedIds } + raw.filter { r.follows[it.id] !in fixedIds && it !in followers }
+        val loose = heads.flatMap { t ->
+            generateSequence(t) { lead -> followers.firstOrNull { r.follows[it.id] == lead.id } }.take(raw.size).toList()
+        }.distinct().let { chained -> chained + raw.filter { it !in chained } }
         val span = (to - from).coerceAtLeast(0)
         var orderFrom = from
         loose.forEachIndexed { k, task ->
             val d = task.durationMin
-            val after = r.notBefore[task.id]?.let { roundUp(it + r.gapMin, 5) }
-            val grid = (from..(to - d)).filter { it % 5 == 0 }
+            val prev = r.follows[task.id]?.let { id ->
+                placed.firstOrNull { it.eventId == id }?.let { p -> p.startMinute + (r.tasks.firstOrNull { it.id == id }?.durationMin ?: 0) }
+                    ?: r.fixed.firstOrNull { it.id == id }?.startMinute?.let { s -> s + r.fixed.first { it.id == id }.durationMin }
+            }
+            val after = (r.notBefore[task.id] ?: prev)?.let { roundUp(it + r.gapMin, 5) }
+            val end = minOf(to, r.notAfter[task.id] ?: to)
+            val grid = (from..(end - d)).filter { it % 5 == 0 }
             val found: Int? = when {
                 r.preferLate -> grid.lastOrNull { free(it, d) }
                 after != null -> grid.firstOrNull { it >= after && free(it, d) }

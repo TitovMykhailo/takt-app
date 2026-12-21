@@ -1,0 +1,70 @@
+package app.takt.logic
+
+import app.takt.domain.contracts.EventDraft
+
+/**
+ * What the Russian and English rules share once a phrase is cut into pieces: a self-correction («нет, в 11»,
+ * «no wait, tonight») replaces what it names in the task before it; a piece with only a time or a condition goes
+ * to the task after it; a piece with only a length («это на час», «it'll take an hour») goes to the task before it;
+ * the same task said twice is kept once. Nothing said is dropped without a reason.
+ */
+object Speech {
+    fun assemble(
+        pieces: List<String>,
+        mark: String,
+        build: (String) -> EventDraft,
+        startsWithVerb: (String) -> Boolean,
+        namesDay: (String) -> Boolean,
+        prepareFix: (String) -> String = { it },
+    ): List<EventDraft> {
+        val built = mutableListOf<EventDraft>()
+        var carried: EventDraft? = null
+        for (piece in pieces.map { it.trim() }.filter { it.isNotEmpty() }) {
+            val parts = piece.split(mark)
+            var d = build(parts[0])
+            for (raw in parts.drop(1).filter { it.isNotBlank() }) {
+                val fix = prepareFix(raw)
+                val c = build(fix)
+                d = corrected(d, c, namesDay(fix), startsWithVerb)
+            }
+            carried?.let { p -> d = d.copy(startMinute = d.startMinute ?: p.startMinute, optional = d.optional || p.optional, important = d.important || p.important) }
+            carried = null
+            if (d.title.isEmpty() && d.durationNamed && d.startMinute == null && built.isNotEmpty()) {
+                built[built.size - 1] = built.last().copy(durationMin = d.durationMin, durationNamed = true)
+                continue
+            }
+            if (d.title.isEmpty()) { carried = d; continue }
+            if (built.none { it.title.equals(d.title, true) && it.date == d.date && it.startMinute == d.startMinute }) built += d
+        }
+        // «в 10» alone: an untitled task for the review screen to ask about.
+        carried?.let { built += it }
+        return built
+    }
+
+    private fun corrected(d: EventDraft, c: EventDraft, dayNamed: Boolean, startsWithVerb: (String) -> Boolean): EventDraft {
+        val words = { t: String -> t.split(' ').count { it.isNotBlank() } }
+        val title = when {
+            c.title.isEmpty() -> d.title
+            // «Купить хлеб, точнее батон», «Buy bread, I mean a baguette»: the verb stays, the thing changes.
+            startsWithVerb(d.title) && !startsWithVerb(c.title) -> d.title.substringBefore(' ') + " " + c.title.replaceFirstChar { it.lowercase() }
+            words(c.title) == 1 && words(d.title) > 1 -> d.title.substringBeforeLast(' ') + " " + c.title.replaceFirstChar { it.lowercase() }
+            else -> c.title
+        }
+        // «Yoga at 7 pm, actually 8»: the evening stays the evening.
+        val start = c.startMinute?.let { s -> if ((d.startMinute ?: 0) >= 720 && s in 360 until 720 && (d.startMinute ?: 0) - s > 360) s + 720 else s } ?: d.startMinute
+        return d.copy(
+            title = title,
+            date = if (dayNamed) c.date else d.date,
+            startMinute = start,
+            durationMin = if (c.durationNamed) c.durationMin else d.durationMin,
+            durationNamed = d.durationNamed || c.durationNamed,
+            dayNamed = d.dayNamed || dayNamed,
+            symbol = if (c.title.isEmpty()) d.symbol else c.symbol,
+            important = d.important || c.important,
+            optional = d.optional || c.optional,
+            after = d.after || c.after,
+            deadline = c.deadline ?: d.deadline,
+            deadlineMinute = c.deadlineMinute ?: d.deadlineMinute,
+        )
+    }
+}
