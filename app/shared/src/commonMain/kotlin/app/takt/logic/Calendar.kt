@@ -38,7 +38,7 @@ object Conflicts {
     fun invalid(x: TaktEvent): String? = when {
         x.title.isBlank() -> tr("Введи название.")
         x.durationMin !in 1..1440 -> tr("Длительность от 1 до 1440 минут.")
-        x.startMinute != null && (x.startMinute < 0 || x.startMinute + x.durationMin > 1440) -> tr("Событие должно закончиться до конца дня.")
+        x.startMinute != null && (x.startMinute < 0 || x.startMinute + x.durationMin > 1440) -> tr("Дело должно закончиться до конца дня.")
         else -> null
     }
 

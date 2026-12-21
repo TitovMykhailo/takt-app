@@ -278,11 +278,11 @@ object CommandParser {
     }
 
     private fun edited(r: InterpretRequest, ids: List<EventSummary>, change: (List<String>) -> EditChange): InterpretResult {
-        if (ids.isEmpty()) return none(tr("Не нашёл событие. Проверь название и дату."))
+        if (ids.isEmpty()) return none(tr("Не нашёл такое дело. Проверь название и дату."))
         return InterpretResult(
             action = InterpretAction.Edit,
             edit = change(ids.map(EventSummary::id)),
-            clarifications = if (ids.size > 1) listOf(tr("Уточни, какое событие изменить.")) else emptyList(),
+            clarifications = if (ids.size > 1) listOf(tr("Уточни, какое дело изменить.")) else emptyList(),
         )
     }
 
@@ -324,7 +324,7 @@ object CommandParser {
         }
 
         val clean = spaces.replace(r.phrase.trim(), " ")
-        if (clean.isEmpty()) return none(tr("Введи событие."))
+        if (clean.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
 
         if (recolorRx.containsMatchIn(clean)) {
             val dated = relativeRx.containsMatchIn(clean)
@@ -336,13 +336,13 @@ object CommandParser {
             val candidates = r.existing.filter { x ->
                 words.contains(titleWords(x.title)) && (!dated || x.date == baseDay) && (t.start == null || x.startMinute == t.start)
             }
-            if (candidates.isEmpty()) return none(tr("Не нашёл событие. Проверь название и дату."))
+            if (candidates.isEmpty()) return none(tr("Не нашёл такое дело. Проверь название и дату."))
             if (cmd == null && !clear) return none(tr("Назови цвет, например «Покрась йогу в розовый»."))
             val color = if (clear) EventColor.Gray else whichColor(cmd)
             return InterpretResult(
                 action = InterpretAction.Recolor,
                 recolor = RecolorChange(candidates.map(EventSummary::id), color),
-                clarifications = if (candidates.size > 1) listOf(tr("Уточни, какое событие изменить.")) else emptyList(),
+                clarifications = if (candidates.size > 1) listOf(tr("Уточни, какое дело изменить.")) else emptyList(),
             )
         }
 
@@ -393,7 +393,7 @@ object CommandParser {
                 durationNamed = named,
             )
         }
-        if (drafts.isEmpty()) return none(tr("Введи событие."))
+        if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
         return InterpretResult(
             action = InterpretAction.Create,
             drafts = drafts,

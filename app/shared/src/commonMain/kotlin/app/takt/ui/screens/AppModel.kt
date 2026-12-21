@@ -1172,12 +1172,12 @@ class AppModel(
         val e = byId(id) ?: return
         scope.launch {
             val following = e.seriesId.isNotEmpty() && cal.events.any { it.seriesId == e.seriesId && it.date > e.date } &&
-                alert.confirm(tr("Повторяющееся событие"), tr("Удалить только это или это и все следующие?"), tr("Это и следующие"), tr("Только это"))
+                alert.confirm(tr("Повторяющееся дело"), tr("Удалить только это или это и все следующие?"), tr("Это и следующие"), tr("Только это"))
             val snap = repo.update { d -> if (following) Recurrence.deleteFollowing(d, e) else d.copy(events = d.events.filter { it.id != id }) }
             day = e.date
             nav.reset(Route.Day)
             sound(app.takt.platform.Sound.Removed)
-            toast.show(tr("Событие удалено")) { scope.launch { repo.restore(snap) } }
+            toast.show(tr("Дело удалено")) { scope.launch { repo.restore(snap) } }
         }
     }
 
@@ -1835,7 +1835,7 @@ class AppModel(
             val following = before != null && e.seriesId.isNotEmpty() && cal.events.any { it.seriesId == e.seriesId && it.date > before.date } &&
                 (before.title != e.title || before.startMinute != e.startMinute || before.durationMin != e.durationMin || before.color != e.color ||
                     before.symbol != e.symbol || before.note != e.note || before.people != e.people) &&
-                alert.confirm(tr("Повторяющееся событие"), tr("Изменить только это или это и все следующие?"), tr("Это и следующие"), tr("Только это"))
+                alert.confirm(tr("Повторяющееся дело"), tr("Изменить только это или это и все следующие?"), tr("Это и следующие"), tr("Только это"))
             repo.update { c ->
                 val saved = when {
                     following && before != null -> Recurrence.applyFollowing(c, before, e)
@@ -2091,13 +2091,13 @@ class AppModel(
             reviewSource = r.source
             interpreter.lastProblem?.let { toast.show(tr("{0} Разобрал по правилам.", it)) }
             when (r.action) {
-                InterpretAction.None -> voiceError = r.clarifications.firstOrNull() ?: tr("Введи событие.")
+                InterpretAction.None -> voiceError = r.clarifications.firstOrNull() ?: tr("Скажи или напиши, что нужно сделать.")
                 InterpretAction.Recolor -> {
                     val change = r.recolor ?: return@launch
                     val ids = change.candidateIds.toSet()
                     // Ordinary code checks the ids: only existing events can be recoloured.
                     val found = cal.events.filter { it.id in ids }
-                    if (found.isEmpty()) { voiceError = tr("Не нашёл событие. Проверь название и дату."); return@launch }
+                    if (found.isEmpty()) { voiceError = tr("Не нашёл такое дело. Проверь название и дату."); return@launch }
                     review = ReviewState(recolor = found, recolorTo = change.color, chosen = found.singleOrNull()?.id)
                     reviewError = null
                     nav.push(Route.Review, "parse")
@@ -2106,7 +2106,7 @@ class AppModel(
                     val change = r.edit ?: return@launch
                     val ids = change.candidateIds.toSet()
                     val found = cal.events.filter { it.id in ids }
-                    if (found.isEmpty()) { voiceError = tr("Не нашёл событие. Проверь название и дату."); return@launch }
+                    if (found.isEmpty()) { voiceError = tr("Не нашёл такое дело. Проверь название и дату."); return@launch }
                     review = ReviewState(edit = change, editTargets = found, chosen = found.singleOrNull()?.id)
                     reviewError = null
                     nav.push(Route.Review, "parse")
@@ -2195,8 +2195,8 @@ class AppModel(
         val rv = review
         if (rv.isEdit) {
             val change = rv.edit ?: return
-            val id = rv.chosen ?: return run { reviewError = tr("Выбери одно событие.") }
-            val e = byId(id) ?: return run { reviewError = tr("Не нашёл событие. Проверь название и дату.") }
+            val id = rv.chosen ?: return run { reviewError = tr("Выбери одно дело.") }
+            val e = byId(id) ?: return run { reviewError = tr("Не нашёл такое дело. Проверь название и дату.") }
             val after = app.takt.logic.EditApply.apply(e, change)
             phrase = ""
             if (after == null) { delete(id); return }
@@ -2211,7 +2211,7 @@ class AppModel(
             return
         }
         if (rv.isRecolor) {
-            val id = rv.chosen ?: return run { reviewError = tr("Выбери одно событие.") }
+            val id = rv.chosen ?: return run { reviewError = tr("Выбери одно дело.") }
             scope.launch {
                 repo.update { c -> c.copy(events = c.events.map { if (it.id == id) it.copy(color = rv.recolorTo) else it }) }
                 byId(id)?.let { day = it.date }
@@ -2224,15 +2224,15 @@ class AppModel(
         val repeats = mutableMapOf<String, app.takt.domain.model.Repeat>()
         for ((i, it) in rv.items.withIndex()) {
             val n = i + 1
-            val date = Ru.parseDate(it.date, today.year) ?: return run { reviewError = tr("Событие {0}: выбери дату в формате ДД.ММ.ГГГГ.", n) }
-            val start = if (it.start.isBlank()) null else Ru.parseTime(it.start) ?: return run { reviewError = tr("Событие {0}: время в формате ЧЧ:ММ.", n) }
-            val dur = it.duration.trim().toIntOrNull() ?: return run { reviewError = tr("Событие {0}: длительность от 1 до 1440 минут.", n) }
+            val date = Ru.parseDate(it.date, today.year) ?: return run { reviewError = tr("Дело {0}: выбери дату в формате ДД.ММ.ГГГГ.", n) }
+            val start = if (it.start.isBlank()) null else Ru.parseTime(it.start) ?: return run { reviewError = tr("Дело {0}: время в формате ЧЧ:ММ.", n) }
+            val dur = it.duration.trim().toIntOrNull() ?: return run { reviewError = tr("Дело {0}: длительность от 1 до 1440 минут.", n) }
             val e = it.event.copy(title = it.title.trim(), date = date, startMinute = start, durationMin = dur)
-            Conflicts.invalid(e)?.let { m -> reviewError = tr("Событие {0}: {1}", n, m); return }
+            Conflicts.invalid(e)?.let { m -> reviewError = tr("Дело {0}: {1}", n, m); return }
             events += e
             it.repeat?.let { r -> repeats[e.id] = r }
         }
-        if (events.isEmpty()) { reviewError = tr("Нет событий для добавления."); return }
+        if (events.isEmpty()) { reviewError = tr("Нет дел для добавления."); return }
         scope.launch {
             val pairs = Conflicts.pairs(events, cal.events)
             if (pairs.isNotEmpty() && !alert.confirm(if (pairs.size > 1) tr("Время занято") else tr("Это время занято"), Conflicts.describe(pairs), tr("Сохранить"))) return@launch
@@ -2474,7 +2474,7 @@ class AppModel(
         val b = Ru.parseDate(exportTo, today.year)
         if (a == null || b == null || a > b) return null to tr("Проверь даты.")
         val items = cal.events.filter { it.date in a..b && it.startMinute != null }.sortedWith(compareBy({ it.date }, { it.startMinute }))
-        return items to if (items.isEmpty()) tr("В этом диапазоне нет событий со временем.") else Ru.plural(items.size) + tr(" со временем")
+        return items to if (items.isEmpty()) tr("В этом диапазоне нет дел со временем.") else Ru.plural(items.size) + tr(" со временем")
     }
 
     fun export() {

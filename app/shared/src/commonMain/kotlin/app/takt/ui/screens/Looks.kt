@@ -143,7 +143,7 @@ fun QuickSheet(id: String) {
     val data by m.data.collectAsState()
     val e = data.events.firstOrNull { it.id == id } ?: return run { androidx.compose.runtime.LaunchedEffect(Unit) { m.closeQuick() } }
     app.takt.ui.nav.NavigationBack(enabled = true) { m.closeQuick() }
-    BottomSheet(e.title.ifBlank { tr("Событие") }, onClose = m::closeQuick, autoFocus = m.services.keyboardFirst) {
+    BottomSheet(e.title.ifBlank { tr("Дело") }, onClose = m::closeQuick, autoFocus = m.services.keyboardFirst) {
         ColorPicker(e.color, { m.recolor(e.id, it) })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickAction(TaktIcon.Tick, if (e.done) tr("Вернуть") else tr("Готово"), Modifier.weight(1f)) { m.toggleDone(e.id); m.closeQuick() }

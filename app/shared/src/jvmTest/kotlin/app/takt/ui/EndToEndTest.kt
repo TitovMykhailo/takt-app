@@ -81,7 +81,7 @@ class EndToEndTest {
         waitForIdle()
         onNodeWithText("Йога").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         waitForIdle()
-        onNodeWithText("Удалить событие").performScrollTo().performClick()
+        onNodeWithText("Удалить дело").performScrollTo().performClick()
         waitForIdle()
         assertEquals(7, model!!.data.value.events.size)
         onNodeWithContentDescription("Отменить").performClick()

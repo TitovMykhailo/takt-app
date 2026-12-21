@@ -38,7 +38,7 @@ private fun window(args: Array<String>) = application {
         fun shortcut(key: Key, shift: Boolean = false) = if (mac) KeyShortcut(key, meta = true, shift = shift) else KeyShortcut(key, ctrl = true, shift = shift)
         MenuBar {
             Menu(tr("Файл"), mnemonic = if (app.takt.domain.text.Lang.en) 'F' else 'Ф') {
-                Item(tr("Новое событие"), shortcut = shortcut(Key.N), enabled = model != null) { model?.let { it.nav.reset(Route.Day); it.newEvent() } }
+                Item(tr("Новое дело"), shortcut = shortcut(Key.N), enabled = model != null) { model?.let { it.nav.reset(Route.Day); it.newEvent() } }
                 Item(tr("Голосом"), shortcut = shortcut(Key.N, shift = true), enabled = model != null) { model?.let { it.nav.reset(Route.Day); it.openVoice() } }
                 Item(tr("Фото заметки"), enabled = model != null) { model?.let { it.nav.reset(Route.Day); it.openScan() } }
                 Separator()

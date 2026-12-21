@@ -220,11 +220,11 @@ object EnglishParser {
     }
 
     private fun edited(ids: List<EventSummary>, change: (List<String>) -> EditChange): InterpretResult {
-        if (ids.isEmpty()) return none(tr("Не нашёл событие. Проверь название и дату."))
+        if (ids.isEmpty()) return none(tr("Не нашёл такое дело. Проверь название и дату."))
         return InterpretResult(
             InterpretAction.Edit,
             edit = change(ids.map(EventSummary::id)),
-            clarifications = if (ids.size > 1) listOf(tr("Уточни, какое событие изменить.")) else emptyList(),
+            clarifications = if (ids.size > 1) listOf(tr("Уточни, какое дело изменить.")) else emptyList(),
         )
     }
 
@@ -263,7 +263,7 @@ object EnglishParser {
     fun parse(r: InterpretRequest): InterpretResult {
         // «a.m.» would be cut by the sentence split.
         val clean = spaces.replace(r.phrase.trim(), " ").replace(Regex("""(?<![\p{L}])([ap])\.m\.""", opts)) { it.groupValues[1] + "m" }
-        if (clean.isEmpty()) return none(tr("Введи событие."))
+        if (clean.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
 
         recolorRx.find(clean)?.let { m ->
             var target = m.groupValues[1]
@@ -278,10 +278,10 @@ object EnglishParser {
                 return InterpretResult(
                     action = InterpretAction.Recolor,
                     recolor = RecolorChange(candidates.map(EventSummary::id), color(m.groupValues[2])),
-                    clarifications = if (candidates.size > 1) listOf(tr("Уточни, какое событие изменить.")) else emptyList(),
+                    clarifications = if (candidates.size > 1) listOf(tr("Уточни, какое дело изменить.")) else emptyList(),
                 )
             }
-            if (!Regex("""\d""").containsMatchIn(clean)) return none(tr("Не нашёл событие. Проверь название и дату."))
+            if (!Regex("""\d""").containsMatchIn(clean)) return none(tr("Не нашёл такое дело. Проверь название и дату."))
         }
 
         editCommand(clean, r)?.let { return it }
@@ -325,7 +325,7 @@ object EnglishParser {
                 durationNamed = named,
             )
         }
-        if (drafts.isEmpty()) return none(tr("Введи событие."))
+        if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
         return InterpretResult(
             action = InterpretAction.Create,
             drafts = drafts,

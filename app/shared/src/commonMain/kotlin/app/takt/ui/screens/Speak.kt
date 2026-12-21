@@ -228,7 +228,7 @@ fun ReviewScreen() {
         }
         if (rv.isEdit) {
             val change = rv.edit!!
-            BasicText(if (rv.editTargets.size > 1) tr("Нашёл несколько событий. Выбери одно.") else tr("Проверь событие"), style = TaktType.h2, modifier = Modifier.semantics { heading() })
+            BasicText(if (rv.editTargets.size > 1) tr("Нашёл несколько дел. Выбери одно.") else tr("Проверь дело"), style = TaktType.h2, modifier = Modifier.semantics { heading() })
             Card {
                 rv.editTargets.forEach { e ->
                     val after = app.takt.logic.EditApply.apply(e, change)
@@ -250,7 +250,7 @@ fun ReviewScreen() {
                 }
             }
         } else if (rv.isRecolor) {
-            BasicText(if (rv.recolor.size > 1) tr("Нашёл несколько событий. Выбери одно.") else tr("Проверь событие"), style = TaktType.h2, modifier = Modifier.semantics { heading() })
+            BasicText(if (rv.recolor.size > 1) tr("Нашёл несколько дел. Выбери одно.") else tr("Проверь дело"), style = TaktType.h2, modifier = Modifier.semantics { heading() })
             Card {
                 rv.recolor.forEach { e ->
                     MarkRow(rv.chosen == e.id, { m.review = rv.copy(chosen = e.id); m.reviewError = null }, radio = true) {
@@ -320,7 +320,7 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                 if (extra.isNotEmpty()) BasicText(extra.joinToString(" · "), style = TaktType.small.copy(color = c.accentText))
             }
             IconButton(TaktIcon.Pencil, tr("Изменить дело {0}", i + 1), { m.editReviewItem(i) }, style = IconStyle.Plain, tint = c.accentText)
-            IconButton(TaktIcon.Trash, tr("Исключить событие {0}", i + 1), { m.removeReviewItem(i) }, style = IconStyle.Plain, tint = c.muted)
+            IconButton(TaktIcon.Trash, tr("Убрать дело {0}", i + 1), { m.removeReviewItem(i) }, style = IconStyle.Plain, tint = c.muted)
         }
     }
 }
@@ -367,6 +367,6 @@ private fun editVerb(k: app.takt.domain.contracts.EditKind): String = when (k) {
     app.takt.domain.contracts.EditKind.Move -> tr("Перенести")
     app.takt.domain.contracts.EditKind.Shift -> tr("Сдвинуть")
     app.takt.domain.contracts.EditKind.Rename -> tr("Переименовать")
-    app.takt.domain.contracts.EditKind.Delete -> tr("Удалить событие")
+    app.takt.domain.contracts.EditKind.Delete -> tr("Удалить дело")
     app.takt.domain.contracts.EditKind.Done -> tr("Отметить сделанным")
 }

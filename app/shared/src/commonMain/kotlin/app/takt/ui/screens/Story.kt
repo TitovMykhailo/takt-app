@@ -181,7 +181,7 @@ private fun MiniTile(e: TaktEvent, hide: Boolean, u: Float, modifier: Modifier) 
             }
         }
         if (!hide) BasicText(
-            e.title.ifBlank { tr("Событие") },
+            e.title.ifBlank { tr("Дело") },
             style = TaktType.tileTitle.copy(color = Palette.onPaint, fontSize = (14 * u).sp, lineHeight = (17 * u).sp, textDecoration = if (e.done) TextDecoration.LineThrough else null),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )

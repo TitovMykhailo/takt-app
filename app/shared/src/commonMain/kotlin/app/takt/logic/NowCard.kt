@@ -59,12 +59,12 @@ data class NowCard(
                 .minWithOrNull(compareBy({ it.startMinute!! }, { it.title }))
             return NowCard(
                 eventId = now.id,
-                title = now.title.ifBlank { tr("Событие") },
+                title = now.title.ifBlank { tr("Дело") },
                 symbol = sfSymbol(now.symbol),
                 start = epoch(today, now.startMinute, zone),
                 end = epoch(today, after, zone),
                 color = (Palette.fill(now.color).toArgb().toLong() and 0xFFFFFF),
-                next = next?.let { tr("Дальше: {0} в {1}", it.title.ifBlank { tr("Событие") }, Ru.time(it.startMinute!!)) } ?: "",
+                next = next?.let { tr("Дальше: {0} в {1}", it.title.ifBlank { tr("Дело") }, Ru.time(it.startMinute!!)) } ?: "",
             )
         }
     }

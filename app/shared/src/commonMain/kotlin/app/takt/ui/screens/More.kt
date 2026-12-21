@@ -197,7 +197,7 @@ fun ProposalScreen() {
         if (p.explanation.isNotBlank()) Note(p.explanation)
         Card {
             val rows = fixed.map { Triple(it.startMinute!!, it, -1) } + p.proposal.mapIndexed { i, s -> Triple(s.start, s.event, i) }
-            if (rows.isEmpty()) Note(tr("Нет событий на этот день."), Modifier.padding(horizontal = 4.dp))
+            if (rows.isEmpty()) Note(tr("Нет дел на этот день."), Modifier.padding(horizontal = 4.dp))
             rows.sortedBy { it.first }.forEach { (start, e, i) ->
                 if (i < 0) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -249,7 +249,7 @@ fun StatsScreen() {
                 val shown = animatedCount(s.percent ?: 0)
                 BasicText(s.percent?.let { "$shown %" } ?: "—", style = TaktType.metric.copy(color = Palette.onPaint))
                 BasicText(
-                    if (s.timed == 0) tr("За этот период нет событий") else tr("{0} из {1} по расписанию", s.done, Ru.plural(s.timed)),
+                    if (s.timed == 0) tr("За этот период нет дел") else tr("{0} из {1} по расписанию", s.done, Ru.plural(s.timed)),
                     style = TaktType.bodyStrong.copy(color = Palette.onPaint2),
                 )
             }
@@ -261,7 +261,7 @@ fun StatsScreen() {
         Card(padding = 16.dp) {
             CardTitle(tr("Загруженность"))
             Note(Ru.dayMonth(s.start) + " — " + Ru.dayMonth(s.end) + tr(" · событий в день"), Modifier.padding(horizontal = 4.dp))
-            if (s.timed == 0) Note(tr("За этот период нет событий"), Modifier.padding(4.dp))
+            if (s.timed == 0) Note(tr("За этот период нет дел"), Modifier.padding(4.dp))
             else Chart(s)
             Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Legend(c.chartFill, c.chartLine, tr("Всего"))

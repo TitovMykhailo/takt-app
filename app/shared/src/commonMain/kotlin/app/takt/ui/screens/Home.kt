@@ -614,7 +614,7 @@ private fun WeekList(data: app.takt.domain.model.CalendarData) {
                         style = TaktType.small.copy(color = c.muted), modifier = Modifier.widthIn(min = 52.dp),
                     )
                     BasicText(
-                        e.title.ifBlank { tr("Событие") },
+                        e.title.ifBlank { tr("Дело") },
                         style = TaktType.body.copy(color = if (e.done) c.doneText else c.ink, textDecoration = if (e.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null),
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )

@@ -51,7 +51,7 @@ fun SearchScreen() {
         }
         Note(status, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
         if (r.events.isNotEmpty()) Card {
-            CardTitle(tr("События"))
+            CardTitle(tr("Дела"))
             r.events.forEachIndexed { i, e ->
                 Row(
                     Modifier.fillMaxWidth().appear(i, e.id).clip(RoundedCornerShape(Radius.inner))
@@ -64,7 +64,7 @@ fun SearchScreen() {
                     Box(Modifier.size(width = 4.dp, height = 36.dp).clip(RoundedCornerShape(2.dp)).background(if (e.color == EventColor.Gray) c.line else Palette.deep(e.color)))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BasicText(
-                            e.title.ifBlank { tr("Событие") },
+                            e.title.ifBlank { tr("Дело") },
                             style = TaktType.bodyStrong.copy(color = if (e.done) c.doneText else c.ink, textDecoration = if (e.done) TextDecoration.LineThrough else null),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )

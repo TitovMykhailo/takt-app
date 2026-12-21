@@ -39,7 +39,7 @@ object ReminderPlan {
                 val at = at(e.date, start - s.remindBefore, zone)
                 if (at <= now.epochSeconds) continue
                 val body = if (s.remindBefore >= 60) tr("Через {0}, в {1}", Ru.duration(s.remindBefore), Ru.time(start)) else tr("Через {0} мин, в {1}", s.remindBefore, Ru.time(start))
-                out += Reminder("event-${e.id}", e.title.ifBlank { tr("Событие") }, body, at, "event:${e.id}")
+                out += Reminder("event-${e.id}", e.title.ifBlank { tr("Дело") }, body, at, "event:${e.id}")
             }
         }
         if (s.morningDigest) {

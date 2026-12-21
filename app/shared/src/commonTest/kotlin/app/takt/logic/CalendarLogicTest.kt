@@ -34,7 +34,7 @@ class CalendarLogicTest {
         assertEquals("Введи название.", Conflicts.invalid(event(" ", 600)))
         assertEquals("Длительность от 1 до 1440 минут.", Conflicts.invalid(event("X", 600, 0)))
         assertEquals("Длительность от 1 до 1440 минут.", Conflicts.invalid(event("X", 600, -5)))
-        assertEquals("Событие должно закончиться до конца дня.", Conflicts.invalid(event("X", 1430, 30)))
+        assertEquals("Дело должно закончиться до конца дня.", Conflicts.invalid(event("X", 1430, 30)))
         assertNull(Conflicts.invalid(event("X", 0, 1440)))
         assertNull(Conflicts.invalid(event("X", null, 1440)))
     }

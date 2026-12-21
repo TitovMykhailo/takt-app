@@ -119,7 +119,7 @@ class CommandParserTest {
     fun recolorUnknownAndAmbiguous() {
         val miss = parse("Покрась йогурт в розовый")
         assertEquals(InterpretAction.None, miss.action)
-        assertTrue(miss.clarifications.single().startsWith("Не нашёл событие"))
+        assertTrue(miss.clarifications.single().startsWith("Не нашёл такое дело"))
 
         val morningYoga = Fixtures.event("Йога", 540)
         val both = existing + morningYoga

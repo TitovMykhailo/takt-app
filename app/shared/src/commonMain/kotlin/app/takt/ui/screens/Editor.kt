@@ -58,7 +58,7 @@ fun EditorScreen() {
     val e = d.event
     val inPlan = m.reviewEdit != null
     ScreenColumn(bottom = { PrimaryButton(if (inPlan) tr("Готово") else tr("Сохранить"), m::saveDraft) }) {
-        TopBar(if (inPlan) tr("Изменить дело") else if (d.isNew) tr("Новое событие") else tr("Изменить событие"), m::back, kind = NavKind.Close)
+        TopBar(if (inPlan) tr("Изменить дело") else if (d.isNew) tr("Новое дело") else tr("Изменить дело"), m::back, kind = NavKind.Close)
         TaktTextField(d.title, { v -> m.updateDraft { it.copy(title = v) } }, tr("Название"), placeholder = tr("Например, прогулка"), maxLength = 80)
         // When: date and start side by side, then one card of rows (time or not, how long, repeat).
         if (largeText()) {
@@ -182,7 +182,7 @@ fun StickersScreen() {
     val c = LocalTaktColors.current
     val data by m.data.collectAsState()
     val d = m.draft ?: return
-    val e = d.event.copy(title = d.title.ifBlank { tr("Событие") })
+    val e = d.event.copy(title = d.title.ifBlank { tr("Дело") })
     val sel = e.decals.firstOrNull { it.id == m.decalSel }
     val focus = remember { FocusRequester() }
     ScreenColumn {
@@ -320,8 +320,8 @@ fun DetailScreen(id: String, modifier: Modifier = Modifier, embedded: Boolean = 
     val e = data.events.firstOrNull { it.id == id }
     if (e == null) {
         ScreenColumn(modifier) {
-            if (!embedded) TopBar(tr("Событие"), m::back)
-            EmptyState(tr("Событие не найдено"), tr("Возможно, его уже удалили"))
+            if (!embedded) TopBar(tr("Дело"), m::back)
+            EmptyState(tr("Дело не найдено"), tr("Возможно, его уже удалили"))
         }
         return
     }
@@ -411,7 +411,7 @@ fun DetailScreen(id: String, modifier: Modifier = Modifier, embedded: Boolean = 
                 )
             }
             if (m.services.pencil?.available() == true) NavRow(TaktIcon.Pencil, Palette.fill(EventColor.Lime), Palette.deep(EventColor.Lime), tr("Написать от руки"), tr("Apple Pencil, текст распознается"), { m.writeByHand(e.id) })
-            TextAction(tr("Удалить событие"), { m.delete(e.id) }, Modifier.align(Alignment.CenterHorizontally), color = c.danger, icon = TaktIcon.Trash)
+            TextAction(tr("Удалить дело"), { m.delete(e.id) }, Modifier.align(Alignment.CenterHorizontally), color = c.danger, icon = TaktIcon.Trash)
         }
     }
 }

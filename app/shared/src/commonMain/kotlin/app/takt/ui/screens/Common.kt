@@ -54,7 +54,7 @@ fun ColorPicker(selected: EventColor, onSelect: (EventColor) -> Unit, modifier: 
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val min = LocalTaktMetrics.current.minTarget
             val perRow = if (maxWidth / 7 < min) 4 else 7
-            Column(Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = tr("Цвет события") }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = tr("Цвет дела") }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 EventColor.entries.chunked(perRow).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { col -> Swatch(col, col == selected, min, Modifier.weight(1f)) { onSelect(col) } }
@@ -264,7 +264,7 @@ fun DragGhost(drag: TileDrag, origin: androidx.compose.ui.geometry.Offset) {
     if (drag.id == null) return
     val at = drag.pointer - origin
     BasicText(
-        drag.title.ifBlank { tr("Событие") },
+        drag.title.ifBlank { tr("Дело") },
         style = TaktType.label.copy(color = Color.White),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

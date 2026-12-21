@@ -161,7 +161,7 @@ fun EventTile(
                     ) { Icon(event.symbol.icon(), if (done) c.doneGlyph else deep, 24.dp) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BasicText(
-                            event.title.ifBlank { tr("Событие") },
+                            event.title.ifBlank { tr("Дело") },
                             style = TaktType.tileTitle.copy(color = titleInk, textDecoration = if (done) TextDecoration.LineThrough else null),
                             maxLines = if (largeText()) Int.MAX_VALUE else 2,
                             overflow = TextOverflow.Ellipsis,
@@ -180,7 +180,7 @@ fun EventTile(
             Box(Modifier.weight(1f, fill = false))
             Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(
-                    event.title.ifBlank { tr("Событие") },
+                    event.title.ifBlank { tr("Дело") },
                     style = TaktType.tileTitle.copy(color = titleInk, textDecoration = if (done) TextDecoration.LineThrough else null),
                     maxLines = if (largeText()) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
