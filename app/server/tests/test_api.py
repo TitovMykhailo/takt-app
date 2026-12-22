@@ -102,6 +102,8 @@ def test_users_cannot_see_each_other(env):
     c.put("/api/v1/files/calendar.json", content=b"X", headers=h(x) | {"If-Match": "0"})
     assert c.get("/api/v1/files/calendar.json", headers=h(a)).content == b"secret of A"
     assert c.delete(f"/api/v1/devices/{a['device_id']}", headers=h(x)).status_code == 404
+    # ... and A's device keeps working, its refresh token too (found by the live check on Azure).
+    assert c.post("/api/v1/auth/refresh", json={"refresh_token": a["refresh_token"]}).status_code == 200
     assert c.get("/api/v1/files/..%2Fetc", headers=h(a)).status_code in (400, 404)
 
 

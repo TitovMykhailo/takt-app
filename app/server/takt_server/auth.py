@@ -155,5 +155,7 @@ class Auth:
     def revoke(self, user_id: str, device_id: str) -> bool:
         with self.db.tx() as c:
             n = c.execute("UPDATE devices SET revoked = 1 WHERE id = ? AND user_id = ?", (device_id, user_id)).rowcount
-            c.execute("DELETE FROM refresh_tokens WHERE device_id = ?", (device_id,))
+            # Only one's own device: a stranger who knows a device id must not sign it out.
+            if n:
+                c.execute("DELETE FROM refresh_tokens WHERE device_id = ?", (device_id,))
             return n > 0
