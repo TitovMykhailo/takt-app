@@ -153,6 +153,12 @@ jobs:
           find desktopApp/build/compose/binaries/main/app -name takt-capture | grep . || { echo "::error::takt-capture is not in the app"; find desktopApp/build/compose/binaries -maxdepth 6 | head -50; exit 1; }
       - name: Kotlin for iOS
         run: ./gradlew :shared:compileKotlinIosSimulatorArm64 --no-daemon
+      - name: Apple trusts the server's certificate (SecTrust, as URLSession on iPhone)
+        if: inputs.live
+        continue-on-error: true
+        run: |
+          swift server/tools/apple_trust.swift https://takt-api.austriaeast.cloudapp.azure.com/health https://letsencrypt.org https://www.apple.com
+          nscurl --ats-diagnostics https://takt-api.austriaeast.cloudapp.azure.com/health | grep -E "Result|Default ATS|Error" | head -20 || true
       - name: Takt Cloud from the iOS simulator (NSURLSession to the real server)
         if: inputs.live
         env:
