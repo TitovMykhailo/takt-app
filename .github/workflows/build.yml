@@ -163,7 +163,9 @@ jobs:
         if: inputs.live
         env:
           SIMCTL_CHILD_TAKT_LIVE_URL: https://takt-api.austriaeast.cloudapp.azure.com
-        run: ./gradlew :shared:iosSimulatorArm64Test --tests "app.takt.logic.server.*" --no-daemon
+        run: |
+          xcrun simctl list runtimes | grep -i ios || true
+          ./gradlew :shared:iosSimulatorArm64Test --tests "app.takt.logic.server.*" --no-daemon
       - name: iOS app for the simulator (unsigned)
         run: |
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
