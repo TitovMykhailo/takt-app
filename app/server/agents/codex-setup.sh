@@ -75,9 +75,9 @@ mountpoint -q /srv/codex || mount /srv/codex
 chown codex:codex /srv/codex; chmod 750 /srv/codex
 # Created as codex, never by root: on a re-run root must not follow links codex may have planted.
 runuser -u codex -- sh -c 'umask 027; mkdir -p /srv/codex/inbox /srv/codex/out /srv/codex/wt; mkdir -p -m 700 /srv/codex/.codex; chmod 700 /srv/codex/.codex'
-runuser -u codex -- git config --global safe.directory /var/lib/codex-runner/takt.git
-runuser -u codex -- git config --global user.name "Codex (TAKT VM)"
-runuser -u codex -- git config --global user.email "codex@takt.invalid"
+runuser -u codex -- env HOME=/srv/codex git config --global safe.directory /var/lib/codex-runner/takt.git
+runuser -u codex -- env HOME=/srv/codex git config --global user.name "Codex (TAKT VM)"
+runuser -u codex -- env HOME=/srv/codex git config --global user.email "codex@takt.invalid"
 df -h /srv/codex | tail -1
 
 say "Production data closed to everyone else"

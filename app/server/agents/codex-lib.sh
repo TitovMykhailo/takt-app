@@ -95,7 +95,7 @@ prod_ok() {
 
 # Reads a file inside /srv/codex AS THE CODEX USER (root never follows links Codex may have planted) into stdout.
 as_codex_cat() { runuser -u codex -- cat -- "$1"; }
-as_codex() { runuser -u codex -- "$@"; }
+as_codex() { runuser -u codex -- env HOME=/srv/codex "$@"; }
 
 gitm() { git --git-dir="$MIRROR" "$@"; }
 export_ssh() {  # $1: read (takt) or write (results)
