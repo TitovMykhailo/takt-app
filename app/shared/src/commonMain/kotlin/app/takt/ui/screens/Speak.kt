@@ -269,8 +269,8 @@ fun ReviewScreen() {
                                 when {
                                     after == null -> tr("Будет удалено")
                                     change.kind == app.takt.domain.contracts.EditKind.Done -> tr("Станет сделанным")
-                                    change.kind == app.takt.domain.contracts.EditKind.Rename -> "→ " + after.title
-                                    else -> "→ " + Ru.dayMonth(after.date) + " · " + Ru.range(after)
+                                    change.kind == app.takt.domain.contracts.EditKind.Rename -> "› " + after.title
+                                    else -> "› " + Ru.dayMonth(after.date) + " · " + Ru.range(after)
                                 },
                                 style = TaktType.smallStrong.copy(color = if (after == null) c.danger else c.accentText),
                             )
@@ -287,13 +287,13 @@ fun ReviewScreen() {
                             BasicText(e.title, style = TaktType.bodyStrong)
                             BasicText(Ru.dayMonth(e.date) + " · " + Ru.range(e), style = TaktType.small)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = tr("Цвет: {0} → {1}", e.color.label, rv.recolorTo.label) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = tr("Цвет: {0} › {1}", e.color.label, rv.recolorTo.label) }) {
                             Swatch(e.color); Icon(TaktIcon.Right, c.muted, 16.dp); Swatch(rv.recolorTo)
                         }
                     }
                 }
             }
-            Note(tr("Изменится только цвет выбранного события: {0} → {1}.", rv.recolor.first().color.label.lowercase(), rv.recolorTo.label.lowercase()))
+            Note(tr("Изменится только цвет выбранного события: {0} › {1}.", rv.recolor.first().color.label.lowercase(), rv.recolorTo.label.lowercase()))
         } else {
             if (n == 0) EmptyState(tr("Дел не осталось"), tr("Вернись к фразе и скажи ещё раз"))
             // The plan as it will look: by day, then by time; tasks without a time last.

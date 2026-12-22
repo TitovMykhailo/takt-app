@@ -493,7 +493,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                     val n = data.meetings.count { it.pieces.isNotEmpty() }
                     NavRow(
                         TaktIcon.Screen, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Встречи"),
-                        if (n == 0) tr("Запись разговора → текст и задачи") else Ru.plural(n, Ru.RECORDINGS),
+                        if (n == 0) tr("Запись разговора › текст и задачи") else Ru.plural(n, Ru.RECORDINGS),
                         { m.nav.push(Route.Meetings, "meetings") }, Modifier.returnFocus("meetings"), grouped = true,
                     )
                 }

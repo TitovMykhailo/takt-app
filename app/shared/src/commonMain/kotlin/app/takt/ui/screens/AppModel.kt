@@ -689,7 +689,7 @@ class AppModel(
         val r = services.reminders ?: return
         val ok = r.allowed() || r.allow()
         remindersOn = ok
-        if (!ok) toast.show(tr("Уведомления выключены в настройках iPhone: Настройки → Такт → Уведомления."))
+        if (!ok) toast.show(tr("Уведомления выключены в настройках iPhone: Настройки › Такт › Уведомления."))
         else syncReminders()
     }
 
@@ -840,7 +840,7 @@ class AppModel(
         val sys = services.systemCalendar ?: return
         scope.launch {
             if (on && !sys.allowed() && !sys.allow()) {
-                toast.show(tr("Нет доступа к календарю: Настройки iPhone → Такт → Календари."))
+                toast.show(tr("Нет доступа к календарю: Настройки iPhone › Такт › Календари."))
                 return@launch
             }
             repo.update { it.copy(settings = it.settings.copy(showSystemCalendar = on)) }
@@ -890,7 +890,7 @@ class AppModel(
         val sys = services.systemCalendar ?: return
         scope.launch {
             if (on && !sys.allowed() && !sys.allow()) {
-                toast.show(tr("Нет доступа к календарю: Настройки iPhone → Такт → Календари."))
+                toast.show(tr("Нет доступа к календарю: Настройки iPhone › Такт › Календари."))
                 return@launch
             }
             repo.update { it.copy(settings = it.settings.copy(syncSystemCalendar = on)) }
@@ -902,7 +902,7 @@ class AppModel(
         val sys = services.systemCalendar ?: return
         val e = byId(id) ?: return
         scope.launch {
-            if (!sys.allowed() && !sys.allow()) { toast.show(tr("Нет доступа к календарю: Настройки iPhone → Такт → Календари.")); return@launch }
+            if (!sys.allowed() && !sys.allow()) { toast.show(tr("Нет доступа к календарю: Настройки iPhone › Такт › Календари.")); return@launch }
             try {
                 val name = sys.add(e)
                 sound(app.takt.platform.Sound.Added)
@@ -2309,7 +2309,7 @@ class AppModel(
                         is SpeechEvent.Partial -> phrase = (before + " " + ev.text).trim()
                         is SpeechEvent.Final -> { phrase = (before + " " + ev.text).trim(); heard = ev.text.isNotBlank() }
                         is SpeechEvent.Failed -> { failed = true; count { it.copy(voiceErrors = it.voiceErrors + 1) }; voiceError = when (ev.error) {
-                            app.takt.domain.contracts.SpeechError.Denied -> tr("Без микрофона можно написать текстом. Включить его: Настройки → Такт → Микрофон.")
+                            app.takt.domain.contracts.SpeechError.Denied -> tr("Без микрофона можно написать текстом. Включить его: Настройки › Такт › Микрофон.")
                             app.takt.domain.contracts.SpeechError.NoSpeech -> tr("Ничего не услышал. Скажи ещё раз или напиши текстом.")
                             else -> ev.error.message + tr(" Можно написать текстом.")
                         } }

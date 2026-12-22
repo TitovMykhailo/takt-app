@@ -75,7 +75,7 @@ fun CloudScreen() {
                 CardTitle(tr("Добавить устройство"))
                 val code = m.pairCode
                 if (code == null) {
-                    Note(tr("Покажи код и введи его на другом устройстве в «Ещё → Синхронизация → У меня уже есть аккаунт»."), Modifier.padding(horizontal = 4.dp))
+                    Note(tr("Покажи код и введи его на другом устройстве в «Ещё › Синхронизация › У меня уже есть аккаунт»."), Modifier.padding(horizontal = 4.dp))
                     PrimaryButton(tr("Показать код"), m::showPairCode, enabled = !m.serverBusy, style = ButtonStyle.White)
                 } else {
                     BasicText(code.chunked(4).joinToString(" "), style = TaktType.title, modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })

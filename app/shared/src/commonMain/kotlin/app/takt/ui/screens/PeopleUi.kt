@@ -82,7 +82,7 @@ fun PeopleScreen() {
         }
         Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(TaktIcon.Upload, c.mutedBg, 18.dp)
-            Note(tr("Поделиться делом: открой его → «Пригласить»"))
+            Note(tr("Поделиться делом: открой его › «Пригласить»"))
         }
     }
 }

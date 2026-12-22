@@ -46,7 +46,7 @@ private val PERKS = listOf(
 
 /** The core that stays free: the whole point of the app works without paying. */
 private val FREE = listOf(
-    "Голос и текст → план дня, без интернета",
+    "Голос и текст › план дня, без интернета",
     "Вопрос, когда время уже прошло или неясно",
     "Черновик плана не теряется",
     "Перестройка дня: опаздываю, перерыв, перенести",
@@ -140,7 +140,7 @@ fun PlusScreen() {
             LinkText(tr("Условия использования")) { m.services.files.openUrl(TERMS) }
         }
         Note(
-            tr("Подписка продлевается сама, пока её не отменят не позже чем за сутки до конца периода: Настройки iPhone → Apple ID → Подписки. Оплата — через Apple ID."),
+            tr("Подписка продлевается сама, пока её не отменят не позже чем за сутки до конца периода: Настройки iPhone › Apple ID › Подписки. Оплата — через Apple ID."),
             Modifier.padding(horizontal = 4.dp),
         )
     }

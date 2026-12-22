@@ -278,7 +278,7 @@ fun AlertsScreen() {
             if (m.services.reminders != null) ({ SwitchRow(tr("Вечером «Как прошёл день?»"), s.eveningDigest, { m.setEveningDigest(it) }, flat = true) }) else null,
             if (m.services.reminders != null && m.services.liveActivity != null) ({ SwitchRow(tr("Текущее дело на экране блокировки"), s.liveActivity, { m.setLiveActivity(it) }, flat = true) }) else null,
         ))
-        if (m.remindersOn == false) Note(tr("Уведомления выключены: Настройки iPhone → Такт → Уведомления."), Modifier.padding(horizontal = 4.dp), color = c.ink2)
+        if (m.remindersOn == false) Note(tr("Уведомления выключены: Настройки iPhone › Такт › Уведомления."), Modifier.padding(horizontal = 4.dp), color = c.ink2)
     }
 }
 
@@ -298,7 +298,7 @@ fun ConnectScreen() {
                 SwitchRow(tr("Показывать мои календари"), s.showSystemCalendar && sys.allowed(), { m.setShowSystemCalendar(it) }, flat = true, hint = tr("iCloud, Google, Outlook — рядом с делами"))
                 if (sys.sync != null) SwitchRow(tr("Синхронизировать в обе стороны"), s.syncSystemCalendar && sys.allowed(), { m.setSyncSystemCalendar(it) }, flat = true, hint = tr("Календарь «Такт» на iPhone"))
                 Disclosure {
-                    Note(tr("iCloud, Google и Outlook: аккаунт добавляется в Настройках iPhone → Календарь → Учётные записи. Его события будут видны в дне, а любое дело Такта можно отправить туда с экрана события."))
+                    Note(tr("iCloud, Google и Outlook: аккаунт добавляется в Настройках iPhone › Календарь › Учётные записи. Его события будут видны в дне, а любое дело Такта можно отправить туда с экрана события."))
                     if (sys.sync != null) Note(tr("В Календаре iPhone появится календарь «Такт». Дела Такта будут там, а что добавишь или изменишь в нём — придёт в Такт. Если правка сразу с двух сторон, побеждает Такт."))
                 }
             }
@@ -308,8 +308,8 @@ fun ConnectScreen() {
             Tag(tr("«Привет, Siri, добавь в Такт»"), icon = TaktIcon.Mic, bg = c.accentSoft, ink = c.accentText)
             Disclosure(tr("Как соединить с ChatGPT")) {
                 Steps(
-                    tr("В Командах есть действия «Добавить в Такт» и «План дня в Такте». Их можно соединить с «Спросить ChatGPT» или с другим ИИ: «распланируй мне завтра» → «Добавить в Такт»."),
-                    tr("Ответ ИИ можно отправить в Такт из любого приложения: «Поделиться» → команда с действием «Добавить в Такт»."),
+                    tr("В Командах есть действия «Добавить в Такт» и «План дня в Такте». Их можно соединить с «Спросить ChatGPT» или с другим ИИ: «распланируй мне завтра» › «Добавить в Такт»."),
+                    tr("Ответ ИИ можно отправить в Такт из любого приложения: «Поделиться» › команда с действием «Добавить в Такт»."),
                 )
                 Note(tr("Ключи API не нужны: работают твои приложения ChatGPT и Claude. Такт показывает проверку перед добавлением."))
             }
@@ -319,7 +319,7 @@ fun ConnectScreen() {
             Card(padding = 16.dp) {
                 CardTitle(tr("Коннектор для Claude Desktop"))
                 Steps(
-                    tr("В Claude Desktop: Настройки → Разработчик → «Изменить конфиг»."),
+                    tr("В Claude Desktop: Настройки › Разработчик › «Изменить конфиг»."),
                     tr("Вставь этот текст и перезапусти Claude."),
                     tr("Спроси: «Что у меня завтра в Такте?» или «Добавь в Такт встречу в пятницу в 15:00»."),
                 )

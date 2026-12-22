@@ -222,7 +222,7 @@ object Replanner {
         return when {
             a.date != b.date -> (if (a.date == Days.shift(today, 1)) tr("на завтра") else Ru.dayMonth(a.date)) + ", " + time(a)
             a.durationMin != b.durationMin && a.startMinute == b.startMinute -> tr("закончилось в {0}", Ru.time((a.startMinute ?: 0) + a.durationMin))
-            else -> time(b) + " → " + time(a)
+            else -> time(b) + " › " + time(a)
         }
     }
 }

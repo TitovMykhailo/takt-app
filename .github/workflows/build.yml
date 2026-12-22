@@ -18,6 +18,10 @@ on:
         description: "Собрать DMG и iOS (симулятор) на macOS"
         type: boolean
         default: true
+      live:
+        description: "Проверить Takt Cloud из iOS-симулятора на настоящем сервере (создаёт и удаляет пробные аккаунты)"
+        type: boolean
+        default: false
       testflight:
         description: "Выгрузить iOS-сборку в TestFlight (нужны секреты, см. app/TESTFLIGHT.md)"
         type: boolean
@@ -149,6 +153,11 @@ jobs:
           find desktopApp/build/compose/binaries/main/app -name takt-capture | grep . || { echo "::error::takt-capture is not in the app"; find desktopApp/build/compose/binaries -maxdepth 6 | head -50; exit 1; }
       - name: Kotlin for iOS
         run: ./gradlew :shared:compileKotlinIosSimulatorArm64 --no-daemon
+      - name: Takt Cloud from the iOS simulator (NSURLSession to the real server)
+        if: inputs.live
+        env:
+          SIMCTL_CHILD_TAKT_LIVE_URL: https://takt-api.austriaeast.cloudapp.azure.com
+        run: ./gradlew :shared:iosSimulatorArm64Test --tests "app.takt.logic.server.*" --no-daemon
       - name: iOS app for the simulator (unsigned)
         run: |
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
