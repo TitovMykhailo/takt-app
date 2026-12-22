@@ -18,7 +18,8 @@ class Metrics:
         self.requests[route] += 1
         if status >= 500:
             self.errors[route] += 1
-        self.times.append(seconds)
+        if not route.endswith("/wait"):  # a long poll waits on purpose: it would hide real response times
+            self.times.append(seconds)
 
     def latency(self) -> dict:
         t = sorted(self.times)

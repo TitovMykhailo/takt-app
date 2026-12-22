@@ -211,3 +211,29 @@ def test_admin_sees_accounts_without_content_and_can_erase(env):
     assert c.delete(f"/admin/users/{users[0]['id']}", headers=adm).json()["ok"]
     assert c.get("/api/v1/files", headers=h(a)).status_code == 401
     assert c.delete(f"/admin/users/{users[0]['id']}", headers=adm).status_code == 404
+
+
+def test_erasing_an_account_does_not_reset_the_project_spend(tmp_path: Path):
+    """Create, spend, delete, repeat must not get around the project's daily cap; and nothing personal stays."""
+    ai = tmp_path / "ai.json"
+    ai.write_text(json.dumps({"provider": "mock", "mock_latency_ms": 1, "price_out": 50000}))  # 20 tokens out ≈ $1
+    s = Settings(data_dir=tmp_path, secret=b"x" * 32, admin_token="admin-test-token-0123456789abcdef0123", ai_config=ai,
+                 backup_dir=tmp_path / "backups", limits=Limits(ai_spend_per_day=0.5))
+    msg = {"messages": [{"role": "user", "content": "через месяц бассейн"}]}
+    adm = {"X-Admin-Token": "admin-test-token-0123456789abcdef0123"}
+    with TestClient(create_app(s)) as c:
+        t = device(c)
+        assert c.post("/api/v1/ai/chat", json=msg, headers=h(t)).status_code == 200
+        assert c.post("/api/v1/ai/chat", json=msg, headers=h(t)).status_code == 429  # over the cap
+        assert c.delete("/api/v1/account", headers=h(t)).json()["ok"]
+        t2 = device(c, "again")
+        r = c.post("/api/v1/ai/chat", json=msg, headers=h(t2))
+        assert r.status_code == 429 and "отдыхает" in r.json()["message"]
+        m = c.get("/admin/metrics", headers=adm).json()["ai"]
+        assert m["today"]["r"] == 1 and m["spend_today_usd"] >= 0.5
+    import sqlite3
+    db = sqlite3.connect(tmp_path / "takt.db")
+    assert db.execute("SELECT COUNT(*) FROM usage").fetchone()[0] == 0
+    cols = [r[1] for r in db.execute("PRAGMA table_info(usage_erased)")]
+    assert cols == ["day", "requests", "tokens_in", "tokens_out", "cost"]  # no id of a person or a device
+    assert db.execute("SELECT requests FROM usage_erased").fetchone()[0] == 1

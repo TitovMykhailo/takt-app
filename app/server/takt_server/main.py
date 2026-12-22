@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
-from .ai import Gateway, LimitHit, ProviderError, Usage, extract_json, month, today
+from .ai import Gateway, LimitHit, ProviderError, Usage, extract_json, forget_usage, month, today
 from .auth import Auth
 from .config import AiConfigFile, Settings, load
 from .db import Db
@@ -427,7 +427,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         uid = who[0]
         with db.tx() as c:
             c.execute("DELETE FROM users WHERE id = ?", (uid,))
-            c.execute("DELETE FROM usage WHERE user_id = ?", (uid,))
+            forget_usage(c, uid)
         return {"ok": True}
 
     # ---------- admin ----------
@@ -436,8 +436,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def admin_metrics():
         now = int(time.time())
         day, mon = usage.spend()
-        ai_today = db.one("SELECT COALESCE(SUM(requests),0) r, COALESCE(SUM(tokens_in),0) i, COALESCE(SUM(tokens_out),0) o FROM usage WHERE day = ?", (today(),))
-        ai_month = db.one("SELECT COALESCE(SUM(requests),0) r, COALESCE(SUM(tokens_in),0) i, COALESCE(SUM(tokens_out),0) o FROM usage WHERE day LIKE ?", (month() + "%",))
+        ai_today = usage.project(today())
+        ai_month = usage.project(month() + "%")
         stamp = s.backup_dir / "last-backup.json"
         try:
             backup = json.loads(stamp.read_text())
@@ -453,6 +453,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "deploy": deploy,
             "uptime_s": int(time.time() - metrics.started),
             "system": system(s.data_dir),
+            # How many client addresses the per-address limit tracks now (a count, never the addresses).
+            "limiter_addresses": len(general.buckets),
             "db_mb": round(s.db_path.stat().st_size / 2**20, 2),
             "users": {
                 "total": db.one("SELECT COUNT(*) n FROM users")["n"],
@@ -511,7 +513,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Erases an account and everything of it (the same as the person's own «delete account»)."""
         with db.tx() as c:
             n = c.execute("DELETE FROM users WHERE id = ?", (user_id,)).rowcount
-            c.execute("DELETE FROM usage WHERE user_id = ?", (user_id,))
+            forget_usage(c, user_id)
         if not n:
             raise HTTPException(404)
         return {"ok": True}

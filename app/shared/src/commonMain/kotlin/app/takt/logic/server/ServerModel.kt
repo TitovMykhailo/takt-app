@@ -30,7 +30,8 @@ class ServerModel(
     override fun availability(): Availability = when {
         !session.signedIn -> Availability.Unavailable(tr("Включи синхронизацию, чтобы пользоваться ИИ Такта."))
         !allowed() -> Availability.Unavailable(tr("ИИ Такта выключен."))
-        config()?.aiAvailable != true -> Availability.Unavailable(tr("ИИ Такта сейчас не подключён на сервере."))
+        // The server's test provider (load tests) answers nothing useful: people's phrases stay with the rules then.
+        config()?.let { it.aiAvailable && it.aiReal } != true -> Availability.Unavailable(tr("ИИ Такта сейчас не подключён на сервере."))
         else -> Availability.Available
     }
 

@@ -57,6 +57,8 @@ class CloudModel(private val s: CloudAi, private val http: HttpPost, private val
         var reply = send(system, prompt, jsonMode = true, maxTokens)
         // Some models refuse response_format; ask again without it.
         if (reply.code == 400 && reply.body.contains("response_format")) reply = send(system, prompt, jsonMode = false, maxTokens)
+        // The Takt server explains its own refusals (limits, budget) in words for the person: show those as they are.
+        if (reply.code >= 400) serverMessage(reply.body)?.let { throw CloudError(it) }
         when (reply.code) {
             in 200..299 -> {}
             401, 403 -> throw CloudError(tr("Ключ API не подошёл. Проверь его в Профиле."))
@@ -70,6 +72,10 @@ class CloudModel(private val s: CloudAi, private val http: HttpPost, private val
         }.getOrNull() ?: throw CloudError(tr("Сервис прислал непонятный ответ."))
         return extractJson(content) ?: throw CloudError(tr("Модель ответила не в нужном формате."))
     }
+
+    private fun serverMessage(body: String): String? = runCatching {
+        json.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it.length < 200 }
+    }.getOrNull()
 
     private suspend fun send(system: String, prompt: String, jsonMode: Boolean, maxTokens: Int): app.takt.platform.HttpReply {
         // No connection a moment ago: answer at once instead of waiting for the timeout again (the rules take over).

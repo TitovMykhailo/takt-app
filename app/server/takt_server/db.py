@@ -63,6 +63,15 @@ CREATE TABLE IF NOT EXISTS usage (
   PRIMARY KEY (user_id, device_id, day)
 );
 CREATE INDEX IF NOT EXISTS usage_day ON usage(day);
+-- AI use of erased accounts, per day and without any id: the project's spending stays counted (and capped)
+-- after an account is deleted, and nothing in it points to a person.
+CREATE TABLE IF NOT EXISTS usage_erased (
+  day TEXT PRIMARY KEY,
+  requests INTEGER NOT NULL DEFAULT 0,
+  tokens_in INTEGER NOT NULL DEFAULT 0,
+  tokens_out INTEGER NOT NULL DEFAULT 0,
+  cost REAL NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 """
 

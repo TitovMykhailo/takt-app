@@ -39,6 +39,15 @@ class ServerLiveIosTest {
     @Test
     fun twoDevicesThroughTheRealServer() = runBlocking {
         if (url.isNullOrBlank()) return@runBlocking
+        try {
+            scenario()
+        } catch (e: ServerError) {
+            // Kotlin/Native shows no message in the report: say what the server or NSURLSession answered.
+            throw AssertionError("ServerError «${e.message}» status=${e.status} offline=${e.offline} cause=${e.cause?.message}", e)
+        }
+    }
+
+    private suspend fun scenario() {
         val iphone = Device("iPhone"); val mac = Device("Mac"); val stranger = Device("Stranger")
         iphone.repo.load(); mac.repo.load(); stranger.repo.load()
         try {

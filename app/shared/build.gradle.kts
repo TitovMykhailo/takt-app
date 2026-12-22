@@ -92,7 +92,7 @@ compose.resources {
 }
 
 // CI shows the whole failure (message and stack), not only the exception name.
-tasks.withType<Test>().configureEach {
+tasks.withType<AbstractTestTask>().configureEach {
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

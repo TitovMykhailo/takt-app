@@ -1,7 +1,8 @@
 """Load test of a Takt server: N people at once, each syncing (list, read, write with a version) and, if asked,
 asking the AI (use the server's mock provider: no cost). Uses throwaway accounts and erases them.
 
-python load_test.py https://host --users 1,10,25,50 --seconds 30 [--ai] [--ca bundle]
+python load_test.py https://host --users 1,10,25,50 --seconds 30 [--ai] [--limited] [--ca bundle]
+Counts separately: ok, HTTP 429 (a limit doing its job) and errors (5xx, network, unexpected 4xx).
 The admin token (X-Admin-Token) lets one address act as many people; without it the server's per-address limit applies.
 """
 import argparse
@@ -14,7 +15,7 @@ import time
 import httpx
 
 
-async def vu(c, tok, i, until, stats, ai):
+async def vu(c, tok, i, until, stats, ai, think=0.0):
     h = {"Authorization": "Bearer " + tok}
     name = f"load-{i}.json"
     version = "0"
@@ -39,18 +40,22 @@ async def vu(c, tok, i, until, stats, ai):
             else:
                 r = await c.get(f"/api/v1/files/{name}", headers=h)
                 kind = "read"
-            if kind == "ai" and r.status_code == 429:
-                kind = "ai_limited"  # the per-person AI limit working, not a failure
-            ok = kind == "ai_limited" or r.status_code < 500 and r.status_code != 429 and not (kind == "read" and r.status_code not in (200, 404))
+            st = r.status_code
+            expected = st < 400 or st == 412 or (kind == "read" and st == 404)
+            ok = "limited" if st == 429 else "ok" if expected else "error"
         except httpx.HTTPError:
-            ok, kind = False, "net"
+            ok, kind = "error", "net"
         stats.append((kind, time.perf_counter() - t0, ok))
+        if think:
+            await asyncio.sleep(random.uniform(0.5, 1.5) * think)  # a person, not a loop: pauses between actions
 
 
-async def level(base, n, seconds, ai, verify, admin):
+async def level(base, n, seconds, ai, verify, admin, limited, think=0.0):
     limits = httpx.Limits(max_connections=n + 5)
     headers = {"X-Admin-Token": admin} if admin else {}
-    async with httpx.AsyncClient(base_url=base, timeout=30, verify=verify, limits=limits, headers=headers) as c:
+    # With limited=True the traffic goes without the admin header, so the server's own per-address limits apply.
+    async with httpx.AsyncClient(base_url=base, timeout=30, verify=verify, limits=limits, headers=headers) as c, \
+            httpx.AsyncClient(base_url=base, timeout=30, verify=verify, limits=limits) as plain:
         accounts = []
         for _ in range(min(n, 20)):
             r = await c.post("/api/v1/auth/device", json={"name": "load", "platform": "test"})
@@ -59,18 +64,21 @@ async def level(base, n, seconds, ai, verify, admin):
         before = (await c.get("/admin/metrics")).json() if admin else None
         stats = []
         until = time.monotonic() + seconds
-        t0 = time.monotonic()
-        await asyncio.gather(*(vu(c, accounts[i % len(accounts)], i, until, stats, ai) for i in range(n)))
-        took = time.monotonic() - t0
+        t0, cpu0 = time.monotonic(), time.process_time()
+        await asyncio.gather(*(vu(plain if limited else c, accounts[i % len(accounts)], i, until, stats, ai, think) for i in range(n)))
+        took, cpu = time.monotonic() - t0, time.process_time() - cpu0
         after = (await c.get("/admin/metrics")).json() if admin else None
         for tok in accounts:
             await c.delete("/api/v1/account", headers={"Authorization": "Bearer " + tok})
     lat = sorted(s[1] for s in stats)
-    errors = sum(1 for s in stats if not s[2])
+    errors = sum(1 for s in stats if s[2] == "error")
     p = lambda q: lat[min(len(lat) - 1, int(q * len(lat)))] * 1000
     out = {"users": n, "requests": len(stats), "rps": round(len(stats) / took, 1), "avg_ms": round(statistics.mean(lat) * 1000, 1),
-           "p50_ms": round(p(0.5), 1), "p95_ms": round(p(0.95), 1), "max_ms": round(lat[-1] * 1000, 1), "errors": errors,
-           "ai_ok": sum(1 for s in stats if s[0] == "ai" and s[2]), "ai_limited": sum(1 for s in stats if s[0] == "ai_limited")}
+           "p50_ms": round(p(0.5), 1), "p95_ms": round(p(0.95), 1), "max_ms": round(lat[-1] * 1000, 1),
+           "ok": sum(1 for s in stats if s[2] == "ok"), "http_429": sum(1 for s in stats if s[2] == "limited"), "errors": errors,
+           "net_errors": sum(1 for s in stats if s[0] == "net"), "ai_ok": sum(1 for s in stats if s[0] == "ai" and s[2] == "ok"),
+           "ai_429": sum(1 for s in stats if s[0] == "ai" and s[2] == "limited"),
+           "client_cpu_pct": round(100 * cpu / took)}  # near 100: the test machine, not the server, sets the pace
     if after:
         sysm = after["system"]
         out |= {"load1": round(sysm["load"][0], 2), "mem_avail_mb": sysm.get("mem_available_mb"), "server_rss_mb": sysm.get("server_rss_mb"),
@@ -85,14 +93,16 @@ async def main():
     a.add_argument("--seconds", type=int, default=30)
     a.add_argument("--ai", action="store_true")
     a.add_argument("--ca", default=None)
+    a.add_argument("--think", type=float, default=0.0, help="average pause in seconds between one person's requests")
+    a.add_argument("--limited", action="store_true", help="send the traffic without the admin header: the server's limits apply")
     a.add_argument("--stop-p95-ms", type=float, default=2000, help="stop raising the load when p95 passes this")
     args = a.parse_args()
     admin = os.environ.get("TAKT_ADMIN_TOKEN")
     for n in [int(x) for x in args.users.split(",")]:
-        r = await level(args.base.rstrip("/"), n, args.seconds, args.ai, args.ca or True, admin)
+        r = await level(args.base.rstrip("/"), n, args.seconds, args.ai, args.ca or True, admin, args.limited, args.think)
         print(r, flush=True)
         if r["errors"] > r["requests"] * 0.01 or r["p95_ms"] > args.stop_p95_ms:
-            print("stopping: the server is at its limit for this test")
+            print("stopping: errors over 1% or p95 over the threshold (see client_cpu_pct to tell whether the client or the server is slow)")
             break
         await asyncio.sleep(5)
 

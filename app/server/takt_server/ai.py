@@ -45,9 +45,17 @@ class Usage:
 
     def spend(self) -> tuple[float, float]:
         d, m = today(), month()
-        day = self.db.one("SELECT COALESCE(SUM(cost),0) c FROM usage WHERE day = ?", (d,))["c"]
-        mon = self.db.one("SELECT COALESCE(SUM(cost),0) c FROM usage WHERE day LIKE ?", (m + "%",))["c"]
+        day = self.db.one("SELECT COALESCE(SUM(cost),0) c FROM (SELECT cost FROM usage WHERE day = ? UNION ALL SELECT cost FROM usage_erased WHERE day = ?)", (d, d))["c"]
+        mon = self.db.one("SELECT COALESCE(SUM(cost),0) c FROM (SELECT cost FROM usage WHERE day LIKE ? UNION ALL SELECT cost FROM usage_erased WHERE day LIKE ?)", (m + "%", m + "%"))["c"]
         return day, mon
+
+    def project(self, pattern: str) -> dict:
+        """Requests and tokens of everyone, erased accounts included, for days matching [pattern]."""
+        r = self.db.one("""SELECT COALESCE(SUM(requests),0) r, COALESCE(SUM(tokens_in),0) i, COALESCE(SUM(tokens_out),0) o FROM
+                           (SELECT requests, tokens_in, tokens_out FROM usage WHERE day LIKE ?
+                            UNION ALL SELECT requests, tokens_in, tokens_out FROM usage_erased WHERE day LIKE ?)""", (pattern, pattern))
+        return dict(r)
+
 
     def check(self, user_id: str, device_id: str) -> None:
         l = self.limits
@@ -97,21 +105,35 @@ class Gateway:
             # Load tests and development only: no network, no cost. Marked as not real in /config.
             await asyncio.sleep(cfg.mock_latency_ms / 1000)
             return json.dumps(MOCK_REPLY), sum(len(m.get("content", "")) for m in messages) // 4, 20
-        body: dict = {"messages": messages, "max_tokens": max_tokens, "temperature": 0}
-        if json_mode:
-            body["response_format"] = {"type": "json_object"}
+        body: dict = {"messages": messages, "temperature": 0}
         headers = {"Content-Type": "application/json"}
         if cfg.provider == "azure":
+            # Classic address: /openai/deployments/<deployment>/chat/completions?api-version=…, the deployment is in the
+            # path. The newer /openai/v1/chat/completions takes the deployment's name as "model" in the body.
             headers["api-key"] = cfg.key or ""
+            if "/openai/v1/" in cfg.url:
+                body["model"] = cfg.model
         else:
             headers["Authorization"] = "Bearer " + (cfg.key or "")
             body["model"] = cfg.model
+        # OpenAI and Azure OpenAI: max_completion_tokens works for every current chat model (the newest reject
+        # max_tokens); other compatible servers mostly know only max_tokens.
+        body["max_completion_tokens" if cfg.provider in ("openai", "azure") else "max_tokens"] = max_tokens
+        if json_mode:
+            body["response_format"] = {"type": "json_object"}
+        return await self._send(cfg, headers, body)
+
+    async def _send(self, cfg: AiConfig, headers: dict, body: dict, retried: bool = False) -> tuple[str, int, int]:
         try:
             r = await self.client.post(cfg.url, headers=headers, json=body, timeout=cfg.timeout_s)
         except httpx.HTTPError:
             raise ProviderError(503, "Модель сейчас недоступна.")
-        if r.status_code == 400 and json_mode and "response_format" in r.text:
-            return await self.chat(cfg, messages, max_tokens, json_mode=False)
+        if r.status_code == 400 and not retried:
+            # Some models accept only their default temperature, some servers no JSON mode: drop what was refused, once.
+            text = r.text
+            lighter = {k: v for k, v in body.items() if not (k == "temperature" and "temperature" in text or k == "response_format" and "response_format" in text)}
+            if lighter != body:
+                return await self._send(cfg, headers, lighter, retried=True)
         if r.status_code == 429:
             raise ProviderError(503, "Модель перегружена. Попробуй позже.")
         if r.status_code >= 400:
@@ -135,3 +157,12 @@ def extract_json(text: str) -> str | None:
         return s if isinstance(json.loads(s), dict) else None
     except ValueError:
         return None
+
+
+def forget_usage(c, user_id: str) -> None:
+    """Inside the transaction that erases an account: its AI use joins the anonymous daily totals, then goes."""
+    c.execute("""INSERT INTO usage_erased(day, requests, tokens_in, tokens_out, cost)
+                 SELECT day, SUM(requests), SUM(tokens_in), SUM(tokens_out), SUM(cost) FROM usage WHERE user_id = ? GROUP BY day
+                 ON CONFLICT(day) DO UPDATE SET requests = requests + excluded.requests, tokens_in = tokens_in + excluded.tokens_in,
+                 tokens_out = tokens_out + excluded.tokens_out, cost = cost + excluded.cost""", (user_id,))
+    c.execute("DELETE FROM usage WHERE user_id = ?", (user_id,))

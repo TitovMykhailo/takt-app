@@ -28,14 +28,15 @@ object TaktCloud {
 }
 
 /** What the server says it can do (GET /api/v1/config). */
-data class ServerConfig(val aiAvailable: Boolean, val aiLabel: String, val pollSeconds: Int, val aiPerDay: Int)
+/** [aiReal] is false while the server runs its test provider (load tests, checks): no real model answers then. */
+data class ServerConfig(val aiAvailable: Boolean, val aiLabel: String, val pollSeconds: Int, val aiPerDay: Int, val aiReal: Boolean = true)
 
 /** A device of the account. */
 @Serializable
 data class ServerDevice(val id: String, val name: String, val platform: String, val created: Long, val last_seen: Long, val current: Boolean = false)
 
 /** A failure in words for the person; [offline] when the server could not be reached at all. */
-class ServerError(message: String, val status: Int = 0, val offline: Boolean = false) : Exception(message)
+class ServerError(message: String, val status: Int = 0, val offline: Boolean = false, cause: Throwable? = null) : Exception(message, cause)
 
 @Serializable
 internal data class Session(
@@ -163,6 +164,7 @@ class ServerSession(
             aiLabel = ai?.get("label")?.jsonPrimitive?.contentOrNull ?: tr("ИИ Такта"),
             pollSeconds = o["sync"]?.jsonObject?.get("poll_seconds")?.jsonPrimitive?.intOrNull ?: 60,
             aiPerDay = o["limits"]?.jsonObject?.get("ai_per_day")?.jsonPrimitive?.intOrNull ?: 0,
+            aiReal = ai?.get("real")?.jsonPrimitive?.content != "false",
         )
     }
 
@@ -224,7 +226,7 @@ class ServerSession(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            throw ServerError(tr("Нет связи с сервером Такта."), 0, offline = true)
+            throw ServerError(tr("Нет связи с сервером Такта."), 0, offline = true, cause = e)
         }
     }
 
