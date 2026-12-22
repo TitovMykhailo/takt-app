@@ -1,0 +1,76 @@
+#!/bin/bash
+# Installs the release at commit $1 of the public mirror next to the running one, checks it on a spare port,
+# backs up the database, switches, and goes back by itself if the new one does not answer.
+# Data (/var/lib/takt), settings (/etc/takt) and backups are never touched by an update.
+set -euo pipefail
+REF="${1:?usage: update.sh <40-char commit>}"
+[[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit id: $REF"; exit 2; }
+REPO_URL="${TAKT_REPO_URL:-https://github.com/TitovMykhailo/takt-app.git}"
+ROOT=/opt/takt
+REL="$ROOT/releases/$REF"
+log() { echo "[$(date -u +%FT%TZ)] $*"; }
+status() { printf '{"ref":"%s","state":"%s","at":"%s","note":"%s"}\n' "$REF" "$1" "$(date -u +%FT%TZ)" "${2:-}" > /var/lib/takt/deploy.json; chown takt:takt /var/lib/takt/deploy.json; }
+
+exec 9>/run/takt-update.lock
+flock -n 9 || { log "another update is running"; exit 0; }
+
+if [ ! -d "$ROOT/repo/.git" ]; then
+  git clone --quiet --no-checkout --filter=blob:none "$REPO_URL" "$ROOT/repo"
+fi
+git -C "$ROOT/repo" fetch --quiet origin "$REF" || git -C "$ROOT/repo" fetch --quiet origin
+git -C "$ROOT/repo" cat-file -e "$REF^{commit}"
+
+if [ ! -x "$REL/venv/bin/python" ]; then
+  log "building $REF"
+  rm -rf "$REL.tmp" "$REL" && mkdir -p "$REL.tmp"
+  git -C "$ROOT/repo" archive "$REF" app/server | tar -x -C "$REL.tmp"
+  # The venv records its own path, so it is made where it will live; a failed build leaves no half release.
+  mv "$REL.tmp" "$REL"
+  python3 -m venv "$REL/venv" && "$REL/venv/bin/pip" install --quiet --no-cache-dir --disable-pip-version-check -r "$REL/app/server/requirements.txt" \
+    || { rm -rf "$REL"; status failed "build"; exit 1; }
+fi
+
+log "smoke test on a spare port with an empty database"
+SMOKE=$(mktemp -d)
+chown takt:takt "$SMOKE"
+( cd "$REL/app/server" && sudo -u takt env TAKT_DATA_DIR="$SMOKE" TAKT_PORT=8091 TAKT_SECRET="$(openssl rand -hex 32)" "$REL/venv/bin/python" -m takt_server.main >/dev/null 2>&1 & echo $! > "$SMOKE/pid" )
+ok=0
+for _ in $(seq 1 30); do
+  if curl -fsS -m 2 http://127.0.0.1:8091/ready >/dev/null 2>&1; then ok=1; break; fi
+  sleep 1
+done
+if [ "$ok" = 1 ]; then
+  # A real round: an account, a file written and read back.
+  TOK=$(curl -fsS -m 5 -X POST -H 'Content-Type: application/json' -d '{"name":"smoke","platform":"server"}' http://127.0.0.1:8091/api/v1/auth/device | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])') || ok=0
+  [ "$ok" = 1 ] && curl -fsS -m 5 -X PUT -H "Authorization: Bearer $TOK" -H 'If-Match: 0' --data-binary '{}' http://127.0.0.1:8091/api/v1/files/calendar.json >/dev/null || ok=0
+fi
+pkill -P "$(cat "$SMOKE/pid")" 2>/dev/null || true; kill "$(cat "$SMOKE/pid")" 2>/dev/null || true
+sleep 1; rm -rf "$SMOKE"
+if [ "$ok" != 1 ]; then status failed "smoke test"; log "smoke test failed; nothing changed"; exit 1; fi
+
+PREV=$(readlink -f "$ROOT/current" 2>/dev/null || true)
+if [ -n "$PREV" ] && [ -f /var/lib/takt/takt.db ]; then
+  log "backup before switching"
+  /usr/local/lib/takt/backup.sh || { status failed "backup"; log "backup failed; not switching"; exit 1; }
+fi
+ln -sfn "$REL" "$ROOT/current.new" && mv -T "$ROOT/current.new" "$ROOT/current"
+systemctl restart takt
+ok=0
+for _ in $(seq 1 30); do
+  if curl -fsS -m 2 http://127.0.0.1:8080/ready >/dev/null 2>&1; then ok=1; break; fi
+  sleep 1
+done
+if [ "$ok" != 1 ]; then
+  log "new release does not answer; going back"
+  if [ -n "$PREV" ]; then ln -sfn "$PREV" "$ROOT/current.new" && mv -T "$ROOT/current.new" "$ROOT/current"; systemctl restart takt; fi
+  status rolled_back "did not answer"
+  exit 1
+fi
+# The scripts that timers run are copied out of the release, so a running script is never replaced under itself.
+install -d /usr/local/lib/takt
+install -m 755 "$REL"/app/server/deploy/*.sh /usr/local/lib/takt/
+echo "$REF" > /var/lib/takt/deployed_ref
+status deployed
+# Keep the last 3 releases for rollback.
+ls -1dt "$ROOT"/releases/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+log "deployed $REF"

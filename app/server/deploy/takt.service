@@ -1,0 +1,35 @@
+[Unit]
+Description=Takt API server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=takt
+Group=takt
+WorkingDirectory=/opt/takt/current/app/server
+EnvironmentFile=/etc/takt/takt.env
+ExecStart=/opt/takt/current/venv/bin/python -m takt_server.main
+Restart=always
+RestartSec=3
+# A small machine: the server may not take it all.
+MemoryMax=700M
+CPUQuota=160%
+TasksMax=200
+LimitNOFILE=4096
+# Hardening: the process sees only its data and cannot gain privileges.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/takt
+ReadOnlyPaths=/var/backups/takt
+
+[Install]
+WantedBy=multi-user.target

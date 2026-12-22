@@ -1,0 +1,10 @@
+[Unit]
+Description=Takt encrypted database backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/takt/backup.sh
+# Every backup is opened again in a throwaway copy: one that cannot be restored is noticed the same night.
+ExecStartPost=/usr/local/lib/takt/restore-test.sh
+Nice=10
+IOSchedulingClass=idle

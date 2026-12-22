@@ -1,0 +1,4 @@
+# Pinned: an update is a reviewed change, not something that happens on a reboot.
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+httpx==0.28.1

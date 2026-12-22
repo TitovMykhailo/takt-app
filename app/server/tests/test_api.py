@@ -1,0 +1,144 @@
+"""The API end to end in one process: accounts, isolation, sync with versions, AI limits, admin, erasure."""
+import json
+import os
+import tempfile
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from takt_server.config import Limits, Settings
+from takt_server.main import create_app
+
+
+@pytest.fixture()
+def env(tmp_path: Path):
+    ai = tmp_path / "ai.json"
+    s = Settings(data_dir=tmp_path, secret=b"x" * 32, admin_token="admin-test-token", ai_config=ai,
+                 backup_dir=tmp_path / "backups", limits=Limits(ai_per_minute=3, ai_per_day_user=5, ai_per_day_device=4))
+    with TestClient(create_app(s)) as c:
+        yield c, ai
+
+
+def device(c, name="iPhone"):
+    r = c.post("/api/v1/auth/device", json={"name": name, "platform": "ios"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def h(t):
+    return {"Authorization": "Bearer " + t["access_token"]}
+
+
+def test_health_and_config(env):
+    c, _ = env
+    assert c.get("/health").json()["ok"]
+    assert c.get("/ready").json()["ok"]
+    cfg = c.get("/api/v1/config").json()
+    assert cfg["ai"]["available"] is False and cfg["sync"]["available"]
+
+
+def test_auth_required_and_refresh_rotation(env):
+    c, _ = env
+    assert c.get("/api/v1/files").status_code == 401
+    assert c.get("/api/v1/files", headers={"Authorization": "Bearer t1.bad.token"}).status_code == 401
+    t = device(c)
+    assert c.get("/api/v1/files", headers=h(t)).status_code == 200
+    t2 = c.post("/api/v1/auth/refresh", json={"refresh_token": t["refresh_token"]}).json()
+    assert t2["device_id"] == t["device_id"] and t2["refresh_token"] != t["refresh_token"]
+    # Using the old refresh token again means it was copied: the device is signed out.
+    assert c.post("/api/v1/auth/refresh", json={"refresh_token": t["refresh_token"]}).status_code == 401
+    assert c.get("/api/v1/files", headers=h(t2)).status_code == 401
+
+
+def test_two_devices_one_account_by_password_and_by_code(env):
+    c, _ = env
+    a = device(c, "iPhone")
+    assert c.post("/api/v1/auth/register", json={"email": "Me@Example.com", "password": "correct horse"}, headers=h(a)).status_code == 200
+    assert c.post("/api/v1/auth/login", json={"email": "me@example.com", "password": "wrong pass!", "name": "Mac"}).status_code == 401
+    b = c.post("/api/v1/auth/login", json={"email": "me@example.com", "password": "correct horse", "name": "Mac", "platform": "macos"}).json()
+    assert b["user_id"] == a["user_id"] and b["device_id"] != a["device_id"]
+    code = c.post("/api/v1/auth/pair/start", headers=h(a)).json()["code"]
+    w = c.post("/api/v1/auth/pair/finish", json={"code": code, "name": "Windows", "platform": "windows"}).json()
+    assert w["user_id"] == a["user_id"]
+    assert c.post("/api/v1/auth/pair/finish", json={"code": code, "name": "x"}).status_code == 401  # one use
+    names = [d["name"] for d in c.get("/api/v1/devices", headers=h(a)).json()["devices"]]
+    assert names == ["iPhone", "Mac", "Windows"]
+
+
+def test_sync_versions_conflicts_and_wait(env):
+    c, _ = env
+    a = device(c, "iPhone")
+    code = c.post("/api/v1/auth/pair/start", headers=h(a)).json()["code"]
+    b = c.post("/api/v1/auth/pair/finish", json={"code": code, "name": "Mac"}).json()
+    assert c.put("/api/v1/files/calendar.json", content=b"{}", headers=h(a)).status_code == 428
+    r = c.put("/api/v1/files/calendar.json", content=b'{"v":1}', headers=h(a) | {"If-Match": "0"})
+    v1 = r.json()["version"]
+    # B sees A's file and its version.
+    lst = c.get("/api/v1/files", headers=h(b)).json()
+    assert lst["files"][0]["name"] == "calendar.json" and lst["files"][0]["version"] == v1
+    got = c.get("/api/v1/files/calendar.json", headers=h(b))
+    assert got.content == b'{"v":1}' and got.headers["etag"] == f'"{v1}"'
+    # A writes again; B's write over the old version is refused, not lost silently.
+    v2 = c.put("/api/v1/files/calendar.json", content=b'{"v":2}', headers=h(a) | {"If-Match": str(v1)}).json()["version"]
+    stale = c.put("/api/v1/files/calendar.json", content=b'{"v":"b"}', headers=h(b) | {"If-Match": str(v1)})
+    assert stale.status_code == 412 and stale.json()["version"] == v2
+    # Creating what exists is a conflict too (no duplicates).
+    assert c.put("/api/v1/files/calendar.json", content=b"x", headers=h(b) | {"If-Match": "0"}).status_code == 412
+    w = c.get("/api/v1/files/wait", params={"cursor": 0}, headers=h(b)).json()
+    assert w["changed"] and w["cursor"] == v2
+    assert c.delete("/api/v1/files/calendar.json", headers=h(b)).status_code == 200
+    assert c.get("/api/v1/files/calendar.json", headers=h(a)).status_code == 404
+    assert c.get("/api/v1/files", headers=h(a)).json()["cursor"] > v2
+
+
+def test_users_cannot_see_each_other(env):
+    c, _ = env
+    a, x = device(c, "A"), device(c, "X")
+    c.put("/api/v1/files/calendar.json", content=b"secret of A", headers=h(a) | {"If-Match": "0"})
+    assert c.get("/api/v1/files", headers=h(x)).json()["files"] == []
+    assert c.get("/api/v1/files/calendar.json", headers=h(x)).status_code == 404
+    # X writing the same name makes X's own file, A's stays.
+    c.put("/api/v1/files/calendar.json", content=b"X", headers=h(x) | {"If-Match": "0"})
+    assert c.get("/api/v1/files/calendar.json", headers=h(a)).content == b"secret of A"
+    assert c.delete(f"/api/v1/devices/{a['device_id']}", headers=h(x)).status_code == 404
+    assert c.get("/api/v1/files/..%2Fetc", headers=h(a)).status_code in (400, 404)
+
+
+def test_ai_off_then_mock_with_limits(env):
+    c, ai = env
+    t = device(c)
+    msg = {"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "завтра в 10 к врачу"}], "response_format": {"type": "json_object"}}
+    assert c.post("/api/v1/ai/chat", json=msg, headers=h(t)).status_code == 503
+    ai.write_text(json.dumps({"provider": "mock", "mock_latency_ms": 1}))
+    os.utime(ai, (1, 1))
+    assert c.get("/api/v1/config").json()["ai"] == {"available": True, "real": False, "label": "ИИ Такта"}
+    r = c.post("/api/v1/ai/chat", json=msg, headers=h(t))
+    assert r.status_code == 200
+    assert json.loads(r.json()["choices"][0]["message"]["content"])["action"] == "none"
+    codes = [c.post("/api/v1/ai/chat", json=msg, headers=h(t)).status_code for _ in range(4)]
+    assert codes[:2] == [200, 200] and codes[2] == 429  # 3 a minute
+    assert c.get("/api/v1/usage", headers=h(t)).json()["ai"]["today"] == 3
+    big = {"messages": [{"role": "user", "content": "x" * 16001}]}
+    assert c.post("/api/v1/ai/chat", json=big, headers=h(t)).status_code == 422
+
+
+def test_admin_hidden_and_erasure(env):
+    c, _ = env
+    assert c.get("/admin/metrics").status_code == 404
+    assert c.get("/admin/metrics", headers={"Authorization": "Bearer nope"}).status_code == 404
+    t = device(c)
+    c.put("/api/v1/files/calendar.json", content=b'{"events":[]}', headers=h(t) | {"If-Match": "0"})
+    m = c.get("/admin/metrics", headers={"Authorization": "Bearer admin-test-token"}).json()
+    assert m["users"]["total"] == 1 and m["requests"]["total"] > 0
+    ex = c.get("/api/v1/account/export", headers=h(t)).json()
+    assert ex["files"][0]["body"] == '{"events":[]}'
+    assert c.delete("/api/v1/account", headers=h(t)).status_code == 200
+    assert c.get("/api/v1/files", headers=h(t)).status_code == 401
+    assert c.get("/admin/metrics", headers={"Authorization": "Bearer admin-test-token"}).json()["users"]["total"] == 0
+
+
+def test_brute_force_is_slowed(env):
+    c, _ = env
+    codes = [c.post("/api/v1/auth/login", json={"email": "a@b.cd", "password": "12345678", "name": "x"}).status_code for _ in range(12)]
+    assert 429 in codes

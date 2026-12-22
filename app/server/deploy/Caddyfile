@@ -1,0 +1,23 @@
+# HTTPS with a free Let's Encrypt certificate, renewed by Caddy. Only 80 and 443 face the internet;
+# the API listens on 127.0.0.1:8080. No access log: paths and addresses of people are not written down.
+{
+	admin off
+}
+
+{$TAKT_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 6MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	reverse_proxy 127.0.0.1:8080 {
+		transport http {
+			read_timeout 60s
+		}
+	}
+}

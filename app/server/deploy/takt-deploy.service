@@ -1,0 +1,6 @@
+[Unit]
+Description=Takt: deploy the release named in the deploy branch, if it changed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/takt/pull-deploy.sh
