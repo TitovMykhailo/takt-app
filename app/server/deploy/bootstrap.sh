@@ -80,6 +80,7 @@ for u in takt.service takt-backup.service takt-backup.timer takt-deploy.service 
   install -m 644 "$tmp/app/server/deploy/$u" /etc/systemd/system/
 done
 sed "s/{\$TAKT_DOMAIN}/$DOMAIN/" "$tmp/app/server/deploy/Caddyfile" > /etc/caddy/Caddyfile
+echo "$DOMAIN" > /etc/takt/domain
 rm -rf "$tmp"
 systemctl daemon-reload
 systemctl enable -q takt

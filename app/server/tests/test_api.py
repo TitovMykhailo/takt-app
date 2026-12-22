@@ -14,7 +14,7 @@ from takt_server.main import create_app
 @pytest.fixture()
 def env(tmp_path: Path):
     ai = tmp_path / "ai.json"
-    s = Settings(data_dir=tmp_path, secret=b"x" * 32, admin_token="admin-test-token", ai_config=ai,
+    s = Settings(data_dir=tmp_path, secret=b"x" * 32, admin_token="admin-test-token-0123456789abcdef0123", ai_config=ai,
                  backup_dir=tmp_path / "backups", limits=Limits(ai_per_minute=3, ai_per_day_user=5, ai_per_day_device=4))
     with TestClient(create_app(s)) as c:
         yield c, ai
@@ -131,13 +131,13 @@ def test_admin_hidden_and_erasure(env):
     assert c.get("/admin/metrics", headers={"Authorization": "Bearer nope"}).status_code == 404
     t = device(c)
     c.put("/api/v1/files/calendar.json", content=b'{"events":[]}', headers=h(t) | {"If-Match": "0"})
-    m = c.get("/admin/metrics", headers={"Authorization": "Bearer admin-test-token"}).json()
+    m = c.get("/admin/metrics", headers={"Authorization": "Bearer admin-test-token-0123456789abcdef0123"}).json()
     assert m["users"]["total"] == 1 and m["requests"]["total"] > 0
     ex = c.get("/api/v1/account/export", headers=h(t)).json()
     assert ex["files"][0]["body"] == '{"events":[]}'
     assert c.delete("/api/v1/account", headers=h(t)).status_code == 200
     assert c.get("/api/v1/files", headers=h(t)).status_code == 401
-    assert c.get("/admin/metrics", headers={"Authorization": "Bearer admin-test-token"}).json()["users"]["total"] == 0
+    assert c.get("/admin/metrics", headers={"Authorization": "Bearer admin-test-token-0123456789abcdef0123"}).json()["users"]["total"] == 0
 
 
 def test_brute_force_is_slowed(env):
@@ -145,13 +145,55 @@ def test_brute_force_is_slowed(env):
     codes = [c.post("/api/v1/auth/login", json={"email": "a@b.cd", "password": "12345678", "name": "x"}).status_code for _ in range(12)]
     assert 429 in codes
     # The administrator's load test is not one attacker; every account check still applies.
-    t = c.post("/api/v1/auth/device", json={"name": "load"}, headers={"X-Admin-Token": "admin-test-token"})
+    t = c.post("/api/v1/auth/device", json={"name": "load"}, headers={"X-Admin-Token": "admin-test-token-0123456789abcdef0123"})
     assert t.status_code == 200
-    assert c.get("/admin/metrics", headers={"X-Admin-Token": "admin-test-token"}).status_code == 200
-    assert c.get("/api/v1/files", headers={"X-Admin-Token": "admin-test-token"}).status_code == 401
+    assert c.get("/admin/metrics", headers={"X-Admin-Token": "admin-test-token-0123456789abcdef0123"}).status_code == 200
+    assert c.get("/api/v1/files", headers={"X-Admin-Token": "admin-test-token-0123456789abcdef0123"}).status_code == 401
     # The model is switched by the administrator, without an app update; the key never passes through here.
-    adm = {"X-Admin-Token": "admin-test-token"}
+    adm = {"X-Admin-Token": "admin-test-token-0123456789abcdef0123"}
     assert c.put("/admin/ai", json={"provider": "mock", "mock_latency_ms": 1}, headers=adm).json()["available"]
     assert c.get("/api/v1/config").json()["ai"]["available"]
     assert c.put("/admin/ai", json={"provider": "mock", "key_env": "PATH"}, headers=adm).status_code == 422
     assert c.put("/admin/ai", json={"provider": "none"}).status_code == 404
+
+
+def test_admin_token_rotation_and_backup_download(env):
+    import hashlib
+    c, _ = env
+    old = {"X-Admin-Token": "admin-test-token-0123456789abcdef0123"}
+    new_token = "n" * 48
+    # A token too short or a wrong hash is refused; the admin part never shows itself to others.
+    assert c.put("/admin/token", json={"sha256": "zz"}, headers=old).status_code == 422
+    assert c.put("/admin/token", json={"sha256": "0" * 64}).status_code == 404
+    assert c.put("/admin/token", json={"sha256": hashlib.sha256(new_token.encode()).hexdigest()}, headers=old).json()["ok"]
+    # The old token, the one in the environment file, no longer works; the new one does.
+    assert c.get("/admin/metrics", headers=old).status_code == 404
+    assert c.get("/admin/metrics", headers={"X-Admin-Token": new_token}).status_code == 200
+    assert c.get("/admin/metrics", headers={"Authorization": "Bearer " + new_token}).status_code == 200
+    # Only the hash is on disk.
+    assert new_token not in (c.app.state.settings.data_dir / "admin.json").read_text()
+    # The newest encrypted backup can be taken off the machine, with its checksum.
+    bdir = c.app.state.settings.backup_dir
+    assert c.get("/admin/backup/latest", headers={"X-Admin-Token": new_token}).status_code == 404
+    bdir.mkdir(parents=True, exist_ok=True)
+    (bdir / "takt-20260101T000000Z.db.gz.enc").write_bytes(b"old")
+    (bdir / "takt-20260102T000000Z.db.gz.enc").write_bytes(b"newest")
+    r = c.get("/admin/backup/latest", headers={"X-Admin-Token": new_token})
+    assert r.content == b"newest" and r.headers["x-sha256"] == hashlib.sha256(b"newest").hexdigest()
+    assert c.get("/admin/backup/latest").status_code == 404
+
+
+def test_only_direct_local_processes_are_trusted():
+    from starlette.requests import Request
+    from takt_server.main import is_local
+
+    def req(host, headers=()):
+        return Request({"type": "http", "client": (host, 1234), "headers": [(k.encode(), v.encode()) for k, v in headers]})
+
+    assert is_local(req("127.0.0.1"))
+    assert is_local(req("::1"))
+    # Everything that came through Caddy carries X-Forwarded-For: a person on the internet is never "local".
+    assert not is_local(req("127.0.0.1", [("x-forwarded-for", "203.0.113.5")]))
+    assert not is_local(req("127.0.0.1", [("x-forwarded-proto", "https")]))
+    assert not is_local(req("203.0.113.5"))
+    assert not is_local(req("testclient"))

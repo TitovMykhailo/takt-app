@@ -16,6 +16,9 @@ sqlite3 "$DB" ".backup '$tmp/takt.db'"
 out="$DIR/takt-$stamp.db.gz.enc"
 gzip -9 -c "$tmp/takt.db" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$KEY" -out "$out.part"
 mv "$out.part" "$out"
+# The service may hand the encrypted file to the administrator (/admin/backup/latest), never the key.
+chgrp takt "$out" 2>/dev/null && chmod 640 "$out" || true
+chgrp takt "$DIR" 2>/dev/null && chmod 750 "$DIR" || true
 sha256sum "$out" | awk '{print $1}' > "$out.sha256"
 # Old ones go; the newest 3 always stay, whatever their age.
 ls -1t "$DIR"/takt-*.db.gz.enc | tail -n +4 | while read -r f; do

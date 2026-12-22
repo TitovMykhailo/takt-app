@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -12,7 +13,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
@@ -95,6 +96,17 @@ def client_ip(request: Request) -> str:
     return peer
 
 
+def is_local(request: Request) -> bool:
+    """A process on the server itself, talking to the app directly and not through Caddy (which always adds
+    X-Forwarded-For): the administrator's own tests on the machine. Nobody from outside can look like this."""
+    peer = request.client.host if request.client else ""
+    try:
+        loop = ipaddress.ip_address(peer).is_loopback
+    except ValueError:
+        return False
+    return loop and "x-forwarded-for" not in request.headers and "x-forwarded-proto" not in request.headers
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     s = settings or load()
     db = Db(s.db_path)
@@ -124,7 +136,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ip = client_ip(request)
         # The administrator's own load tests come from one address; with the admin token they skip the per-address
         # limit (every user check still applies). Without it, one address is one client.
-        trusted = is_admin(request.headers.get("x-admin-token"))
+        trusted = is_admin(request.headers.get("x-admin-token")) or is_local(request)
         request.state.trusted = trusted
         if not trusted and not general.allow(ip):
             return JSONResponse({"error": "rate_limited", "message": "Слишком много запросов."}, status_code=429, headers={"Retry-After": "5"})
@@ -141,8 +153,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
+    admin_file = s.data_dir / "admin.json"
+
+    def admin_hashes() -> list[str]:
+        """Once a token was set over HTTPS only its SHA-256 is kept (admin.json) and the one in the environment
+        file stops working; before that, the environment's token is the only one."""
+        try:
+            return [h for h in json.loads(admin_file.read_text()).get("sha256", []) if isinstance(h, str) and len(h) == 64]
+        except (OSError, ValueError, AttributeError):
+            return [hashlib.sha256(s.admin_token.encode()).hexdigest()] if s.admin_token else []
+
     def is_admin(token: str | None) -> bool:
-        return bool(s.admin_token and token and hmac.compare_digest(token.strip(), s.admin_token))
+        if not token or len(token.strip()) < 32:
+            return False
+        got = hashlib.sha256(token.strip().encode()).hexdigest()
+        return any(hmac.compare_digest(got, h) for h in admin_hashes())
 
     def user(authorization: str | None = Header(None)) -> tuple[str, str]:
         if not authorization or not authorization.startswith("Bearer "):
@@ -152,8 +177,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(401, "Вход устарел.")
         return got
 
-    def admin(authorization: str | None = Header(None), x_admin_token: str | None = Header(None)) -> None:
-        if not (is_admin(x_admin_token) or is_admin((authorization or "").removeprefix("Bearer "))):
+    def admin(request: Request, authorization: str | None = Header(None), x_admin_token: str | None = Header(None)) -> None:
+        if not (is_local(request) or is_admin(x_admin_token) or is_admin((authorization or "").removeprefix("Bearer "))):
             raise HTTPException(404)  # the admin part does not show itself
 
     # ---------- health ----------
@@ -443,6 +468,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                    "caps_usd": {"day": s.limits.ai_spend_per_day, "month": s.limits.ai_spend_per_month}},
             "last_backup": backup,
         }
+
+    @app.put("/admin/token", dependencies=[Depends(admin)])
+    def admin_token(body: dict):
+        """Replaces every admin token by one whose SHA-256 is given: the token itself never reaches the server,
+        its logs or this reply."""
+        h = str(body.get("sha256", "")).lower()
+        if len(h) != 64 or any(ch not in "0123456789abcdef" for ch in h):
+            raise HTTPException(422, "sha256 of the new token, 64 hex characters.")
+        tmp = admin_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"sha256": [h], "set": int(time.time())}))
+        tmp.chmod(0o600)
+        tmp.replace(admin_file)
+        return {"ok": True}
+
+    @app.get("/admin/backup/latest", dependencies=[Depends(admin)])
+    def admin_backup():
+        """The newest encrypted backup, to keep a copy off this machine (it opens only with backup.key, which
+        the server never sends)."""
+        files = sorted(s.backup_dir.glob("takt-*.db.gz.enc"))
+        if not files:
+            raise HTTPException(404, "Нет резервных копий.")
+        f = files[-1]
+        return FileResponse(f, media_type="application/octet-stream", filename=f.name,
+                            headers={"X-Sha256": hashlib.sha256(f.read_bytes()).hexdigest()})
 
     @app.get("/admin/ai", dependencies=[Depends(admin)])
     def admin_ai_get():

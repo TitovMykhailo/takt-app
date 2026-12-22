@@ -26,8 +26,13 @@ if [ ! -x "$REL/venv/bin/python" ]; then
   git -C "$ROOT/repo" archive "$REF" app/server | tar -x -C "$REL.tmp"
   # The venv records its own path, so it is made where it will live; a failed build leaves no half release.
   mv "$REL.tmp" "$REL"
-  python3 -m venv "$REL/venv" && "$REL/venv/bin/pip" install --quiet --no-cache-dir --disable-pip-version-check -r "$REL/app/server/requirements.txt" \
+  python3 -m venv "$REL/venv" && "$REL/venv/bin/pip" install --quiet --no-cache-dir --disable-pip-version-check --require-hashes -r "$REL/app/server/requirements.lock" \
     || { rm -rf "$REL"; status failed "build"; exit 1; }
+fi
+# The web app, built and checked before it was promoted, lives next to DEPLOY_REF in the deploy branch.
+if git -C "$ROOT/repo" fetch --quiet origin deploy 2>/dev/null && git -C "$ROOT/repo" cat-file -e FETCH_HEAD:web 2>/dev/null; then
+  rm -rf "$REL/web.tmp" && mkdir -p "$REL/web.tmp"
+  git -C "$ROOT/repo" archive FETCH_HEAD web | tar -x -C "$REL/web.tmp" && rm -rf "$REL/web" && mv "$REL/web.tmp/web" "$REL/web" && rm -rf "$REL/web.tmp"
 fi
 
 log "smoke test on a spare port with an empty database"
@@ -52,6 +57,8 @@ PREV=$(readlink -f "$ROOT/current" 2>/dev/null || true)
 if [ -n "$PREV" ] && [ -f /var/lib/takt/takt.db ]; then
   log "backup before switching"
   /usr/local/lib/takt/backup.sh || { status failed "backup"; log "backup failed; not switching"; exit 1; }
+  # A backup that does not open is no backup: open it in a throwaway copy before switching.
+  /usr/local/lib/takt/restore-test.sh || { status failed "restore test"; log "the backup does not restore; not switching"; exit 1; }
 fi
 ln -sfn "$REL" "$ROOT/current.new" && mv -T "$ROOT/current.new" "$ROOT/current"
 systemctl restart takt
@@ -69,6 +76,24 @@ fi
 # The scripts that timers run are copied out of the release, so a running script is never replaced under itself.
 install -d /usr/local/lib/takt
 install -m 755 "$REL"/app/server/deploy/*.sh /usr/local/lib/takt/
+# Units and the HTTPS front follow the release; Caddy is reloaded only with a configuration it accepts.
+changed=0
+for u in takt.service takt-backup.service takt-backup.timer takt-deploy.service takt-deploy.timer; do
+  if ! cmp -s "$REL/app/server/deploy/$u" "/etc/systemd/system/$u"; then install -m 644 "$REL/app/server/deploy/$u" /etc/systemd/system/; changed=1; fi
+done
+[ "$changed" = 1 ] && systemctl daemon-reload
+DOMAIN=$(cat /etc/takt/domain 2>/dev/null || awk '/^[a-z0-9.-]+\.[a-z]+ *\{/{print $1; exit}' /etc/caddy/Caddyfile)
+if [ -n "$DOMAIN" ]; then
+  echo "$DOMAIN" > /etc/takt/domain
+  sed "s/{\$TAKT_DOMAIN}/$DOMAIN/" "$REL/app/server/deploy/Caddyfile" > /etc/caddy/Caddyfile.new
+  if ! cmp -s /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile; then
+    if caddy validate --config /etc/caddy/Caddyfile.new --adapter caddyfile >/dev/null 2>&1; then
+      cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.prev; mv /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile; systemctl reload caddy || systemctl restart caddy
+    else
+      log "new Caddyfile rejected by caddy validate; keeping the old one"; rm -f /etc/caddy/Caddyfile.new
+    fi
+  else rm -f /etc/caddy/Caddyfile.new; fi
+fi
 echo "$REF" > /var/lib/takt/deployed_ref
 status deployed
 # Keep the last 3 releases for rollback.
