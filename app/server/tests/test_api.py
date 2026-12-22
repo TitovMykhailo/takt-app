@@ -144,3 +144,14 @@ def test_brute_force_is_slowed(env):
     c, _ = env
     codes = [c.post("/api/v1/auth/login", json={"email": "a@b.cd", "password": "12345678", "name": "x"}).status_code for _ in range(12)]
     assert 429 in codes
+    # The administrator's load test is not one attacker; every account check still applies.
+    t = c.post("/api/v1/auth/device", json={"name": "load"}, headers={"X-Admin-Token": "admin-test-token"})
+    assert t.status_code == 200
+    assert c.get("/admin/metrics", headers={"X-Admin-Token": "admin-test-token"}).status_code == 200
+    assert c.get("/api/v1/files", headers={"X-Admin-Token": "admin-test-token"}).status_code == 401
+    # The model is switched by the administrator, without an app update; the key never passes through here.
+    adm = {"X-Admin-Token": "admin-test-token"}
+    assert c.put("/admin/ai", json={"provider": "mock", "mock_latency_ms": 1}, headers=adm).json()["available"]
+    assert c.get("/api/v1/config").json()["ai"]["available"]
+    assert c.put("/admin/ai", json={"provider": "mock", "key_env": "PATH"}, headers=adm).status_code == 422
+    assert c.put("/admin/ai", json={"provider": "none"}).status_code == 404

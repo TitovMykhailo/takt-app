@@ -122,7 +122,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def guard(request: Request, call_next):
         t0 = time.perf_counter()
         ip = client_ip(request)
-        if not general.allow(ip):
+        # The administrator's own load tests come from one address; with the admin token they skip the per-address
+        # limit (every user check still applies). Without it, one address is one client.
+        trusted = is_admin(request.headers.get("x-admin-token"))
+        request.state.trusted = trusted
+        if not trusted and not general.allow(ip):
             return JSONResponse({"error": "rate_limited", "message": "Слишком много запросов."}, status_code=429, headers={"Retry-After": "5"})
         cl = request.headers.get("content-length")
         if cl and (not cl.isdigit() or int(cl) > MAX_BODY):
@@ -137,6 +141,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
+    def is_admin(token: str | None) -> bool:
+        return bool(s.admin_token and token and hmac.compare_digest(token.strip(), s.admin_token))
+
     def user(authorization: str | None = Header(None)) -> tuple[str, str]:
         if not authorization or not authorization.startswith("Bearer "):
             raise HTTPException(401, "Нужен вход.")
@@ -145,16 +152,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(401, "Вход устарел.")
         return got
 
-    def admin(authorization: str | None = Header(None)) -> None:
-        tok = s.admin_token
-        if not tok or not authorization or not hmac.compare_digest(authorization.removeprefix("Bearer ").strip(), tok):
+    def admin(authorization: str | None = Header(None), x_admin_token: str | None = Header(None)) -> None:
+        if not (is_admin(x_admin_token) or is_admin((authorization or "").removeprefix("Bearer "))):
             raise HTTPException(404)  # the admin part does not show itself
 
     # ---------- health ----------
 
+    release = (s.data_dir / "deployed_ref")
+
     @app.get("/health")
     def health():
-        return {"ok": True, "version": __version__}
+        # The release is a public commit of the mirror: saying which one runs helps checking a deploy from outside.
+        try:
+            ref = release.read_text().strip()[:12]
+        except OSError:
+            ref = None
+        return {"ok": True, "version": __version__, "release": ref}
 
     @app.get("/ready")
     def ready():
@@ -180,7 +193,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ---------- accounts ----------
 
     def login_gate(request: Request):
-        if not logins.allow(client_ip(request)):
+        if not getattr(request.state, "trusted", False) and not logins.allow(client_ip(request)):
             raise HTTPException(429, "Слишком много попыток. Подожди немного.")
 
     @app.post("/api/v1/auth/device", dependencies=[Depends(login_gate)])
@@ -430,6 +443,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                    "caps_usd": {"day": s.limits.ai_spend_per_day, "month": s.limits.ai_spend_per_month}},
             "last_backup": backup,
         }
+
+    @app.get("/admin/ai", dependencies=[Depends(admin)])
+    def admin_ai_get():
+        c = ai_cfg.get()
+        return {k: getattr(c, k) for k in ("provider", "url", "model", "label", "price_in", "price_out", "timeout_s", "mock_latency_ms")} | {"key_set": bool(c.key), "available": c.available}
+
+    @app.put("/admin/ai", dependencies=[Depends(admin)])
+    def admin_ai_put(body: dict):
+        """Switches provider or model without an app update. The key itself stays in the server's environment file."""
+        allowed = {"provider", "url", "model", "label", "price_in", "price_out", "timeout_s", "mock_latency_ms"}
+        if not set(body) <= allowed or body.get("provider", "none") not in ("none", "openai", "azure", "compatible", "mock"):
+            raise HTTPException(422, "Неизвестные поля или провайдер.")
+        if body.get("url") and not str(body["url"]).startswith("https://"):
+            raise HTTPException(422, "Только https://.")
+        tmp = s.ai_config.with_suffix(".tmp")
+        tmp.write_text(json.dumps(body, ensure_ascii=False, indent=1))
+        tmp.replace(s.ai_config)
+        return admin_ai_get()
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Request, e: HTTPException):
