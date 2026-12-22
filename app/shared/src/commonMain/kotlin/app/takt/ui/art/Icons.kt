@@ -54,6 +54,8 @@ enum class TaktIcon(val d: String, val solid: Boolean = false) {
     Download("M12 3v12l-5-5m5 5 5-5M4 16v5h16v-5"),
     Upload("M12 15V3L7 8m5-5 5 5M4 16v5h16v-5"),
     Lock("M6 10h12v10H6zM8 10V7a4 4 0 0 1 8 0v3"),
+    /** A cloud: Takt Cloud, the calendar on every device. */
+    Cloud("M7 19a4 4 0 0 1-.7-7.94A6 6 0 0 1 17.7 9.5 4.75 4.75 0 0 1 17 19z"),
     Trash("M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"),
     Time("M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2"),
     People("M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.3a4 4 0 0 1 0 7.4M22 21a7 7 0 0 0-4.5-6.5"),

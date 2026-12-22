@@ -380,6 +380,8 @@ fun MainViewController(
         sound = IosSound,
         reminders = IosReminders,
         secrets = IosSecrets(security),
+        deviceName = platform.UIKit.UIDevice.currentDevice.model, // «iPhone» / «iPad»: the person's own device name needs a special permission
+        platformId = "ios",
         systemCalendar = IosCalendar(calendar),
         store = IosStore(store),
         meeting = IosMeeting(meeting),

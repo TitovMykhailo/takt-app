@@ -76,8 +76,8 @@ class CalendarRepository(
      * start, so «Отменить» within a session always finds its files.
      */
     private suspend fun sweepBlobs(data: CalendarData) {
-        // The last state agreed with iCloud is kept as a blob of its own.
-        val used = app.takt.logic.CloudMerge.blobs(data) + BASE_BLOB + app.takt.ui.screens.PlanDraft.BLOB
+        // The last state agreed with iCloud and with the Takt server are kept as blobs of their own.
+        val used = app.takt.logic.CloudMerge.blobs(data) + BASE_BLOB + SERVER_BASE_BLOB + app.takt.ui.screens.PlanDraft.BLOB
         runCatching { storage.blobs.ids().filter { it !in used }.forEach { storage.blobs.delete(it) } }
     }
 
@@ -112,5 +112,6 @@ class CalendarRepository(
     companion object {
         /** The calendar as it was after the last iCloud sync (see CloudSync). */
         const val BASE_BLOB = "cloud-base"
+        const val SERVER_BASE_BLOB = "server-base"
     }
 }

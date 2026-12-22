@@ -493,6 +493,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(f, media_type="application/octet-stream", filename=f.name,
                             headers={"X-Sha256": hashlib.sha256(f.read_bytes()).hexdigest()})
 
+    @app.get("/admin/users", dependencies=[Depends(admin)])
+    def admin_users():
+        """Accounts without their content: when they were made and seen, their devices, how much they store.
+        For erasure requests and cleaning up test accounts; tasks are never shown here."""
+        out = []
+        for u in db.q("SELECT id, created, last_seen, email IS NOT NULL AS has_email FROM users ORDER BY created"):
+            devs = db.q("SELECT name, platform, revoked FROM devices WHERE user_id = ?", (u["id"],))
+            f = db.one("SELECT COUNT(*) n, COALESCE(SUM(size),0) b FROM files WHERE user_id = ?", (u["id"],))
+            out.append({"id": u["id"], "created": u["created"], "last_seen": u["last_seen"], "has_email": bool(u["has_email"]),
+                        "devices": [{"name": d["name"], "platform": d["platform"], "active": not d["revoked"]} for d in devs],
+                        "files": f["n"], "bytes": f["b"]})
+        return {"users": out}
+
+    @app.delete("/admin/users/{user_id}", dependencies=[Depends(admin)])
+    def admin_user_delete(user_id: str):
+        """Erases an account and everything of it (the same as the person's own «delete account»)."""
+        with db.tx() as c:
+            n = c.execute("DELETE FROM users WHERE id = ?", (user_id,)).rowcount
+            c.execute("DELETE FROM usage WHERE user_id = ?", (user_id,))
+        if not n:
+            raise HTTPException(404)
+        return {"ok": True}
+
     @app.get("/admin/ai", dependencies=[Depends(admin)])
     def admin_ai_get():
         c = ai_cfg.get()

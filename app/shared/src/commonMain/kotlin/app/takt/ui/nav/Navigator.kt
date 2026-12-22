@@ -42,6 +42,7 @@ sealed interface Route {
     data object Transfer : Route { override val key = "transfer" }
     data object Theme : Route { override val key = "theme" }
     data object Ai : Route { override val key = "ai" }
+    data object Cloud : Route { override val key = "cloud" }
     data object Alerts : Route { override val key = "alerts" }
     data object Page : Route { override val key = "page" }
     data object Connect : Route { override val key = "connect" }

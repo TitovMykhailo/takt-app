@@ -201,7 +201,35 @@ class AppModel(
     var recPaused by mutableStateOf(false)
     private var syncTicks = 0
     private val syncLock = kotlinx.coroutines.sync.Mutex()
-    private val cloudSync = services.cloud?.let { app.takt.logic.CloudSync(repo, it, ::newId) }
+    private val cloudSync = services.cloud?.let { app.takt.logic.CloudSync(repo, it, newId = ::newId) }
+
+    // ---------- Takt Cloud: the account on the Takt server ----------
+    /** Null only where the platform has no secure place for the session (then sync is not offered). */
+    val server: app.takt.logic.server.ServerSession? = services.secrets?.let { app.takt.logic.server.ServerSession(services.httpCall, it, { clock.now().epochSeconds }) }
+    private val serverDrive = server?.let { app.takt.logic.server.ServerDrive(it, scope) }
+    private val serverSync = serverDrive?.let { app.takt.logic.CloudSync(repo, it, app.takt.data.CalendarRepository.SERVER_BASE_BLOB, ::newId) }
+    var serverOn by mutableStateOf(server?.signedIn == true)
+        private set
+    var serverConfig by mutableStateOf<app.takt.logic.server.ServerConfig?>(null)
+        private set
+    var serverState by mutableStateOf<app.takt.logic.CloudSync.Outcome?>(null)
+        private set
+    var serverAt by mutableStateOf<kotlin.time.Instant?>(null)
+        private set
+    var serverSyncing by mutableStateOf(false)
+        private set
+    /** The calendar as it was after the last round with the server: anything else is still waiting to be sent. */
+    private var serverSynced: app.takt.domain.model.CalendarData? = null
+    var serverBusy by mutableStateOf(false)
+        private set
+    var serverError by mutableStateOf<String?>(null)
+    var serverDevices by mutableStateOf<List<app.takt.logic.server.ServerDevice>>(emptyList())
+        private set
+    var pairCode by mutableStateOf<String?>(null)
+        private set
+    val serverModel: app.takt.logic.server.ServerModel? = server?.let { s ->
+        app.takt.logic.server.ServerModel(s, services.http, { serverConfig }, { cal.settings.serverAi })
+    }
     /** How the last iCloud round went, for the profile; null before the first one. */
     var cloudState by mutableStateOf<app.takt.logic.CloudSync.Outcome?>(null)
         private set
@@ -267,11 +295,164 @@ class AppModel(
             }
         }
         services.lock?.onLeave { if (cal.settings.lockApp && services.lock.available()) { locked = true; stopListening() } }
+        startServerSync()
+    }
+
+    /** The Takt server: a round shortly after any change here, at once when another device wrote, and again and
+     *  again while the network is gone (the changes wait on the device, nothing is lost). */
+    private fun startServerSync() {
+        val s = server ?: return
+        val drive = serverDrive ?: return
+        s.onChange {
+            val was = serverOn
+            serverOn = s.signedIn
+            if (!s.signedIn) {
+                drive.reset(); serverState = null; serverAt = null; serverSynced = null; serverDevices = emptyList(); pairCode = null
+                if (was) scope.launch { runCatching { repo.blobs.delete(app.takt.data.CalendarRepository.SERVER_BASE_BLOB) } }
+            }
+        }
+        drive.listenChanges { scope.launch { syncServer() } }
+        scope.launch { refreshServerConfig() }
+        scope.launch {
+            repo.data.map { app.takt.logic.CloudMerge.shared(it) }.distinctUntilChanged().collectLatest {
+                if (!s.signedIn || repo.state.value != app.takt.data.LoadState.Ready) return@collectLatest
+                kotlinx.coroutines.delay(2500)
+                syncServer()
+            }
+        }
+        scope.launch {
+            var pause = 15_000L
+            while (true) {
+                kotlinx.coroutines.delay(pause)
+                if (!s.signedIn) { pause = 30_000; continue }
+                val failed = serverState !is app.takt.logic.CloudSync.Outcome.Done
+                if (failed || serverPending()) {
+                    syncServer()
+                    pause = if (serverState is app.takt.logic.CloudSync.Outcome.Done) 15_000 else (pause * 2).coerceAtMost(300_000)
+                } else pause = 60_000
+            }
+        }
+    }
+
+    /** One round with the Takt server. Quiet: the profile shows how it went. */
+    suspend fun syncServer() {
+        val sync = serverSync ?: return
+        if (server?.signedIn != true || repo.state.value != app.takt.data.LoadState.Ready) return
+        serverSyncing = true
+        try {
+            val outcome = sync.run()
+            serverState = outcome
+            if (outcome is app.takt.logic.CloudSync.Outcome.Done) {
+                serverAt = clock.now()
+                serverSynced = app.takt.logic.CloudMerge.shared(repo.data.value)
+            }
+        } finally {
+            serverSyncing = false
+        }
+    }
+
+    /** Something changed here since the last round with the server (waiting for the network). */
+    fun serverPending(): Boolean = serverOn && serverSynced?.let { it != app.takt.logic.CloudMerge.shared(cal) } ?: true
+
+    suspend fun refreshServerConfig() {
+        serverConfig = runCatching { server?.config() }.getOrNull() ?: serverConfig
+    }
+
+    /** One line for the profile row. */
+    fun serverSummary(): String = when {
+        !serverOn -> tr("Выключена: всё только на этом устройстве")
+        serverSyncing && serverAt == null -> tr("Синхронизирую…")
+        serverState is app.takt.logic.CloudSync.Outcome.Failed || serverState is app.takt.logic.CloudSync.Outcome.Unavailable ->
+            if (serverPending()) tr("Нет связи — изменения сохранены здесь и уйдут сами") else tr("Нет связи с сервером — попробую позже")
+        serverPending() && serverAt != null -> tr("Отправляю изменения…")
+        else -> serverAt?.let { tr("Обновлено в {0}", Ru.time(it.toLocalDateTime(clock.timeZone()).let { t -> t.hour * 60 + t.minute })) } ?: tr("Включена")
+    }
+
+    private fun serverAction(block: suspend () -> Unit) {
+        if (serverBusy) return
+        serverBusy = true
+        serverError = null
+        scope.launch {
+            try {
+                block()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                serverError = (e as? app.takt.logic.server.ServerError)?.message ?: tr("Не получилось. Попробуй ещё раз.")
+            } finally {
+                serverBusy = false
+            }
+        }
+    }
+
+    /** «Включить»: a new account with this device; the calendar already here is sent as it is (nothing deleted). */
+    fun enableServer() = serverAction {
+        server!!.createAccount(services.deviceName, services.platformId)
+        afterSignIn()
+    }
+
+    /** Joins the account of another device by its code; both calendars are joined, nothing deleted. */
+    fun joinServer(code: String) = serverAction {
+        server!!.join(code, services.deviceName, services.platformId)
+        afterSignIn()
+    }
+
+    fun loginServer(email: String, password: String) = serverAction {
+        server!!.login(email, password, services.deviceName, services.platformId)
+        afterSignIn()
+    }
+
+    fun setServerLogin(email: String, password: String) = serverAction {
+        server!!.setLogin(email, password)
+        toast.show(tr("Теперь войти можно и по почте."))
+    }
+
+    private suspend fun afterSignIn() {
+        // A first round with no common past: both sides are joined and nothing is deleted.
+        runCatching { repo.blobs.delete(app.takt.data.CalendarRepository.SERVER_BASE_BLOB) }
+        serverDrive?.reset()
+        serverOn = true
+        refreshServerConfig()
+        syncServer()
+        loadServerDevices()
+    }
+
+    fun showPairCode() = serverAction { pairCode = server!!.pairCode() }
+
+    fun loadServerDevices() = scope.launch {
+        serverDevices = runCatching { server?.devices() }.getOrNull() ?: serverDevices
+    }
+
+    fun removeServerDevice(id: String) = serverAction {
+        server!!.removeDevice(id)
+        serverDevices = serverDevices.filter { it.id != id }
+    }
+
+    /** Signs this device out; its calendar stays here. Sends what is waiting first, if the network is there. */
+    fun signOutServer() = serverAction {
+        if (serverPending()) runCatching { syncServer() }
+        server!!.signOut()
+        toast.show(tr("Синхронизация выключена. Календарь остался на устройстве."))
+    }
+
+    /** Deletes the account and all its data on the server; every device keeps its own calendar. */
+    fun deleteServerAccount() = serverAction {
+        server!!.deleteAccount()
+        toast.show(tr("Аккаунт и данные на сервере удалены. Календарь остался на устройстве."))
+    }
+
+    fun setServerAi(on: Boolean) {
+        scope.launch {
+            repo.update { it.copy(settings = it.settings.copy(serverAi = on)) }
+            if (on) refreshServerConfig()
+        }
     }
 
     /** One round with iCloud; quiet: the profile shows how it went. */
     suspend fun syncCloud() {
         val sync = cloudSync ?: return
+        // With the Takt server on, the calendar goes there; two clouds at once could pass deletions in circles.
+        if (serverOn) return
         if (!cal.settings.icloud || repo.state.value != app.takt.data.LoadState.Ready) return
         val outcome = sync.run()
         cloudState = outcome
@@ -2079,9 +2260,10 @@ class AppModel(
     /** Layer 1 (rules) always; layer 2 (on-device model) when the rules are unsure and the person allows it. */
     val interpreter = app.takt.logic.LayeredInterpreter(
         services.interpreter,
-        { listOfNotNull(services.localModel, phoneModel, app.takt.logic.CloudModel(cloud(), services.http)) },
+        { listOfNotNull(services.localModel, phoneModel, serverModel, app.takt.logic.CloudModel(cloud(), services.http)) },
         { cal.settings.smartParsing },
-        always = { model -> model.onDevice || cloud().everyPhrase },
+        // The AI of Takt is asked only when the rules are unsure: fewer requests, less cost, fewer phrases leave.
+        always = { model -> model.onDevice || (model is app.takt.logic.CloudModel && cloud().everyPhrase) },
     )
     /** True while the phrase is being parsed (the model can take a few seconds). */
     var thinking by mutableStateOf(false)

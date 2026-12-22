@@ -527,6 +527,14 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
         ))
         SectionTitle(tr("Настройки"))
         ListGroup(rows = listOfNotNull(
+            if (m.server != null) {
+                {
+                    NavRow(
+                        TaktIcon.Cloud, Palette.fill(EventColor.Sky), Palette.deep(EventColor.Sky), tr("Синхронизация"),
+                        m.serverSummary(), { m.nav.push(Route.Cloud, "cloud") }, Modifier.returnFocus("cloud"), grouped = true,
+                    )
+                }
+            } else null,
             if (m.services.systemCalendar != null || m.services.hasShortcuts || m.services.mcpCommand != null) {
                 {
                     NavRow(
@@ -606,7 +614,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                 )
             },
             m.lockLabel()?.let { label -> { SwitchRow(tr("Вход по {0}", label), data.settings.lockApp, { m.setLockApp(it) }, flat = true) } },
-            if (m.services.cloud != null) {
+            if (m.services.cloud != null && !m.serverOn) {
                 { SwitchRow("iCloud", data.settings.icloud, { m.setIcloud(it) }, flat = true, hint = m.cloudSummary()) }
             } else null,
         ))
@@ -620,7 +628,11 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
         Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(TaktIcon.Lock, c.mutedBg, 18.dp)
             val inCloud = m.services.cloud != null && data.settings.icloud && m.cloudState is app.takt.logic.CloudSync.Outcome.Done
-            Note(if (inCloud) tr("Хранится на твоих устройствах и в твоём iCloud — больше нигде.") else tr("Всё хранится только на этом устройстве."))
+            Note(when {
+                m.serverOn -> tr("Хранится на твоих устройствах и на сервере Такта — видно только тебе.")
+                inCloud -> tr("Хранится на твоих устройствах и в твоём iCloud — больше нигде.")
+                else -> tr("Всё хранится только на этом устройстве.")
+            })
         }
     }
 }

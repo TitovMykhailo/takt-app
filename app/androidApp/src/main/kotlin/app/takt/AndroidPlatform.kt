@@ -217,6 +217,9 @@ class AndroidPlatform(private val activity: ComponentActivity) {
         nativeAlert = alert,
         hasCamera = hasCamera,
         sound = AndroidSound,
+        secrets = AndroidSecrets(activity.applicationContext),
+        deviceName = (android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + android.os.Build.MODEL).take(60),
+        platformId = "android",
         meeting = meeting,
         player = AndroidPlayer(activity),
         screenAwake = { on ->

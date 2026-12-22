@@ -33,6 +33,12 @@ class PlatformServices(
     val localModel: app.takt.domain.contracts.LanguageModel? = null,
     /** Used only by the cloud layer of phrase parsing, when the person connected a key. */
     val http: HttpPost = platformHttp,
+    /** Any request with bytes and headers: the Takt server (accounts and sync). */
+    val httpCall: HttpCall = platformHttpCall,
+    /** How this device shows in the list of the account's devices («iPhone», «MacBook», «Windows»…). */
+    val deviceName: String = "Устройство",
+    /** ios, android, macos, windows, linux, web. */
+    val platformId: String = "unknown",
     val planner: DayPlanner = LocalDayPlanner(),
     /** Long recordings of meetings with the text as it is said (iOS); null where there is none. */
     val meeting: app.takt.domain.contracts.MeetingRecorder? = null,

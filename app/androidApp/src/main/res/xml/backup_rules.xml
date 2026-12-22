@@ -4,4 +4,5 @@
     <include domain="file" path="." requireFlags="clientSideEncryption|deviceToDeviceTransfer" />
     <include domain="database" path="." requireFlags="clientSideEncryption|deviceToDeviceTransfer" />
     <include domain="sharedpref" path="." requireFlags="clientSideEncryption|deviceToDeviceTransfer" />
+    <exclude domain="sharedpref" path="takt_secrets.xml" />
 </full-backup-content>

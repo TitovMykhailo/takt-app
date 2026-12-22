@@ -23,3 +23,26 @@ actual val platformHttp: HttpPost = HttpPost { url, headers, body, timeoutMs ->
         }
     }
 }
+
+actual val platformHttpCall: HttpCall = HttpCall { method, url, headers, body, timeoutMs ->
+    withContext(Dispatchers.IO) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = method
+            c.connectTimeout = 10_000
+            c.readTimeout = timeoutMs.toInt()
+            c.useCaches = false
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            if (body != null) {
+                c.doOutput = true
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use { it.write(body) }
+            }
+            val code = c.responseCode
+            val bytes = (if (code in 200..399) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
+            HttpResult(code, bytes, c.headerFields.mapNotNull { (k, v) -> if (k == null) null else v.firstOrNull()?.let { k.lowercase() to it } }.toMap())
+        } finally {
+            c.disconnect()
+        }
+    }
+}

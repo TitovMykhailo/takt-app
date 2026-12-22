@@ -11,7 +11,13 @@ import kotlinx.coroutines.sync.withLock
  * One round of sync with the cloud: read the shared calendar, join it with this device's ([CloudMerge]),
  * write back whatever is new on either side, and move the files the calendar refers to both ways.
  */
-class CloudSync(private val repo: CalendarRepository, private val drive: CloudDrive, private val newId: () -> String) {
+class CloudSync(
+    private val repo: CalendarRepository,
+    private val drive: CloudDrive,
+    /** What both sides looked like after the last round; one per cloud, so iCloud and the Takt server never mix. */
+    private val baseBlob: String = CalendarRepository.BASE_BLOB,
+    private val newId: () -> String,
+) {
     sealed interface Outcome {
         data class Done(val received: Boolean, val sent: Boolean) : Outcome
         data class Unavailable(val reason: String) : Outcome
@@ -29,7 +35,7 @@ class CloudSync(private val repo: CalendarRepository, private val drive: CloudDr
                 val there = drive.names() ?: return Outcome.Failed
                 val bytes = if (FILE in there) drive.read(FILE) ?: return Outcome.Failed else null
                 val remote = bytes?.let { decode(it) ?: return Outcome.Failed }
-                val base = repo.blobs.get(CalendarRepository.BASE_BLOB)?.let { decode(it) }
+                val base = repo.blobs.get(baseBlob)?.let { decode(it) }
                 val before = repo.data.value
                 if (remote != null) repo.update { CloudMerge.merge(base, it, remote) }
                 val merged = CloudMerge.shared(repo.data.value)
@@ -41,9 +47,13 @@ class CloudSync(private val repo: CalendarRepository, private val drive: CloudDr
                     // next sync would then read them as deleted here. Read again and merge again instead.
                     val now = if (FILE in (drive.names() ?: return Outcome.Failed)) drive.read(FILE) ?: return Outcome.Failed else null
                     if (!(now contentEqualsOrNull bytes)) return@repeat
-                    if (!drive.write(FILE, text)) return Outcome.Failed
+                    if (!drive.write(FILE, text)) {
+                        // Another device wrote between our read and our write (the server refused, nothing lost): again.
+                        if (drive.lastWriteConflicted()) return@repeat
+                        return Outcome.Failed
+                    }
                 }
-                repo.blobs.put(CalendarRepository.BASE_BLOB, text)
+                repo.blobs.put(baseBlob, text)
                 files(merged, there)
                 return Outcome.Done(received, sent)
             }
@@ -71,6 +81,6 @@ class CloudSync(private val repo: CalendarRepository, private val drive: CloudDr
     companion object {
         const val FILE = "calendar.json"
         const val PREFIX = "file-"
-        private const val ATTEMPTS = 3
+        private const val ATTEMPTS = 5
     }
 }

@@ -36,6 +36,9 @@ private fun desktopServices(window: () -> Frame?, whisper: WhisperMeeting?): Pla
     ),
     files = DesktopFiles(window),
     keyboardFirst = true,
+    secrets = DesktopSecrets(app.takt.data.appDataDir()),
+    deviceName = desktopName(),
+    platformId = System.getProperty("os.name").lowercase().let { if (it.startsWith("mac")) "macos" else if (it.contains("win")) "windows" else "linux" },
     sound = DesktopSound,
     mcpCommand = launcherPath(),
     // A Mac records meetings and calls (the sound of the computer and the microphone) with the bundled helper.
@@ -145,4 +148,11 @@ fun runMcpStdio() = kotlinx.coroutines.runBlocking {
         if (line.isBlank()) continue
         mcp.handle(line)?.let { out.println(it) }
     }
+}
+
+/** «MacBook — Mykhailo's MacBook Air» is too long: the computer's own name, or the system's. */
+private fun desktopName(): String {
+    val host = runCatching { java.net.InetAddress.getLocalHost().hostName.substringBefore('.') }.getOrNull()?.takeIf { it.isNotBlank() && it != "localhost" }
+    val os = System.getProperty("os.name").let { if (it.startsWith("Mac")) "Mac" else if (it.startsWith("Windows")) "Windows" else "Linux" }
+    return host?.let { "$os ($it)" }?.take(60) ?: os
 }

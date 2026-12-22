@@ -8,10 +8,14 @@
         <include domain="file" path="." />
         <include domain="database" path="." />
         <include domain="sharedpref" path="." />
+        <!-- The Takt Cloud session is bound to this phone's Keystore: it would not open elsewhere. -->
+        <exclude domain="sharedpref" path="takt_secrets.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="." />
         <include domain="database" path="." />
         <include domain="sharedpref" path="." />
+        <!-- The Takt Cloud session is bound to this phone's Keystore: it would not open elsewhere. -->
+        <exclude domain="sharedpref" path="takt_secrets.xml" />
     </device-transfer>
 </data-extraction-rules>

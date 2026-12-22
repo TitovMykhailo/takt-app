@@ -9,12 +9,22 @@ import httpx
 base = sys.argv[1].rstrip("/")
 c = httpx.Client(base_url=base, timeout=30, verify=sys.argv[2] if len(sys.argv) > 2 else True)
 ok = 0
+made = []  # throwaway accounts, erased even when a check fails
+
+
+def cleanup():
+    for t in made:
+        try:
+            c.delete("/api/v1/account", headers=h(t))
+        except httpx.HTTPError:
+            pass
 
 
 def check(name, cond, extra=""):
     global ok
     print(("PASS " if cond else "FAIL ") + name + (f"  {extra}" if extra else ""))
     if not cond:
+        cleanup()
         sys.exit(1)
     ok += 1
 
@@ -26,11 +36,13 @@ def h(t):
 check("health", c.get("/health").json()["ok"])
 check("ready", c.get("/ready").json()["ok"])
 iphone = c.post("/api/v1/auth/device", json={"name": "check iPhone", "platform": "ios"}).json()
+made.append(iphone)
 check("account made on first start", "access_token" in iphone)
 code = c.post("/api/v1/auth/pair/start", headers=h(iphone)).json()["code"]
 mac = c.post("/api/v1/auth/pair/finish", json={"code": code, "name": "check Mac", "platform": "macos"}).json()
 check("Mac joined by pairing code", mac["user_id"] == iphone["user_id"])
 stranger = c.post("/api/v1/auth/device", json={"name": "check stranger", "platform": "web"}).json()
+made.append(stranger)
 
 cal = json.dumps({"events": [{"id": "e1", "title": "Стоматолог", "date": "2026-12-23"}]}).encode()
 t0 = time.perf_counter()
@@ -57,5 +69,6 @@ check("AI says honestly it is not connected", c.post("/api/v1/ai/chat", json={"m
 check("too large body refused", c.put("/api/v1/files/big.bin", content=b"0" * (7 * 1024 * 1024), headers=h(iphone) | {"If-Match": "0"}).status_code == 413)
 for t in (iphone, stranger):
     check("erase test account", c.delete("/api/v1/account", headers=h(t)).status_code == 200)
+made.clear()
 check("erased account is gone", c.get("/api/v1/files", headers=h(iphone)).status_code == 401)
 print(f"{ok} checks passed")

@@ -197,3 +197,17 @@ def test_only_direct_local_processes_are_trusted():
     assert not is_local(req("127.0.0.1", [("x-forwarded-proto", "https")]))
     assert not is_local(req("203.0.113.5"))
     assert not is_local(req("testclient"))
+
+
+def test_admin_sees_accounts_without_content_and_can_erase(env):
+    c, _ = env
+    adm = {"X-Admin-Token": "admin-test-token-0123456789abcdef0123"}
+    a = device(c, "check iPhone")
+    c.put("/api/v1/files/calendar.json", content=b'{"secret":"diary"}', headers=h(a) | {"If-Match": "0"})
+    users = c.get("/admin/users", headers=adm).json()["users"]
+    assert len(users) == 1 and users[0]["devices"][0]["name"] == "check iPhone" and users[0]["files"] == 1
+    assert "diary" not in c.get("/admin/users", headers=adm).text
+    assert c.get("/admin/users").status_code == 404
+    assert c.delete(f"/admin/users/{users[0]['id']}", headers=adm).json()["ok"]
+    assert c.get("/api/v1/files", headers=h(a)).status_code == 401
+    assert c.delete(f"/admin/users/{users[0]['id']}", headers=adm).status_code == 404

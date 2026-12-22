@@ -194,6 +194,7 @@ private fun ScreenFor(r: Route, wide: Boolean) {
         Route.Transfer -> TransferScreen()
         Route.Theme -> ThemeScreen()
         Route.Ai -> AiScreen()
+        Route.Cloud -> app.takt.ui.screens.CloudScreen()
         Route.Alerts -> AlertsScreen()
         Route.Page -> PageScreen()
         Route.Connect -> ConnectScreen()
