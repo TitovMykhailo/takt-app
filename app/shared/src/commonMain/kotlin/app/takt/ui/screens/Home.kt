@@ -95,7 +95,7 @@ private fun StartLanguages() {
     val m = LocalModel.current
     val now = app.takt.domain.text.Lang.current
     Row(
-        Modifier.padding(top = 4.dp).semantics { contentDescription = "Language · Мова · Язык" },
+        Modifier.padding(top = 16.dp).semantics { contentDescription = "Language · Мова · Язык" },
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         listOf("uk" to "Українська", "en" to "English", "ru" to "Русский").forEach { (code, label) ->
@@ -109,6 +109,16 @@ private fun StartLanguages() {
             ) { BasicText(label, style = TaktType.small.copy(color = Color.White, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)) }
         }
     }
+    // Large text on the first screen too: someone who reads poorly should not have to find it in the settings first.
+    val scale = m.data.collectAsState().value.settings.textScale
+    val big = scale >= 1.29f
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+            .background(if (big) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+            .semantics { selected = big; role = Role.Switch; contentDescription = tr("Крупный текст") }
+            .clickable { m.setTextScale(if (big) 1f else 1.3f) }.padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { BasicText(tr("Аа  Крупный текст"), style = TaktType.small.copy(color = Color.White, fontWeight = if (big) FontWeight.SemiBold else FontWeight.Normal)) }
 }
 
 /** «1 из 3» over the cobalt steps of the first run. */
@@ -443,6 +453,12 @@ private fun DayEmpty(day: LocalDate) {
         )
         PrimaryButton(tr("Рассказать о делах"), m::quickVoice, icon = TaktIcon.Mic)
         TextAction(tr("Ввести текстом"), { m.openVoice(typed = true) }, Modifier.align(Alignment.CenterHorizontally), icon = TaktIcon.Pencil)
+        // An empty today after planning tomorrow must not look like the plan is gone.
+        if (day == m.today) {
+            val tomorrow = Days.shift(m.today, 1)
+            val n = m.data.collectAsState().value.events.count { it.date == tomorrow }
+            if (n > 0) TextAction(tr("На завтра уже {0} — открыть", Ru.plural(n, Ru.TASKS)), { m.day = tomorrow }, Modifier.align(Alignment.CenterHorizontally), icon = TaktIcon.Calendar)
+        }
     }
 }
 

@@ -57,7 +57,15 @@ fun EditorScreen() {
     val d = m.draft ?: return run { LaunchedEffect(Unit) { m.nav.reset(Route.Day) } }
     val e = d.event
     val inPlan = m.reviewEdit != null
-    ScreenColumn(bottom = { PrimaryButton(if (inPlan) tr("Готово") else tr("Сохранить"), m::saveDraft) }) {
+    // Every editor opens at its top (name, date, time), not where the last one was left.
+    val scroll = remember(m.reviewEdit, e.id, d.isNew) { androidx.compose.foundation.ScrollState(0) }
+    ScreenColumn(scroll = scroll, bottom = {
+        // A refusal is said next to the button that was pressed, not at the end of a long form.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ErrorText(m.editorError)
+            PrimaryButton(if (inPlan) tr("Готово") else tr("Сохранить"), m::saveDraft)
+        }
+    }) {
         TopBar(if (inPlan) tr("Изменить дело") else if (d.isNew) tr("Новое дело") else tr("Изменить дело"), m::back, kind = NavKind.Close)
         TaktTextField(d.title, { v -> m.updateDraft { it.copy(title = v) } }, tr("Название"), placeholder = tr("Например, прогулка"), maxLength = 80)
         // When: date and start side by side, then one card of rows (time or not, how long, repeat).
@@ -104,7 +112,6 @@ fun EditorScreen() {
                 { m.openStickers("stickers") }, Modifier.returnFocus("stickers"),
             )
         }
-        ErrorText(m.editorError)
     }
 }
 

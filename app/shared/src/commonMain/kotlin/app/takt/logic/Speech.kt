@@ -93,6 +93,9 @@ object Speech {
 
     private val conditionRx = Regex("""^(?:если|якщо|коли\s+буде|if|unless|in\s+case)(?![\p{L}])""", RegexOption.IGNORE_CASE)
 
+    /** «Найди где свободно», «вставь куда-нибудь», «find a slot»: how to plan, not what to do. */
+    val instructionRx = Regex("""^(?:найди|найти|подбери|поставь|вставь|впиши|знайди|постав|встав|find|fit\s+(?:it|them)|put\s+(?:it|them))(?:\s+(?:мне|мені|it|them|a|some))?\s+(?:где|куда|когда|де|куди|коли|where|when|wherever|whenever|time|slot|a\s+slot|free\s+time|свободн\p{L}*|вільн\p{L}*|время|час|окно|вікно|место|місце|куда-нибудь|куди-небудь|когда-нибудь)(?:\s+.*)?$""", RegexOption.IGNORE_CASE)
+
     /** «Не надо завтра к врачу», «no need to call»: a cancelled wish, not a new task. */
     val negationRx = Regex("""^(?:не\s+(?:надо|нужно|треба|потрібно|буду|будем)|no\s+need\s+to|don['’]?t\s+(?:need|have)\s+to|not\s+going\s+to)(?![\p{L}])""", RegexOption.IGNORE_CASE)
 

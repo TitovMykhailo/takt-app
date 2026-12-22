@@ -130,7 +130,9 @@ object Ru {
     fun parseTime(text: String): Int? {
         val t = text.trim()
         if (t.isEmpty()) return null
-        val m = Regex("""^(\d{1,2})[:.](\d{2})$""").find(t) ?: Regex("""^(\d{1,2})$""").find(t) ?: return null
+        // «8:00», «8.00», «8-00», «8 00», «800», «0800», «8»: what people type into a time field.
+        val m = Regex("""^(\d{1,2})\s*[:.\-–h ]\s*(\d{2})$""").find(t) ?: Regex("""^(\d{1,2})(\d{2})$""").find(t)
+            ?: Regex("""^(\d{1,2})$""").find(t) ?: return null
         val h = m.groupValues[1].toInt()
         val mm = m.groupValues.getOrNull(2)?.takeIf { it.isNotEmpty() }?.toInt() ?: 0
         return if (h in 0..23 && mm in 0..59) h * 60 + mm else null

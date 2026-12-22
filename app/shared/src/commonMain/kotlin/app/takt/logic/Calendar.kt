@@ -82,7 +82,8 @@ class LocalDayPlanner : DayPlanner {
         val occupied = r.fixed.mapNotNull { e -> e.startMinute?.let { Busy(it, it + e.durationMin, e.title) } }.toMutableList()
         val placed = mutableListOf<PlannedSlot>()
         val unplaced = mutableListOf<String>()
-        fun free(i: Int, d: Int) = i >= from && i + d <= to && occupied.all { y -> i + d + r.gapMin <= y.start || i >= y.end + r.gapMin }
+        val nowFloor = roundUp(r.nowMinute ?: 0, 5)
+        fun free(i: Int, d: Int, lo: Int = from) = i >= lo && i + d <= to && occupied.all { y -> i + d + r.gapMin <= y.start || i >= y.end + r.gapMin }
         // «после него»: a task that follows a fixed event takes its slot first; one that follows a task goes right after it.
         val fixedIds = r.fixed.map { it.id }.toSet()
         val raw = r.tasks.filter { it.startMinute == null }
@@ -101,9 +102,13 @@ class LocalDayPlanner : DayPlanner {
             }
             val after = (r.notBefore[task.id] ?: prev)?.let { roundUp(it + r.gapMin, 5) }
             val end = minOf(to, r.notAfter[task.id] ?: to)
-            val grid = (from..(end - d)).filter { it % 5 == 0 }
+            // «сразу после» an event that ends before the day window (gym 7–8, then a call): right after it, at 8:10, not at 9:00.
+            val early = if (prev != null && r.notBefore[task.id] == null && after != null && after < from) maxOf(after, nowFloor) else null
+            val grid = ((early ?: from)..(end - d)).filter { it % 5 == 0 }
             val found: Int? = when {
                 r.preferLate -> grid.lastOrNull { free(it, d) }
+                early != null -> grid.firstOrNull { it >= early && free(it, d, early) }
+                    ?: grid.firstOrNull { free(it, d) }
                 after != null -> grid.firstOrNull { it >= after && free(it, d) }
                     ?: grid.firstOrNull { free(it, d) }
                 r.spread -> {

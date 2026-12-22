@@ -2430,7 +2430,8 @@ class AppModel(
                 val snap = repo.update { c -> c.copy(events = p.applyTo(c.events)) }
                 count { it.copy(replansApplied = it.replansApplied + 1) }
                 phrase = ""
-                planDraft = planDraft.copy(phrase = "")
+                consumedReview = rv
+                planDraft = PlanDraft(at = clock.now().epochSeconds)
                 nav.reset(Route.Day)
                 sound(app.takt.platform.Sound.Added)
                 toast.show(tr("День перестроен")) { scope.launch { repo.restore(snap) } }
@@ -2522,6 +2523,7 @@ class AppModel(
             sound(app.takt.platform.Sound.Added)
             day = events.first().date
             phrase = ""
+            consumedReview = rv
             planDraft = PlanDraft(at = clock.now().epochSeconds)
             val now = clock.now().epochSeconds
             count { UsageLog.planSaved(it, now).let { u -> if (onboarding && u.onboarding.isEmpty()) u.copy(onboarding = "plan") else u } }
@@ -2934,14 +2936,22 @@ class AppModel(
         }
     }
 
+    private var lastPhrase = ""
+    /** The plan just saved: the review screen still shows it for a moment, and it must not come back as a draft. */
+    private var consumedReview: ReviewState? = null
+
     private fun follow(i: DraftInputs) {
         if (!draftLoaded) return
         var d = planDraft
+        // The phrase was used up (a move, a deletion, a rebuilt day, a saved plan): it is no longer an unfinished plan.
+        // Only a change from said to empty counts, so a draft restored at start keeps its phrase.
+        if (lastPhrase.isNotBlank() && i.phrase.isBlank() && d.items.isEmpty() && d.editor == null) d = d.copy(phrase = "")
+        lastPhrase = i.phrase
         when (i.route) {
             Route.Voice -> if (i.phrase.isNotBlank()) d = d.copy(phrase = i.phrase, typed = i.typed)
             Route.Review -> {
                 val rv = i.review
-                if (rv.items.isNotEmpty() && !rv.isReplan && !rv.isEdit && !rv.isRecolor) {
+                if (rv.items.isNotEmpty() && !rv.isReplan && !rv.isEdit && !rv.isRecolor && rv !== consumedReview) {
                     d = d.copy(phrase = i.phrase.ifBlank { d.phrase }, items = rv.items)
                     // Back from the editor of a plan item: the change is in the items now.
                     if (d.editorItem != null) d = d.copy(editor = null, editorItem = null)

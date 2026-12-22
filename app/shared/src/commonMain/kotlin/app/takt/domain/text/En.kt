@@ -1056,5 +1056,8 @@ internal object En {
         "Этого ещё нет в приложении. Появится — скажем отдельно." to "Not in the app yet. We will say so when it is.",
         "Планируемая цена: {0} в год или {1} в месяц. Окончательная будет в App Store." to "Planned price: {0} a year or {1} a month. The final one will be in the App Store.",
         "Основное — бесплатно. Что даёт Плюс и сколько стоит" to "The core is free. What Plus adds and what it costs",
+        "Аа  Крупный текст" to "Aa  Large text",
+        "Крупный текст" to "Large text",
+        "На завтра уже {0} — открыть" to "Tomorrow already has {0} — open",
     )
 }

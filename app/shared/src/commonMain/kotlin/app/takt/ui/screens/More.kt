@@ -567,9 +567,15 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
             },
         ))
         val minutes = data.settings.defaultDurationMin
+        // Text size and language first: the two settings someone who reads poorly or another language looks for.
         FormGroup(rows = listOfNotNull(
             {
-                TaktTextField(name, { name = it; m.setName(it) }, tr("Имя"), Modifier.padding(vertical = 8.dp), surface = FieldSurface.Card, placeholder = tr("Как к тебе обращаться"), maxLength = 30)
+                PickerRow(
+                    tr("Размер текста"),
+                    listOf("1.0" to tr("Как в системе"), "1.15" to tr("Крупнее"), "1.3" to tr("Самый крупный")),
+                    when { data.settings.textScale >= 1.29f -> "1.3"; data.settings.textScale >= 1.14f -> "1.15"; else -> "1.0" },
+                    { m.setTextScale(it.toFloat()) },
+                )
             },
             {
                 // Also named in English, so it can be found whichever language is on.
@@ -581,14 +587,6 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                 )
             },
             {
-                PickerRow(
-                    tr("Размер текста"),
-                    listOf("1.0" to tr("Как в системе"), "1.15" to tr("Крупнее"), "1.3" to tr("Самый крупный")),
-                    when { data.settings.textScale >= 1.29f -> "1.3"; data.settings.textScale >= 1.14f -> "1.15"; else -> "1.0" },
-                    { m.setTextScale(it.toFloat()) },
-                )
-            },
-            {
                 // Read in one language, speak in another (a Ukrainian interface, Russian dictation — or the other way).
                 PickerRow(
                     tr("Язык диктовки"),
@@ -596,6 +594,9 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                     data.settings.speechLanguage.takeIf { it in setOf("ru", "uk", "en") } ?: "auto",
                     { m.setSpeechLanguage(it) },
                 )
+            },
+            {
+                TaktTextField(name, { name = it; m.setName(it) }, tr("Имя"), Modifier.padding(vertical = 8.dp), surface = FieldSurface.Card, placeholder = tr("Как к тебе обращаться"), maxLength = 30)
             },
             {
                 StepperRow(

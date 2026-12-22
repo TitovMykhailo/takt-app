@@ -575,7 +575,7 @@ object EnglishParser {
             if (Regex("""^\s*(?:\d{1,2}(?::\d{2})?|$spoken)(?:\s*(?:[ap]m|o'?clock|in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight))?\s*$""", opts).matches(f)) "at ${f.trim()}" else f
         }, day = { baseDay }, setDay = { baseDay = it }).map { d -> d.copy(title = leadArticle.replaceFirst(d.title, "").replaceFirstChar { it.uppercase() }) }
         if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
-        val wanted = drafts.filter { !Speech.negationRx.containsMatchIn(it.title) }
+        val wanted = drafts.filter { !Speech.negationRx.containsMatchIn(it.title) && !Speech.instructionRx.matches(it.title) }
         if (wanted.isEmpty()) return none(tr("«{0}» — это не новое дело. Чтобы убрать дело, скажи «удали …».", drafts.first().title))
         return InterpretResult(
             action = InterpretAction.Create,

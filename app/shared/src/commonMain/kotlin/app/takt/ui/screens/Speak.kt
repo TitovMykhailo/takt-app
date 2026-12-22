@@ -376,7 +376,8 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                     }
                 }
             }
-            Icon(TaktIcon.Right, c.muted, 18.dp)
+            // The arrow looks tappable, so it is: it opens the same editor as the card.
+            IconButton(TaktIcon.Right, tr("Изменить дело {0}", i + 1), { m.editReviewItem(i) }, style = IconStyle.Plain, tint = c.muted)
             IconButton(TaktIcon.Trash, tr("Убрать дело {0}", i + 1), { m.removeReviewItem(i) }, style = IconStyle.Plain, tint = c.muted)
         }
     }

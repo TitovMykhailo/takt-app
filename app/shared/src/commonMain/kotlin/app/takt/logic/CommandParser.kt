@@ -306,6 +306,15 @@ object CommandParser {
 
     // ---------- changing an existing event by voice ----------
 
+    private val leadRx = Regex("""^(?:надо|нужно|треба|давай|пожалуйста|будь\s+ласка)\s+""", opts)
+    private const val EDIT_VERBS = """перенеси|перенести|перемести|переместить|передвинь|передвинуть|сдвинь|сдвинуть|удали|удалить|убери|убрать|отмени|отменить|переименуй|переименовать"""
+    /** «встречу с заказчиком перенеси на 14» — the object before the verb (at least one word, the verb not at the start). */
+    private val objectFirstRx = Regex("""^(?!(?:$EDIT_VERBS)(?![\p{L}]))(.+?)\s+(перенеси|перенести|перемести|переместить|передвинь|передвинуть|сдвинь|сдвинуть)(\s+на\s+.+)$|^(?!(?:$EDIT_VERBS)(?![\p{L}]))(.+?)\s+(удали|удалить|убери|убрать|отмени|отменить)()$""", opts)
+    private val infinitiveRx = Regex("""^(перенести|переместить|передвинуть|сдвинуть|удалить|убрать|отменить|переименовать)(\s+.+)$""", opts)
+    private fun verbNorm(v: String): String = when (v.lowercase()) {
+        "перенести" -> "перенеси"; "переместить" -> "перемести"; "передвинуть" -> "передвинь"; "сдвинуть" -> "сдвинь"
+        "удалить" -> "удали"; "убрать" -> "убери"; "отменить" -> "отмени"; "переименовать" -> "переименуй"; else -> v.lowercase()
+    }
     private val moveRx = Regex("""^(?:перенеси|перемести|передвинь)\s+(.+?)\s+на\s+(.+)$""", opts)
     private val shiftRx = Regex("""^(?:сдвинь|подвинь|отодвинь)\s+(.+?)\s+(на\s+.+?)(?:\s+(позже|раньше|вперёд|вперед|назад))?$""", opts)
     private val renameRx = Regex("""^переименуй\s+(.+?)\s+(?:в|на)\s+(.+)$""", opts)
@@ -352,7 +361,21 @@ object CommandParser {
 
     /** «Перенеси зарядку на 10», «сдвинь обед на час позже», «переименуй созвон в планёрку», «удали йогу». */
     internal fun editCommand(clean: String, r: InterpretRequest): InterpretResult? {
-        val s = clean.trimEnd('.', '!', '?', ' ')
+        val x = clean.trimEnd('.', '!', '?', ' ')
+        // People put the verb anywhere: «встречу с заказчиком перенеси на два часа дня», «зарядку удали», «надо перенести
+        // обед на час». Read that order as the command only when it names an event that exists; otherwise the phrase
+        // stays what it was («купить продукты и убрать квартиру» is two tasks, not a deletion).
+        val lead = x.replace(leadRx, "")
+        val turned = objectFirstRx.find(lead)?.let { m ->
+            val g = m.groupValues
+            if (g[1].isNotEmpty()) verbNorm(g[2]) + " " + g[1] + g[3] else verbNorm(g[5]) + " " + g[4]
+        }
+            ?: infinitiveRx.find(lead)?.let { m -> verbNorm(m.groupValues[1]) + m.groupValues[2] }
+        if (turned != null && turned != x) editOn(turned, r)?.takeIf { it.action == InterpretAction.Edit }?.let { return it }
+        return editOn(x, r)
+    }
+
+    private fun editOn(s: String, r: InterpretRequest): InterpretResult? {
         moveRx.find(s)?.let { m ->
             var dest = weekdayAfterNa.replaceFirst(m.groupValues[2].trim(), "в ")
             var date: LocalDate? = null
@@ -402,7 +425,11 @@ object CommandParser {
     /** «в полдень», «к полудню», «в полночь»: 12:00 and 0:00 (a midnight already behind is asked about, see [Halves]). */
     private val noonRx = Regex(B + """(?:(в|к|до)\s+)?(полдень|полудн[юя]|полночь|полуноч[иь])""" + E, opts)
     /** «с двух до четырёх»: genitive hours of a range. */
+    private val everyPartRx = Regex(B + """(?:кажд\p{L}*\s+(утр\p{L}*|вечер\p{L}*|ранк\p{L}*|вечор\p{L}*)|по\s+(утрам|вечерам))""" + E, opts)
+    private val dayOfMonthRx = Regex(B + """(\d{1,2})(?:-?го|-?е)?\s+числа((?:\s+кажд\p{L}*\s+месяц\p{L}*)?)""" + E, opts)
+    private val oneOClockRx = Regex(B + """в\s+час(?=\s+(?:дня|ночи)|\s*$|\s*[,.]|\s+(?!\p{L}))""" + E, opts)
     private val genitiveHours = listOf("часу|одного", "двух", "тр[её]х", "четыр[её]х", "пяти", "шести", "семи", "восьми", "девяти", "десяти", "одиннадцати", "двенадцати")
+    private val fromHourRx by lazy { Regex(B + """(?:с|з)\s+(\d{1,2}|${genitiveHours.joinToString("|")})(?!\s*(?:[:.]\d|до|по|-|–|\p{L}*\s+до))""" + E, opts) }
     private val wordRangeRx = Regex(B + """с\s+(${genitiveHours.joinToString("|")})\s+до\s+(${genitiveHours.joinToString("|")})""" + E, opts)
     /** «в восемнадцать тридцать», «в семь пятнадцать». */
     private val hourMinRx = Regex(B + """в\s+(\d{1,2}|$spoken)\s+(ноль\s+ноль|пятнадцать|тридцать|сорок\s+пять|сорок|двадцать|десять|пятьдесят|ноль\s+пять)(?!\s+мин)""" + E, opts)
@@ -498,8 +525,17 @@ object CommandParser {
      * vague parts of the day become the usual ones («вечерком» → «вечером»), self-corrections get a mark that
      * [parse] resolves, and «только не во вторник» goes to [avoid].
      */
-    internal fun prepare(phrase: String, avoid: MutableSet<Int> = mutableSetOf(), now: Int? = null): String {
+    internal fun prepare(phrase: String, avoid: MutableSet<Int> = mutableSetOf(), now: Int? = null, today: LocalDate? = null): String {
         var s = Flow.ru(phrase)
+        // «каждое утро», «по вечерам»: every day, in that part of the day.
+        s = everyPartRx.replace(s) { m -> " каждый день " + if ((m.groupValues[1] + m.groupValues[2]).lowercase().let { it.startsWith("утр") || it.startsWith("ранк") }) "утром " else "вечером " }
+        // «10 числа (каждого месяца)»: that day of this month, or of the next one when it has passed.
+        if (today != null) s = dayOfMonthRx.replace(s) { m ->
+            val d = m.groupValues[1].toInt()
+            if (d !in 1..31) return@replace m.value
+            val month = if (d >= today.day) today.month.ordinal else (today.month.ordinal + 1) % 12
+            " $d ${monthNames[month]} " + m.groupValues[2]
+        }
         s = noonRx.replace(s) { m ->
             val midnight = m.groupValues[2].lowercase().startsWith("полноч") || m.groupValues[2].lowercase().startsWith("полуноч")
             val at = if (midnight) "0:00" else "12:00"
@@ -515,6 +551,13 @@ object CommandParser {
             val len = (b - a).let { if (it <= 0) it + 720 else it }
             "в ${a / 60}:${Ru2.pad(a % 60)} на $len минут"
         }
+        // «с восьми», «з 8» without «до»: the start. «в час» is one o'clock (the day decides which).
+        s = fromHourRx.replace(s) { m ->
+            val w = m.groupValues[1]
+            val h = w.toIntOrNull() ?: (genitiveHours.indexOfFirst { Regex(it, opts).matches(w) } + 1)
+            " в $h "
+        }
+        s = oneOClockRx.replace(s, " в 1 ")
         // «через 2 часа», «через полчаса»: from now, on a 5-minute step.
         if (now != null) s = inRx.replace(s) { m ->
             val x = m.groupValues[1]
@@ -596,7 +639,7 @@ object CommandParser {
         var dayNamed = false
         var lastPart: DayPart? = null
         val avoid = mutableSetOf<Int>()
-        val said = prepare(r.phrase, avoid, r.nowMinute)
+        val said = prepare(r.phrase, avoid, r.nowMinute, r.today)
 
         /** One task said in [v]; [baseDay] and [dayNamed] carry on to the tasks after it. */
         fun build(v: String): EventDraft {
@@ -700,7 +743,8 @@ object CommandParser {
         val drafts = Speech.assemble(pieces(said), CORRECTION, ::build, ::startsWithVerb, { relativeRx.containsMatchIn(it) }, day = { baseDay }, setDay = { baseDay = it })
         if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
         // «Не надо завтра к врачу»: nothing to add; say how to remove instead of creating «Не надо к врачу».
-        val wanted = drafts.filter { !Speech.negationRx.containsMatchIn(it.title) }
+        // «найди где свободно»: an instruction about the plan (Takt finds free time anyway), not a task.
+        val wanted = drafts.filter { !Speech.negationRx.containsMatchIn(it.title) && !Speech.instructionRx.matches(it.title) }
         if (wanted.isEmpty()) return none(tr("«{0}» — это не новое дело. Чтобы убрать дело, скажи «удали …».", drafts.first().title))
         return InterpretResult(
             action = InterpretAction.Create,
