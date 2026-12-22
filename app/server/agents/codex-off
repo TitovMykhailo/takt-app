@@ -1,4 +1,5 @@
 #!/bin/bash
+cd /   # commands run as codex must never start in a directory only root can read
 # Emergency stop of the whole multi-agent system. TAKT Cloud keeps running.
 #   codex-off        stop and disable;   codex-off --status   show what is running
 set -u

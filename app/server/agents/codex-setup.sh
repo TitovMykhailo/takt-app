@@ -14,6 +14,7 @@ set -euo pipefail
 CODEX_VERSION=0.179.0
 NODE_MAJOR=22
 SRC_DIR=$(cd "$(dirname "$0")" && pwd)
+cd /   # commands run as codex must never start in a directory only root can read
 say() { printf '\n== %s\n' "$*"; }
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 

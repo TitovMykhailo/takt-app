@@ -1,4 +1,5 @@
 #!/bin/bash
+cd /   # commands run as codex must never start in a directory only root can read
 # Real checks on the VM, run as root by codex-activate (and any time later). Every check runs the actual
 # mechanism (units, users, limits, keys) and records what happened. The queue stays off unless all required checks pass.
 # Output: /var/lib/codex-runner/selftest.md (also pushed to the results repo, status branch). No secrets are printed.

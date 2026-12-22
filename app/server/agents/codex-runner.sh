@@ -1,4 +1,5 @@
 #!/bin/bash
+cd /   # commands run as codex must never start in a directory only root can read
 # Root side of the Codex runner (started by codex-runner.timer). Each run:
 #  1. recovers tasks left RUNNING by a crash or reboot (FAILED, retried at most MAX_ATTEMPTS times);
 #  2. fetches the private repo with a READ-ONLY key and the results repo with its own write key;

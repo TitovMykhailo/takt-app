@@ -1,4 +1,5 @@
 #!/bin/bash
+cd /   # commands run as codex must never start in a directory only root can read
 # Runs the real self-test; turns the queue on only if every required check passes.
 set -u
 if /usr/local/lib/codex-runner/codex-selftest.sh; then

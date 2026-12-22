@@ -1,4 +1,5 @@
 #!/bin/bash
+cd /   # commands run as codex must never start in a directory only root can read
 # Short state of the Codex system (safe to run any time; prints no secrets).
 . /etc/codex-runner/runner.env 2>/dev/null
 echo "TAKT: $(systemctl is-active takt), /ready $(curl -fsS -o /dev/null -m 3 -w '%{time_total}s' http://127.0.0.1:8080/ready 2>/dev/null || echo down)"
