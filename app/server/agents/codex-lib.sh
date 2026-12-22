@@ -19,7 +19,7 @@ HIDDEN="-/var/lib/takt -/etc/takt -/var/backups -/etc/codex-runner -/var/lib/cod
 # The common sandbox. Network rules are added per phase.
 sandbox_props() {
   printf '%s\n' -p Slice=codex.slice -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
-    -p PrivateTmp=yes -p PrivateDevices=yes -p PrivateIPC=yes -p ProtectKernelTunables=yes -p ProtectKernelModules=yes \
+    -p "TemporaryFileSystem=/tmp:size=256M,mode=1777" -p PrivateDevices=yes -p PrivateIPC=yes -p ProtectKernelTunables=yes -p ProtectKernelModules=yes \
     -p ProtectKernelLogs=yes -p ProtectControlGroups=yes -p ProtectClock=yes -p ProtectHostname=yes -p RestrictSUIDSGID=yes \
     -p LockPersonality=yes -p RestrictRealtime=yes -p CapabilityBoundingSet= -p AmbientCapabilities= \
     -p ProtectProc=invisible -p ProcSubset=pid -p "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK" \
@@ -47,12 +47,15 @@ run_unit() {
     -p StandardOutput="append:$LOG_DIR/$unit.log" -p StandardError="append:$LOG_DIR/$unit.log" \
     -E HOME=$CODEX_HOME_DIR -E CODEX_HOME=$CODEX_HOME_DIR/.codex -E PATH=$BASE_PATH -E LANG=C.UTF-8 \
     -E PYTHONDONTWRITEBYTECODE=1 -E NO_COLOR=1 "$@" || { UNIT_RESULT=failed; UNIT_STATS="did not start"; return; }
-  local bad=0 lat_max=0 samples=0 lat
+  local bad=0 lat_max=0 samples=0 lat tick=0
   UNIT_RESULT=""
   while :; do
     local st; st=$(systemctl show -p ActiveState --value "$unit")
     case "$st" in active|activating|reloading|deactivating) ;; *) break ;; esac
-    sleep 10
+    sleep 2; tick=$((tick + 1))
+    # Output goes to a root-owned file on /: cap it so a flood cannot fill TAKT's disk (checked every 2 s).
+    if [ "$(stat -c %s "$LOG_DIR/$unit.log" 2>/dev/null || echo 0)" -gt 67108864 ]; then UNIT_RESULT=logflood; systemctl stop "$unit"; truncate -s 1M "$LOG_DIR/$unit.log"; break; fi
+    [ $((tick % 5)) = 0 ] || continue
     lat=$(ready_ms); samples=$((samples + 1)); [ "$lat" -gt "$lat_max" ] && lat_max=$lat
     if [ "$lat" -ge 1500 ] || [ "$(mem_avail_mb)" -lt 350 ]; then bad=$((bad + 1)); else bad=0; fi
     if [ "$bad" -ge 2 ]; then UNIT_RESULT=prod; systemctl stop "$unit"; break; fi
@@ -61,10 +64,11 @@ run_unit() {
   local res code peak cpu
   res=$(systemctl show -p Result --value "$unit"); code=$(systemctl show -p ExecMainStatus --value "$unit")
   peak=$(systemctl show -p MemoryPeak --value "$unit"); cpu=$(systemctl show -p CPUUsageNSec --value "$unit")
+  [[ "$peak" =~ ^[0-9]+$ ]] || peak=0; [[ "$cpu" =~ ^[0-9]+$ ]] || cpu=0; [[ "$code" =~ ^[0-9]+$ ]] || code=0
   if [ -z "$UNIT_RESULT" ]; then
     case "$res" in success) UNIT_RESULT=success ;; timeout) UNIT_RESULT=timeout ;; oom-kill) UNIT_RESULT=oom ;; *) UNIT_RESULT=failed ;; esac
   fi
-  UNIT_STATS="result=$res exit=$code mem_peak_mb=$(( ${peak:-0} / 1048576 )) cpu_s=$(( ${cpu:-0} / 1000000000 )) takt_ready_max_ms=$lat_max samples=$samples"
+  UNIT_STATS="result=$res exit=$code mem_peak_mb=$(( peak / 1048576 )) cpu_s=$(( cpu / 1000000000 )) takt_ready_max_ms=$lat_max samples=$samples"
   systemctl stop "$unit" 2>/dev/null; systemctl reset-failed "$unit" 2>/dev/null
   # Nothing of the codex users may survive a unit.
   pkill -KILL -u codex 2>/dev/null || true; pkill -KILL -u codextest 2>/dev/null || true

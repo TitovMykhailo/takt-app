@@ -136,6 +136,7 @@ outcome() {  # map a unit result to a state, or return 0 to continue
     cancelled) finish CANCELLED "cancelled during $1" ;;
     timeout) finish RETRY "time limit in $1" ;;
     oom) finish FAILED "memory limit in $1" ;;
+    logflood) finish FAILED "output over 64 MB in $1" ;;
     *) [ "$1" = agent ] && grep -q "exit=42" <<<"$UNIT_STATS" && finish BLOCKED "Codex sandbox does not isolate commands here (no fallback)"
        [ "$1" = agent ] && grep -q "exit=40" <<<"$UNIT_STATS" && finish BLOCKED "Codex is not signed in with ChatGPT"
        finish RETRY "$1 failed ($UNIT_STATS)" ;;

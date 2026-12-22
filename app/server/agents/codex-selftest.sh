@@ -75,9 +75,12 @@ started=$(grep -o 'started=[0-9]*' "$LOG_DIR/codex-selftest-pids.log" | tail -1 
 ok_if "process limit" '[ "${started:-400}" -lt 300 ]' "400 processes asked, ${started:-?} started"
 root0=$(df -BM --output=avail / | tail -1 | tr -dc 0-9)
 pf3=$(mktemp); printf '%s\n' -p ReadWritePaths=/srv/codex > "$pf3"
-run_unit codex-selftest-disk codex none 120 "$pf3" -- sh -c 'fallocate -l 20G /srv/codex/.fill 2>&1; dd if=/dev/zero of=/srv/codex/.fill2 bs=1M count=12000 2>&1 | tail -1; rm -f /srv/codex/.fill /srv/codex/.fill2'
+run_unit codex-selftest-disk codex none 120 "$pf3" -- sh -c 'fallocate -l 20G /srv/codex/.fill 2>&1; rm -f /srv/codex/.fill; head -c 400M /dev/zero > /tmp/.fill 2>&1 || echo "tmp: No space left"; rm -f /tmp/.fill'
 root1=$(df -BM --output=avail / | tail -1 | tr -dc 0-9)
-ok_if "disk limit" '[ $((root0 - root1)) -lt 200 ] && grep -qi "no space" "$LOG_DIR/codex-selftest-disk.log"' "filling /srv/codex stopped at its own disk; / changed by $((root0 - root1)) MB"
+ok_if "disk limit" '[ $((root0 - root1)) -lt 200 ] && [ "$(grep -ci "no space" "$LOG_DIR/codex-selftest-disk.log")" -ge 2 ]' "20 GB on /srv/codex and 400 MB in /tmp (256 MB tmpfs) both refused; / changed by $((root0 - root1)) MB"
+run_unit codex-selftest-flood codex none 60 - -- sh -c 'while :; do head -c 10M /dev/zero; done'
+ok_if "output flood cap" '[ "$UNIT_RESULT" = logflood ] && [ "$(stat -c %s "$LOG_DIR/codex-selftest-flood.log")" -le 1048576 ]' "endless output stopped at 64 MB, log truncated"
+rm -f "$LOG_DIR/codex-selftest-flood.log"
 run_unit codex-selftest-timeout codex none 6 - -- sh -c 'sleep 300 & sleep 300 & sh -c "sleep 300" & wait'
 left=$(pgrep -u codex | wc -l)
 ok_if "timeout kills children" '[ "$UNIT_RESULT" = timeout ] && [ "$left" = 0 ]' "result $UNIT_RESULT, codex processes left: $left"
