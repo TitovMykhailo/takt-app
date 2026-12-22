@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Codex task queue every 10 minutes (does nothing when the queue is empty)
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=10min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run at most one queued Codex task (TAKT multi-agent development)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/codex-runner/codex-runner.sh
+# One task, at most an hour, then it stops: no endless loops.
+TimeoutStartSec=3900
+Nice=10

@@ -1,0 +1,11 @@
+[Unit]
+Description=Codex developer agent (limited share of the VM; TAKT Cloud keeps the rest)
+
+[Slice]
+CPUQuota=100%
+CPUWeight=20
+MemoryHigh=1100M
+MemoryMax=1400M
+MemorySwapMax=0
+TasksMax=300
+IOWeight=20
