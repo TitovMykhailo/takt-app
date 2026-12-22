@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.innerShadow
@@ -82,6 +83,8 @@ fun TaktTextField(
     height: Dp = 56.dp,
     /** Hides the text (API keys). */
     secret: Boolean = false,
+    /** To put the cursor in the field from outside («Ввести текстом»). */
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
     val c = LocalTaktColors.current
     val interaction = remember { MutableInteractionSource() }
@@ -110,7 +113,8 @@ fun TaktTextField(
             keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboardType, autoCorrectEnabled = !secret),
             visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardActions = keyboardActions,
-            modifier = Modifier.fillMaxWidth().semantics { if (accessibleLabel != null || label != null) contentDescription = accessibleLabel ?: label!! },
+            modifier = Modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .semantics { if (accessibleLabel != null || label != null) contentDescription = accessibleLabel ?: label!! },
             decorationBox = { inner ->
                 Row(
                     Modifier

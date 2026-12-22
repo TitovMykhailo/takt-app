@@ -387,13 +387,13 @@ object CommandParser {
         Regex(B + """(?:поздно\s+вечером|пізно\s+ввечері|перед\s+сном)""" + E, opts) to "ночью",
     )
     /** «, если будет время,»: the task is optional. */
-    private val optionalRx = Regex(""",?\s*$B(?:если\s+(?:будет|останется)\s+время|если\s+успею|по\s+возможности|когда\s+будет\s+время|если\s+получится|при\s+случае|якщо\s+(?:буде|залишиться)\s+час|якщо\s+встигну|за\s+можливості|коли\s+буде\s+час|якщо\s+вийде)$E[\s,]*""", opts)
+    private val optionalRx = Regex(""",?\s*$B(?:если\s+(?:будет|останется)\s+время|если\s+успею|по\s+возможности|когда\s+будет\s+время|если\s+получится|при\s+случае|якщо\s+(?:буде|залишиться)\s+час|якщо\s+встигну|за\s+можливості|коли\s+буде\s+час|якщо\s+вийде|не\s*обязательно|необов['ʼ’]?язково)$E[\s,]*""", opts)
     private val importantRx = Regex(B + """(?:очень\s+|дуже\s+)?(?:срочно|терміново|важно|важливо|обязательно|обов'язково|в\s+первую\s+очередь|в\s+першу\s+чергу|первым\s+делом)$E[:!,]?""", opts)
     private val afterRx = Regex("""^(?:сразу\s+|одразу\s+)?(?:после|після)\s+(?:него|неё|нее|этого|того|них|нього|неї|цього)$E[\s,]*""", opts)
     private val avoidRx = Regex(""",?\s*$B(?:только\s+не|тільки\s+не|но\s+не|але\s+не|кроме|крім)\s+(?:(?:в|во)\s+)?($DAY_TOKEN)""", opts)
     private const val BY_DAY = """понедельник[ау]?|вторник[ау]?|сред[ыеу]|четверг[ау]?|пятниц[ыеу]|суббот[ыеу]|воскресень[яюе]"""
     private val byDayRx = Regex(
-        B + """(?:до|к)\s+(?:($BY_DAY)|(завтра|завтрашнему\s+дню|послезавтра)|(концу\s+недели|конца\s+недели|выходным|выходных)|(\d{1,2})(?:-?(?:го|му|е))?\s+(${monthNames.joinToString("|")}))""" + E,
+        B + """(?:до|к)\s+(?:($BY_DAY)|(завтра|завтрашнему\s+дню|послезавтра)|(концу\s+недели|конца\s+недели|выходным|выходных)|(\d{1,2})(?:-?(?:го|му|е))?\s+(${monthNames.joinToString("|")})|(\d{1,2})(?:-?(?:го|е))?\s+числа)""" + E,
         opts,
     )
     private val byTimeRx = Regex("""(?<!\d\s)(?<!\d:\d\d\s)""" + B + """(?:(?:до|к)\s+(?:(обеда|обеду)|(вечера|вечеру|конца\s+дня)|(утра))|до\s+(\d{1,2})(?::(\d{2}))?(?:\s*(утра|вечера|дня))?(?!\s*(?:${monthNames.joinToString("|")})))""" + E, opts)
@@ -434,6 +434,13 @@ object CommandParser {
             }
             g[2].isNotEmpty() -> Days.shift(today, if (g[2].lowercase().startsWith("после")) 2 else 1)
             g[3].isNotEmpty() -> Days.shift(today, if (g[3].lowercase().contains("недел")) 6 - today.dayOfWeek.ordinal else maxOf(0, 5 - today.dayOfWeek.ordinal))
+            // «до 25 числа»: that day of this month, or of the next one if it has passed.
+            g[6].isNotEmpty() -> {
+                val day = g[6].toInt()
+                val here = runCatching { LocalDate(today.year, today.month, day) }.getOrNull()
+                if (here != null && here >= today) here
+                else { val next = Days.shift(LocalDate(today.year, today.month, 1), 32); runCatching { LocalDate(next.year, next.month, day) }.getOrNull() }
+            }
             else -> {
                 val month = monthNames.indexOf(g[5].lowercase()) + 1
                 val day = g[4].toIntOrNull() ?: return null
@@ -649,7 +656,8 @@ object CommandParser {
         EventSymbol.Sport to listOf("спорт", "зал", "трениров", "зарядк", "бег", "пробежк", "скалодром", "бассейн", "футбол", "фитнес", "велосипед", "теннис", "плаван"),
         EventSymbol.Meal to listOf("обед", "ужин", "завтрак", "кофе", "еда", "кафе", "ресторан", "перекус", "пицц"),
         EventSymbol.Book to listOf("чита", "книг", "учёб", "учеб", "урок", "курс", "лекци", "экзамен", "домашк", "английск"),
-        EventSymbol.Screen to listOf("встреч", "созвон", "звонок", "позвонить", "планёрк", "планерк", "митинг", "зум", "совещ", "собеседован"),
+        EventSymbol.Phone to listOf("позвонить", "позвони", "звонок", "перезвонить", "набрать", "подзвонити", "зателефонувати", "дзвінок", "передзвонити"),
+        EventSymbol.Screen to listOf("встреч", "созвон", "планёрк", "планерк", "митинг", "зум", "совещ", "собеседован"),
         EventSymbol.Work to listOf("работ", "проект", "отчёт", "отчет", "дедлайн", "офис", "презентац", "клиент"),
         EventSymbol.Leaf to listOf("отдых", "прогулк", "гулять", "йог", "медитац", "сон", "парк", "массаж", "спа"),
         EventSymbol.Bag to listOf("магазин", "купить", "покуп", "посылк", "заказ", "аптек", "продукт", "рынок"),

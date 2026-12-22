@@ -68,6 +68,7 @@ enum class TaktIcon(val d: String, val solid: Boolean = false) {
     Leaf("M12 20C5 20 1 15 1 9c7 1 10 4 11 11m1 0c1-7 5-10 10-11 0 6-4 11-10 11M8 9c0-2 2-5 4-7q4 4 4 7l-4 5z", solid = true),
     Bolt("M13 2 4 14h7l-1 8 10-13h-7l2-7z", solid = true),
     Bag("M4 7h16l2 15H2zM7 7a5 5 0 0 1 10 0h-2a3 3 0 0 0-6 0z", solid = true),
+    Phone("M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z", solid = true),
 }
 
 fun EventSymbol.icon(): TaktIcon = when (this) {
@@ -80,6 +81,7 @@ fun EventSymbol.icon(): TaktIcon = when (this) {
     EventSymbol.Leaf -> TaktIcon.Leaf
     EventSymbol.Bolt -> TaktIcon.Bolt
     EventSymbol.Bag -> TaktIcon.Bag
+    EventSymbol.Phone -> TaktIcon.Phone
 }
 
 /** Builds the vector with the given colours; [duo] fills an outline icon (active tab). */

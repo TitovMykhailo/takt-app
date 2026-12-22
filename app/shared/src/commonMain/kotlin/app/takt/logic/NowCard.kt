@@ -40,6 +40,7 @@ data class NowCard(
             EventSymbol.Leaf -> "leaf.fill"
             EventSymbol.Bolt -> "bolt.fill"
             EventSymbol.Bag -> "bag.fill"
+            EventSymbol.Phone -> "phone.fill"
         }
 
         private fun epoch(d: LocalDate, minute: Int, zone: TimeZone): Long {

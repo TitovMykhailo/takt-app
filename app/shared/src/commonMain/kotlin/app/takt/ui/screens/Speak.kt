@@ -62,6 +62,11 @@ fun VoiceScreen() {
     val av = remember { m.services.speech.availability() }
     val listening = m.listening
     DisposableEffect(Unit) { onDispose { m.stopListening() } }
+    // «Ввести текстом» (or no speech here): the cursor is in the field at once, the keyboard opens.
+    val field = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (m.typeFirst || av is Availability.Unavailable) { kotlinx.coroutines.delay(150); runCatching { field.requestFocus() } }
+    }
     // Start listening at once when the screen opens (switch in Профиль → Умный разбор).
     LaunchedEffect(Unit) {
         if (m.data.value.settings.voiceAuto && !m.typeFirst && av !is Availability.Unavailable && m.phrase.isBlank() && !m.listening) m.toggleMic()
@@ -93,6 +98,7 @@ fun VoiceScreen() {
             m.phrase, { m.phrase = it; m.voiceError = null }, null,
             placeholder = tr("Например: завтра в 10 стоматолог, купить хлеб, позвонить маме"),
             singleLine = false, minLines = 3, surface = FieldSurface.Paint, labelColor = Color.White, maxLength = 500,
+            focusRequester = field,
         )
         ErrorText(m.voiceError, onCobalt = true)
         if (m.services.speech.sendsAudioOffDevice) Note(tr("Браузер может отправлять звук в свой сервис распознавания."), color = Color.White)
@@ -411,7 +417,9 @@ private fun PlanHeader(items: List<ReviewItem>) {
             when {
                 tomorrow > 0 && tomorrow == found -> tr("На сегодня времени уже нет — поставил на завтра: {0}. Всё можно изменить.", Ru.plural(tomorrow, Ru.TASKS))
                 found > 0 && waiting > 0 -> tr("Поместилось {0} из {1}. Остальное подождёт во входящих.", found, found + waiting)
-                found > 0 -> tr("Расставил по времени: {0}. Всё можно изменить.", Ru.plural(found, Ru.TASKS))
+                // Count every card, so the sentence matches what is on screen («3 дела», not «2» next to three cards).
+                found > 0 && found < items.size -> tr("{0}: время для {1} нашёл сам. Всё можно изменить.", Ru.plural(items.size, Ru.TASKS), found)
+                found > 0 -> tr("Нашёл время для всех: {0}. Всё можно изменить.", Ru.plural(found, Ru.TASKS))
                 else -> tr("Проверь и сохрани. Всё можно изменить.")
             },
             style = TaktType.body.copy(color = c.ink2),

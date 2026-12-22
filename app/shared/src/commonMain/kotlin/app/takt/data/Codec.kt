@@ -31,6 +31,8 @@ object CalendarCodec {
 
     val json = Json {
         ignoreUnknownKeys = true
+        // A value from a newer version (a new pictogram, a new colour) falls back to the default instead of failing the whole file.
+        coerceInputValues = true
         encodeDefaults = true
         explicitNulls = false
         classDiscriminator = "type"

@@ -836,7 +836,7 @@ class AppModel(
     fun dayWord(d: LocalDate): String = when (d) {
         today -> tr("сегодня")
         Days.shift(today, 1) -> tr("завтра")
-        else -> Ru.weekday(d).lowercase() + ", " + Ru.dayMonth(d)
+        else -> Ru.weekdayOf(d.dayOfWeek) + ", " + Ru.dayMonth(d)
     }
 
     /** «Не успел раньше»: undone plans of the last days, offered on today (see [app.takt.logic.Leftovers]). */
@@ -2234,7 +2234,8 @@ class AppModel(
 
     /** «до пятницы», «до 18:00», «если будет время»: kept in the note so no part of the phrase is lost. */
     private fun deadlineNote(d: app.takt.domain.contracts.EventDraft): String = listOfNotNull(
-        d.deadline?.let { tr("Срок — до {0}", Ru.weekdayOf(it.dayOfWeek) + ", " + Ru.dayMonth(it)) },
+        // «до 25 декабря»: a date reads right after «до» in every language (a weekday name would need its own case).
+        d.deadline?.let { tr("Срок — до {0}", Ru.dayMonth(it)) },
         d.deadlineMinute?.takeIf { d.deadline == null }?.let { tr("Срок — до {0}", Ru.time(it)) },
         if (d.important) tr("Срочно") else null,
         if (d.optional) tr("Если будет время") else null,
@@ -2290,7 +2291,8 @@ class AppModel(
         services.localModel?.availability() is Availability.Available -> services.localModel.name + tr(" на телефоне")
         phoneAiState is app.takt.domain.contracts.PhoneAiState.Ready -> services.phoneAi!!.name + tr(" на телефоне")
         cloud(s).let { it.enabled && it.key.isNotBlank() } -> app.takt.logic.CloudProvider.of(s.cloud.provider).label + tr(" в облаке")
-        else -> tr("Только правила")
+        // The switch is on but there is nothing to ask yet: say that, not «Только правила» next to a switch that is on.
+        else -> tr("Включён, модель не подключена")
     }
 
     fun setSmartParsing(on: Boolean) {

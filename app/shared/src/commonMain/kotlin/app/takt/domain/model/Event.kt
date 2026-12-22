@@ -35,13 +35,14 @@ enum class EventSymbol(val key: String, private val ru: String) {
     @SerialName("work") Work("work", "Работа"),
     @SerialName("leaf") Leaf("leaf", "Отдых"),
     @SerialName("bolt") Bolt("bolt", "Энергия"),
-    @SerialName("bag") Bag("bag", "Покупки");
+    @SerialName("bag") Bag("bag", "Покупки"),
+    @SerialName("phone") Phone("phone", "Звонок");
 
     val label: String get() = tr(ru)
 
     companion object {
         /** The eight choices of the editor grid, in reading order. */
-        val editorChoices: List<EventSymbol> = listOf(Book, Sport, Screen, Meal, Work, Leaf, Bolt, Bag)
+        val editorChoices: List<EventSymbol> = listOf(Book, Sport, Screen, Phone, Meal, Work, Leaf, Bag)
         fun fromKey(key: String?): EventSymbol = entries.firstOrNull { it.key == key } ?: Calendar
     }
 }

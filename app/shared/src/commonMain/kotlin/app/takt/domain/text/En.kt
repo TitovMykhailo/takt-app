@@ -994,5 +994,11 @@ internal object En {
         "Считать на этом устройстве" to "Count on this device",
         "Только числа, без слов и дел. Никуда не отправляется: ни в iCloud, ни в копию, ни нам. Выключишь — числа сотрутся." to "Numbers only, no words or tasks. Never sent anywhere: not to iCloud, not into a backup, not to us. Switch off and they are erased.",
         "Резервная копия и файл .ics" to "Backup and .ics file",
+        "{0}: время для {1} нашёл сам. Всё можно изменить." to "{0}: found a time for {1} myself. You can change anything.",
+        "Нашёл время для всех: {0}. Всё можно изменить." to "Found a time for all: {0}. You can change anything.",
+        "Ещё свободно · {0}" to "Still free · {0}",
+        "Включён, модель не подключена" to "On, no model connected",
+        "Своя" to "Mine",
+        "Звонок" to "Call",
     )
 }

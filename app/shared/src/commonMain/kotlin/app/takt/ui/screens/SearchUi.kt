@@ -69,7 +69,7 @@ fun SearchScreen() {
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         BasicText(
-                            Ru.dayMonth(e.date) + ", " + Ru.weekday(e.date).lowercase() + " · " + (e.startMinute?.let(Ru::time) ?: tr("Без времени")) +
+                            Ru.dayMonth(e.date) + ", " + Ru.weekdayOf(e.date.dayOfWeek) + " · " + (e.startMinute?.let(Ru::time) ?: tr("Без времени")) +
                                 (if (e.date.year != m.today.year) " · " + e.date.year else ""),
                             style = TaktType.small.copy(color = c.muted),
                         )
@@ -109,7 +109,7 @@ fun SearchScreen() {
                         .padding(horizontal = 4.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    BasicText(Ru.dayMonth(p.date) + ", " + Ru.weekday(p.date).lowercase(), style = TaktType.bodyStrong)
+                    BasicText(Ru.dayMonth(p.date) + ", " + Ru.weekdayOf(p.date.dayOfWeek), style = TaktType.bodyStrong)
                     BasicText(Search.snippet(p.text, q), style = TaktType.small.copy(color = c.ink2), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

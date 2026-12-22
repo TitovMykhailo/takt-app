@@ -143,9 +143,9 @@ fun DayScreen(modifier: Modifier = Modifier) {
                 BasicText(
                     when {
                         day == m.today && name.isNotBlank() -> tr("Привет, {0}!", name)
-                        day == m.today -> tr("Сегодня") + ", " + Ru.weekday(day).lowercase()
-                        day == Days.shift(m.today, 1) -> tr("Завтра") + ", " + Ru.weekday(day).lowercase()
-                        day == Days.shift(m.today, -1) -> tr("Вчера") + ", " + Ru.weekday(day).lowercase()
+                        day == m.today -> tr("Сегодня") + ", " + Ru.weekdayOf(day.dayOfWeek)
+                        day == Days.shift(m.today, 1) -> tr("Завтра") + ", " + Ru.weekdayOf(day.dayOfWeek)
+                        day == Days.shift(m.today, -1) -> tr("Вчера") + ", " + Ru.weekdayOf(day.dayOfWeek)
                         else -> Ru.capitalize(Ru.weekday(day))
                     },
                     // ink2, not muted: the line sits on a chosen background as well.
@@ -351,7 +351,7 @@ private fun PlanList(events: List<app.takt.domain.model.TaktEvent>, day: LocalDa
         events.forEachIndexed { i, e ->
             val start = e.startMinute ?: 0
             // A free stretch of 30 minutes or more is shown, so the day does not look packed to the minute.
-            end?.let { prev -> if (start - prev >= 30 && (now == null || start > now)) FreeGap(maxOf(prev, now ?: 0), start) }
+            end?.let { prev -> if (start - prev >= 30 && (now == null || start > now)) FreeGap(maxOf(prev, now ?: 0), start, fromNow = now != null && now > prev) }
             DayTile(e, i, day, drag, drop)
             end = maxOf(end ?: 0, start + e.durationMin)
         }
@@ -372,7 +372,7 @@ private fun DayTile(e: app.takt.domain.model.TaktEvent, index: Int, day: LocalDa
 
 /** «Свободно · 1 ч 20 мин» between two events. */
 @Composable
-private fun FreeGap(from: Int, to: Int) {
+private fun FreeGap(from: Int, to: Int, fromNow: Boolean = false) {
     val c = LocalTaktColors.current
     if (to - from < 30) return
     Row(
@@ -380,7 +380,8 @@ private fun FreeGap(from: Int, to: Int) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.weight(1f).height(1.dp).background(c.line))
-        BasicText(tr("Свободно · {0}", Ru.duration(to - from)), style = TaktType.small.copy(color = c.muted))
+        // Counted from now once the gap has begun: say so, or «1 ч» between 10:00 and 13:00 looks wrong.
+        BasicText(if (fromNow) tr("Ещё свободно · {0}", Ru.duration(to - from)) else tr("Свободно · {0}", Ru.duration(to - from)), style = TaktType.small.copy(color = c.muted))
         Box(Modifier.weight(1f).height(1.dp).background(c.line))
     }
 }

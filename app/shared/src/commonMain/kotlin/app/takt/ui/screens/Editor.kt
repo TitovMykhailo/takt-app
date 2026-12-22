@@ -298,12 +298,13 @@ fun StickersScreen() {
                             Modifier.weight(1f).aspectRatio(1f).clip(shape).background(c.sunken)
                                 .clickable(role = Role.Button) { if (k == null) m.uploadSticker() else m.addDecal(k) }
                                 .semantics { contentDescription = if (k == null) tr("Загрузить свою наклейку") else tr("Добавить: ") + Stickers.name(k) }
-                                .padding(10.dp),
+                                .padding(if (k == null) 4.dp else 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
+                            // «Своя» fits the tile in every language (the cut «Загрузит» did not).
                             if (k == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(TaktIcon.Upload, c.accentText, 22.dp)
-                                BasicText(tr("Загрузить"), style = TaktType.caption.copy(color = c.accentText), maxLines = 1)
+                                BasicText(tr("Своя"), style = TaktType.caption.copy(color = c.accentText, textAlign = TextAlign.Center), maxLines = 1)
                             } else StickerImage(k, Modifier.fillMaxSize())
                         }
                     }
@@ -346,8 +347,9 @@ fun DetailScreen(id: String, modifier: Modifier = Modifier, embedded: Boolean = 
                     IconButton(TaktIcon.Pencil, tr("Изменить"), { m.editEvent(e.id, "edit") }, Modifier.returnFocus("edit"), style = if (gray) IconStyle.Card else IconStyle.OnPaint)
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = if (gray) 1f else 0.82f)).border(1.dp, if (gray) c.line else Color.Transparent, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                        Icon(e.symbol.icon(), c.deep(e.color), 34.dp)
+                    Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(if (gray) c.sunken else Color.White.copy(alpha = 0.82f)).border(1.dp, if (gray) c.line else Color.Transparent, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                        // On a pastel tile the tile's deep tone; on «без цвета» the theme's own tone (a light icon on white was invisible in the dark).
+                        Icon(e.symbol.icon(), if (gray) c.ink2 else Palette.deep(e.color), 34.dp)
                     }
                     Spacer(Modifier.weight(1f))
                     // Up to three stickers fanned out.
@@ -361,7 +363,7 @@ fun DetailScreen(id: String, modifier: Modifier = Modifier, embedded: Boolean = 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val tagBg = if (gray) c.sunken else Color.White.copy(alpha = 0.72f)
                     val tagInk = if (gray) c.ink2 else Palette.onPaint
-                    Tag(Ru.dayMonth(e.date) + ", " + Ru.weekday(e.date).lowercase(), icon = TaktIcon.Calendar, bg = tagBg, ink = tagInk)
+                    Tag(Ru.dayMonth(e.date) + ", " + Ru.weekdayOf(e.date.dayOfWeek), icon = TaktIcon.Calendar, bg = tagBg, ink = tagInk)
                     // Time and length in one tag: «15:00–16:30 · 1 ч 30 мин».
                     Tag((if (e.startMinute == null) tr("Без времени") else Ru.range(e)) + " · " + Ru.duration(e.durationMin), icon = TaktIcon.Time, bg = tagBg, ink = tagInk)
                     if (e.done) Tag(tr("Выполнено"), icon = TaktIcon.Tick, bg = tagBg, ink = tagInk)

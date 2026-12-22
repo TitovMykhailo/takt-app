@@ -35,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
@@ -114,7 +116,9 @@ fun AlertHost(state: AlertState) {
     app.takt.ui.nav.NavigationBack(enabled = true) { state.answer(false) }
     Box(
         Modifier.fillMaxSize().background(Color(0x6B0F172A))
-            .clickable(remember { MutableInteractionSource() }, null) {}
+            // Taps on the dimmed backdrop are swallowed with a plain gesture, not clickable(): a clickable merges the
+            // semantics of everything inside it, and merging the alert's paneTitle crashes (it froze the web app).
+            .pointerInput(Unit) { detectTapGestures { } }
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) { state.answer(false); true } else false }
             .padding(24.dp),
         contentAlignment = Alignment.Center,
@@ -153,7 +157,8 @@ fun BottomSheet(title: String, onClose: () -> Unit, autoFocus: Boolean = true, c
     LaunchedEffect(Unit) { shown = true }
     Box(
         Modifier.fillMaxSize().background(Color(0x6B0F172A))
-            .clickable(remember { MutableInteractionSource() }, null, onClickLabel = tr("Закрыть")) { onClose() }
+            // A tap outside closes (see AlertHost on why not clickable()); screen readers close with Escape/Back.
+            .pointerInput(Unit) { detectTapGestures { onClose() } }
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) { onClose(); true } else false },
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -165,7 +170,8 @@ fun BottomSheet(title: String, onClose: () -> Unit, autoFocus: Boolean = true, c
                 Modifier.widthIn(max = 540.dp).fillMaxWidth()
                     .dropShadow(shape, Shadow(40.dp, spread = (-12).dp, color = Color(0x4D0F172A), offset = DpOffset(0.dp, (-12).dp)))
                     .clip(shape).background(c.bg)
-                    .clickable(remember { MutableInteractionSource() }, null) {}
+                    // Taps on the sheet itself do not reach the backdrop (which closes it).
+                    .pointerInput(Unit) { detectTapGestures { } }
                     .semantics { paneTitle = title }
                     .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp + safe().calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
