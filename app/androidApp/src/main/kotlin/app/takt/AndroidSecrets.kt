@@ -31,7 +31,7 @@ class AndroidSecrets(context: Context) : SecretStore {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, key())
         val out = c.iv + c.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(name, Base64.encodeToString(out, Base64.NO_WRAP)).apply()
+        prefs.edit().putString(name, Base64.encodeToString(out, Base64.NO_WRAP)).commit()  // at once: a rotated session token lost on a process kill would lock the device out
     }
 
     private fun key(): SecretKey {

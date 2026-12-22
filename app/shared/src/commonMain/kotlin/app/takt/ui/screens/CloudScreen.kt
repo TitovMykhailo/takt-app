@@ -69,6 +69,7 @@ fun CloudScreen() {
                         Note(m.serverSummary(), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
                 }
+                if (m.serverLocalOnly() > 0) Note(tr("Вложения больше 5 МБ остаются только на этом устройстве."), Modifier.padding(horizontal = 4.dp))
                 PrimaryButton(tr("Синхронизировать сейчас"), { scope.launch { m.syncServer() } }, enabled = !m.serverSyncing, style = ButtonStyle.White)
             }
             Card(padding = 16.dp) {
@@ -80,6 +81,7 @@ fun CloudScreen() {
                 } else {
                     BasicText(code.chunked(4).joinToString(" "), style = TaktType.title, modifier = Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite })
                     Note(tr("Код действует 10 минут и подходит один раз."), Modifier.padding(horizontal = 4.dp))
+                    TextAction(tr("Новый код"), { m.showPairCode() })
                 }
             }
             Card(padding = 16.dp) {
@@ -104,14 +106,17 @@ fun CloudScreen() {
             if (m.serverConfig?.aiAvailable == true) {
                 Card(padding = 16.dp) {
                     SwitchRow(tr("ИИ Такта для сложных фраз"), data.settings.serverAi, m::setServerAi, flat = true,
-                        hint = tr("Простые фразы разбираются на устройстве. Сложные — на сервере Такта, без ключей и загрузок. Фразы не хранятся."))
+                        hint = tr("Простые фразы разбираются на устройстве. Сложные — на сервере Такта, без ключей и загрузок. Сервер Такта фразы не хранит."))
                 }
             }
             LoginCard()
             Card(padding = 16.dp) {
                 TextAction(tr("Выключить на этом устройстве"), {
                     scope.launch {
-                        if (m.alert.confirm(tr("Выключить синхронизацию?"), tr("Календарь останется на этом устройстве и на сервере. Включить снова можно кодом с другого устройства."), tr("Выключить"), tr("Оставить"))) m.signOutServer()
+                        val text = if (m.serverLastWayIn())
+                            tr("Это единственное устройство аккаунта, и вход по почте не настроен: вернуться в этот аккаунт потом будет нельзя. Дела останутся здесь. Если копия на сервере не нужна — лучше удали аккаунт; если нужна — сначала настрой вход по почте.")
+                        else tr("Календарь останется на этом устройстве и на сервере. Включить снова можно кодом с другого устройства.")
+                        if (m.alert.confirm(tr("Выключить синхронизацию?"), text, tr("Выключить"), tr("Оставить"))) m.signOutServer()
                     }
                 })
                 TextAction(tr("Удалить аккаунт и данные на сервере"), {
@@ -124,7 +129,7 @@ fun CloudScreen() {
         ErrorText(m.serverError)
         Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(TaktIcon.Lock, c.mutedBg, 18.dp)
-            Note(tr("Связь только по HTTPS. Дела видны лишь твоим устройствам; сервер не пишет их в журналы."))
+            Note(tr("Связь только по HTTPS. Другие аккаунты твоих дел не видят, а сервер не пишет их в журналы."))
         }
     }
 }
@@ -172,7 +177,7 @@ private fun LoginCard() {
             else -> {
                 TaktTextField(email, { email = it.trim() }, tr("Почта"), surface = FieldSurface.Card, keyboardType = KeyboardType.Email, maxLength = 254)
                 TaktTextField(password, { password = it }, tr("Пароль — от 8 символов"), surface = FieldSurface.Card, secret = true, maxLength = 200)
-                PrimaryButton(tr("Сохранить"), { m.setServerLogin(email, password); open = false; password = "" }, enabled = email.contains('@') && password.length >= 8 && !m.serverBusy, style = ButtonStyle.White)
+                PrimaryButton(tr("Сохранить"), { m.setServerLogin(email, password)?.invokeOnCompletion { if (m.serverError == null) { open = false; password = "" } } }, enabled = email.contains('@') && password.length >= 8 && !m.serverBusy, style = ButtonStyle.White)
             }
         }
     }

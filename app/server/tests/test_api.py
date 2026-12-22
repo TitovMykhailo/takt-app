@@ -46,8 +46,17 @@ def test_auth_required_and_refresh_rotation(env):
     assert c.get("/api/v1/files", headers=h(t)).status_code == 200
     t2 = c.post("/api/v1/auth/refresh", json={"refresh_token": t["refresh_token"]}).json()
     assert t2["device_id"] == t["device_id"] and t2["refresh_token"] != t["refresh_token"]
-    # Using the old refresh token again means it was copied: the device is signed out.
-    assert c.post("/api/v1/auth/refresh", json={"refresh_token": t["refresh_token"]}).status_code == 401
+    # The same token again at once: the first answer was lost (network, cancelled request). Not a lockout.
+    t3 = c.post("/api/v1/auth/refresh", json={"refresh_token": t["refresh_token"]})
+    assert t3.status_code == 200 and c.get("/api/v1/files", headers=h(t3.json())).status_code == 200
+    # Long after (past the grace window) the old token again means it was copied: the device is signed out.
+    import takt_server.auth as A
+    real = A.time.time
+    A.time.time = lambda: real() + A.REFRESH_GRACE_S + 5
+    try:
+        assert c.post("/api/v1/auth/refresh", json={"refresh_token": t["refresh_token"]}).status_code == 401
+    finally:
+        A.time.time = real
     assert c.get("/api/v1/files", headers=h(t2)).status_code == 401
 
 
@@ -237,3 +246,16 @@ def test_erasing_an_account_does_not_reset_the_project_spend(tmp_path: Path):
     cols = [r[1] for r in db.execute("PRAGMA table_info(usage_erased)")]
     assert cols == ["day", "requests", "tokens_in", "tokens_out", "cost"]  # no id of a person or a device
     assert db.execute("SELECT requests FROM usage_erased").fetchone()[0] == 1
+
+
+def test_guessing_pairing_codes_from_many_addresses_is_capped(env):
+    """Per-address limits do not stop a crowd of addresses; wrong codes are capped for the whole server."""
+    c, _ = env
+    owner = device(c)
+    code = c.post("/api/v1/auth/pair/start", headers=h(owner)).json()["code"]
+    adm = {"X-Admin-Token": "admin-test-token-0123456789abcdef0123"}  # skips the per-address limit, like many addresses
+    wrong = f"{(int(code) + 1) % 10**8:08d}"
+    codes = [c.post("/api/v1/auth/pair/finish", json={"code": wrong, "name": "x", "platform": "web"}, headers=adm).status_code for _ in range(25)]
+    assert codes[:20] == [401] * 20 and set(codes[20:]) == {429}
+    # Even the right code waits now: guessing stops for everyone for a while (documented trade-off).
+    assert c.post("/api/v1/auth/pair/finish", json={"code": code, "name": "x", "platform": "web"}, headers=adm).status_code == 429

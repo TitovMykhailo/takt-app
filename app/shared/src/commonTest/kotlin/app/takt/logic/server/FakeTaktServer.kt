@@ -26,7 +26,7 @@ class FakeTaktServer(var now: Long = 1_000_000) {
     private val devices = mutableMapOf<String, Device>()
     private val access = mutableMapOf<String, Pair<String, Long>>() // token -> device, until
     private val refresh = mutableMapOf<String, String>() // token -> device
-    private val usedRefresh = mutableMapOf<String, String>()
+    private val usedRefresh = mutableMapOf<String, Pair<String, Long>>() // token -> device, when used
     private val pairs = mutableMapOf<String, String>() // code -> user
     private val files = mutableMapOf<String, MutableMap<String, FileRow>>() // user -> name -> row
     private val cursors = mutableMapOf<String, Long>()
@@ -42,7 +42,13 @@ class FakeTaktServer(var now: Long = 1_000_000) {
     fun users(): Set<String> = devices.values.map { it.user }.toSet()
     fun fileOf(user: String, name: String): ByteArray? = files[user]?.get(name)?.body
 
-    val http = HttpCall { method, url, headers, body, _ -> handle(method, url, headers, body) }
+    /** The server handles the next request to this path, but its answer never reaches the app (network cut, cancelled). */
+    var loseAnswerTo: String? = null
+    val http = HttpCall { method, url, headers, body, _ ->
+        val r = handle(method, url, headers, body)
+        if (loseAnswerTo != null && url.endsWith(loseAnswerTo!!)) { loseAnswerTo = null; throw IllegalStateException("connection lost") }
+        r
+    }
 
     /** The chat endpoint for [ServerModel], which talks through the plain POST client like any cloud model. */
     val post = HttpPost { url, headers, body, _ ->
@@ -76,9 +82,12 @@ class FakeTaktServer(var now: Long = 1_000_000) {
                 val t = str("refresh_token")
                 val d = refresh.remove(t)
                 when {
-                    d != null && devices[d]?.revoked == false -> { usedRefresh[t] = d; tokens(devices[d]!!) }
-                    // A used token again: someone has a copy. The device is signed out.
-                    usedRefresh[t] != null -> { devices[usedRefresh[t]!!]?.revoked = true; status(401) }
+                    d != null && devices[d]?.revoked == false -> { usedRefresh[t] = d to now; tokens(devices[d]!!) }
+                    // The same token again soon after: the answer was lost, as on the real server (120 s).
+                    usedRefresh[t] != null && now - usedRefresh[t]!!.second <= 120 && devices[usedRefresh[t]!!.first]?.revoked == false ->
+                        tokens(devices[usedRefresh[t]!!.first]!!)
+                    // A used token again long after: someone has a copy. The device is signed out.
+                    usedRefresh[t] != null -> { devices[usedRefresh[t]!!.first]?.revoked = true; status(401) }
                     else -> status(401)
                 }
             }

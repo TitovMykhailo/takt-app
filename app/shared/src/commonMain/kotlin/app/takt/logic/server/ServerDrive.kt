@@ -52,8 +52,14 @@ class ServerDrive(private val session: ServerSession, private val scope: Corouti
         }
     }
 
+    /** Attachments the server will not keep (over 5 MB, or the account's cloud space is full): they stay on this device. */
+    val localOnly = mutableSetOf<String>()
+
     override suspend fun write(name: String, bytes: ByteArray): Boolean {
         conflict = false
+        val attachment = name.startsWith(app.takt.logic.CloudSync.PREFIX)
+        // Sending it again every round would only waste mobile data: the answer would be the same.
+        if (attachment && (bytes.size > MAX_FILE || name in localOnly)) { localOnly += name; return true }
         return guard {
             val r = session.authed("PUT", "/api/v1/files/$name", bytes, mapOf("If-Match" to (versions[name] ?: 0L).toString(), "Content-Type" to "application/octet-stream"), 60_000)
             when (r.status) {
@@ -63,8 +69,9 @@ class ServerDrive(private val session: ServerSession, private val scope: Corouti
                 }
                 412 -> {
                     // Attachments never change once written: if it is there, it is ours already.
-                    if (name.startsWith(app.takt.logic.CloudSync.PREFIX)) true else { conflict = true; false }
+                    if (attachment) true else { conflict = true; false }
                 }
+                413, 507 -> if (attachment) { localOnly += name; true } else false
                 else -> false
             }
         } ?: false
@@ -105,7 +112,7 @@ class ServerDrive(private val session: ServerSession, private val scope: Corouti
     }
 
     /** Forgets what it knew (another account, sign-out). */
-    fun reset() { versions.clear(); conflict = false }
+    fun reset() { versions.clear(); conflict = false; localOnly.clear() }
 
     private suspend fun <T> guard(block: suspend () -> T?): T? = try {
         block()
@@ -113,5 +120,10 @@ class ServerDrive(private val session: ServerSession, private val scope: Corouti
         throw e
     } catch (e: Throwable) {
         null
+    }
+
+    companion object {
+        /** The server's limit for one file (app/server config: file_max_bytes). */
+        const val MAX_FILE = 5 * 1024 * 1024
     }
 }

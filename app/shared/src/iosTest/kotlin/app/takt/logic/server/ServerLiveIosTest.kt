@@ -39,6 +39,9 @@ class ServerLiveIosTest {
     @Test
     fun twoDevicesThroughTheRealServer() = runBlocking {
         if (url.isNullOrBlank()) return@runBlocking
+        // The simulator's test process may verify no certificate at all (even apple.com): then nothing here is about Takt.
+        val reference = runCatching { platformHttpCall.call("GET", "https://www.apple.com/", emptyMap(), null, 20_000).status }.getOrNull()
+        if (reference == null) { println("TLS does not work in this simulator process (apple.com fails too); skipped"); return@runBlocking }
         try {
             scenario()
         } catch (e: ServerError) {

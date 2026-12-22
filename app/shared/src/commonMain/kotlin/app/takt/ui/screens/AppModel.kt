@@ -368,11 +368,11 @@ class AppModel(
         else -> serverAt?.let { tr("Обновлено в {0}", Ru.time(it.toLocalDateTime(clock.timeZone()).let { t -> t.hour * 60 + t.minute })) } ?: tr("Включена")
     }
 
-    private fun serverAction(block: suspend () -> Unit) {
-        if (serverBusy) return
+    private fun serverAction(block: suspend () -> Unit): kotlinx.coroutines.Job? {
+        if (serverBusy) return null
         serverBusy = true
         serverError = null
-        scope.launch {
+        return scope.launch {
             try {
                 block()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -417,7 +417,18 @@ class AppModel(
         loadServerDevices()
     }
 
-    fun showPairCode() = serverAction { pairCode = server!!.pairCode() }
+    fun showPairCode() = serverAction {
+        val code = server!!.pairCode()
+        pairCode = code
+        // The server forgets it after 10 minutes: never leave a dead code on screen.
+        scope.launch { kotlinx.coroutines.delay(10 * 60_000L); if (pairCode == code) pairCode = null }
+    }
+
+    /** Attachments over the server's limit stay on this device only. */
+    fun serverLocalOnly(): Int = serverDrive?.localOnly?.size ?: 0
+
+    /** The account has no other way back in after this device signs out: no e-mail and no other device. */
+    fun serverLastWayIn(): Boolean = server?.email == null && serverDevices.size <= 1
 
     fun loadServerDevices() = scope.launch {
         serverDevices = runCatching { server?.devices() }.getOrNull() ?: serverDevices

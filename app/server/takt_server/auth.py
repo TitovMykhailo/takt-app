@@ -67,6 +67,10 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+# A refresh token used again within this many seconds counts as a lost answer, not a theft.
+REFRESH_GRACE_S = 120
+
+
 class Auth:
     def __init__(self, db: Db, secret: bytes, access_ttl: int, refresh_ttl: int):
         self.db, self.secret, self.access_ttl, self.refresh_ttl = db, secret, access_ttl, refresh_ttl
@@ -136,13 +140,20 @@ class Auth:
                 (h,)).fetchone()
             if not row or row["revoked"] or row["expires"] < int(time.time()):
                 return None
+            now = int(time.time())
             if row["used"]:
-                # A refresh token used twice was copied: sign that device out everywhere.
+                if now - row["used"] <= REFRESH_GRACE_S:
+                    # The same token again within a short time: the answer to the first use was lost (network,
+                    # a cancelled request, a second browser tab), not stolen. Give a new pair instead of a lockout.
+                    return self._tokens(c, row["user_id"], row["device_id"])
+                # Used twice long apart: a copy was stolen. Sign that device out everywhere.
                 c.execute("UPDATE devices SET revoked = 1 WHERE id = ?", (row["device_id"],))
                 c.execute("DELETE FROM refresh_tokens WHERE device_id = ?", (row["device_id"],))
                 return None
-            c.execute("UPDATE refresh_tokens SET used = 1 WHERE hash = ?", (h,))
-            c.execute("DELETE FROM refresh_tokens WHERE device_id = ? AND used = 1 AND hash != ?", (row["device_id"], h))
+            c.execute("UPDATE refresh_tokens SET used = ? WHERE hash = ?", (now, h))
+            # Tokens used before the grace window are dead weight; the newest used one stays for the window.
+            c.execute("DELETE FROM refresh_tokens WHERE device_id = ? AND used != 0 AND used < ? AND hash != ?",
+                      (row["device_id"], now - REFRESH_GRACE_S, h))
             return self._tokens(c, row["user_id"], row["device_id"])
 
     def check(self, token: str) -> tuple[str, str] | None:

@@ -5,7 +5,9 @@ import app.takt.platform.HttpCall
 import app.takt.platform.HttpResult
 import app.takt.platform.SecretStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -181,8 +183,18 @@ class ServerSession(
 
     /** A valid access token, renewed if needed; null when the session is over (the device was signed out elsewhere). */
     suspend fun freshAccess(force: Boolean = false): String? = lock.withLock {
+        // Another copy of the app may have renewed the session meanwhile (a second browser tab): take its tokens.
+        val stored = runCatching { secrets.read(TaktCloud.SESSION_KEY)?.let { json.decodeFromString(Session.serializer(), it) } }.getOrNull()
+        val adopted = session != null && stored != null && stored.url == baseUrl && stored.deviceId == session!!.deviceId && stored.refresh != session!!.refresh
+        if (adopted) session = stored
         val s = session ?: return null
         if (!force && s.accessUntil - nowSeconds() > 60) return s.access
+        if (force && adopted && s.accessUntil - nowSeconds() > 60) return s.access
+        // Not cancellable: once the server has rotated the token, the new one must be kept, or the device is locked out.
+        withContext(NonCancellable) { renew(s) }
+    }
+
+    private suspend fun renew(s: Session): String? {
         val r = send("POST", "/api/v1/auth/refresh", body = obj { put("refresh_token", s.refresh) })
         when (r.status) {
             in 200..299 -> {
@@ -193,10 +205,10 @@ class ServerSession(
                     accessUntil = nowSeconds() + (o["expires_in"]?.jsonPrimitive?.longOrNull ?: 3600),
                 )
                 save(next)
-                next.access
+                return next.access
             }
             // The refresh token is gone: the device was removed, or the token was used twice (a copy was stolen).
-            401 -> { save(null); null }
+            401 -> { save(null); return null }
             else -> throw ServerError(tr("Сервер не ответил. Попробую позже."), r.status)
         }
     }
@@ -223,6 +235,9 @@ class ServerSession(
         val h = if (body != null && "Content-Type" !in headers) headers + ("Content-Type" to "application/json") else headers
         return try {
             http.call(method, baseUrl + path, h, body, timeoutMs)
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            // A request that took too long (the web client times out this way): no answer, not a cancelled job.
+            throw ServerError(tr("Нет связи с сервером Такта."), 0, offline = true, cause = e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

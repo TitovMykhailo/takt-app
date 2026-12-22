@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import re
 import time
 from collections import defaultdict
@@ -70,6 +71,13 @@ class RateLimiter:
         self.rate, self.burst = rate, burst
         self.buckets: dict[str, list[float]] = defaultdict(lambda: [float(burst), time.monotonic()])
 
+    def available(self, key: str) -> float:
+        b = self.buckets[key]
+        now = time.monotonic()
+        b[0] = min(self.burst, b[0] + (now - b[1]) * self.rate)
+        b[1] = now
+        return b[0]
+
     def allow(self, key: str, cost: float = 1.0) -> bool:
         b = self.buckets[key]
         now = time.monotonic()
@@ -79,7 +87,9 @@ class RateLimiter:
             return False
         b[0] -= cost
         if len(self.buckets) > 50_000:
-            self.buckets.clear()
+            # Drop the quietest half (full buckets: addresses that were idle), never the ones being limited now.
+            for k in sorted(self.buckets, key=lambda k: -self.buckets[k][0])[:25_000]:
+                del self.buckets[k]
         return True
 
 
@@ -116,6 +126,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     metrics = Metrics()
     general = RateLimiter(rate=20, burst=60)
     logins = RateLimiter(rate=0.1, burst=10)  # 10 tries, then one per 10 s per address
+    # Wrong pairing codes from everywhere together: many addresses must not add up to a guessing machine.
+    # 20 a minute server-wide keeps the chance of hitting one live 8-digit code below 1 in 3 000 a day.
+    pair_misses = RateLimiter(rate=20 / 60, burst=20)
+    signups = RateLimiter(rate=s.limits.signups_per_hour / 3600, burst=max(10, s.limits.signups_per_hour // 4))
     waiters: dict[str, asyncio.Event] = {}
     state: dict = {}
 
@@ -222,7 +236,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(429, "Слишком много попыток. Подожди немного.")
 
     @app.post("/api/v1/auth/device", dependencies=[Depends(login_gate)])
-    def device(body: DeviceIn):
+    def device(request: Request, body: DeviceIn):
+        # New accounts from everywhere together: a crowd of addresses must not fill the disk with empty accounts.
+        if not getattr(request.state, "trusted", False) and not signups.allow("*"):
+            raise HTTPException(429, "Сейчас слишком много новых аккаунтов. Попробуй через несколько минут.")
         return auth.new_device_account(body.name, body.platform)
 
     @app.post("/api/v1/auth/register")
@@ -254,8 +271,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/v1/auth/pair/finish", dependencies=[Depends(login_gate)])
     def pair_finish(body: PairIn):
+        if pair_misses.available("*") < 1:
+            raise HTTPException(429, "Слишком много попыток. Подожди минуту.")
         got = auth.pair_finish(body.code, body.name, body.platform)
         if not got:
+            pair_misses.allow("*")
             raise HTTPException(401, "Код не подошёл или устарел.")
         return got
 
@@ -321,6 +341,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404)
         return Response(bytes(r["body"]), media_type="application/octet-stream", headers={"ETag": f'"{r["version"]}"'})
 
+    def low_disk() -> bool:
+        """Under 1 GB free the server stops taking attachments (the calendars keep syncing): a full disk breaks everyone."""
+        try:
+            st = os.statvfs(s.data_dir)
+            return st.f_bavail * st.f_frsize < 1024 ** 3
+        except OSError:
+            return False
+
     @app.put("/api/v1/files/{name}")
     async def file_put(name: str, request: Request, who=Depends(user), if_match: str | None = Header(None)):
         """Writes only over the version the device read (If-Match), so two devices never overwrite each other."""
@@ -342,9 +370,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 have = cur["version"] if cur else 0
                 if have != int(expected):
                     return 412, have
-                tot = c.execute("SELECT COALESCE(SUM(size),0) t, COUNT(*) n FROM files WHERE user_id = ? AND name != ?", (uid, name)).fetchone()
-                if tot["t"] + len(body) > s.limits.user_max_bytes or tot["n"] >= s.limits.user_max_files:
-                    return 507, have
+                if cur is None and low_disk():
+                    return 507, have  # nothing new while the disk is nearly full; existing calendars still update
+                # Only attachments count against the quota: the calendar itself must always fit, or all sync stops.
+                if name.startswith("file-"):
+                    tot = c.execute("SELECT COALESCE(SUM(size),0) t, COUNT(*) n FROM files WHERE user_id = ? AND name != ? AND name LIKE 'file-%'", (uid, name)).fetchone()
+                    if tot["t"] + len(body) > s.limits.user_max_bytes or tot["n"] >= s.limits.user_max_files or low_disk():
+                        return 507, have
                 c.execute("UPDATE users SET cursor = cursor + 1 WHERE id = ?", (uid,))
                 v = c.execute("SELECT cursor FROM users WHERE id = ?", (uid,)).fetchone()["cursor"]
                 c.execute("""INSERT INTO files(user_id, name, version, size, updated, device_id, body) VALUES (?,?,?,?,?,?,?)

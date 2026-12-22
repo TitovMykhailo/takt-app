@@ -152,6 +152,7 @@ class ServerSyncTest {
         val copy = MemorySecrets().also { it.map.putAll(iphone.secrets.map) }
         server.now += 4000
         assertNotNull(iphone.session.freshAccess())
+        server.now += 600 // the thief comes later than a lost answer could
         val thief = ServerSession(server.http, copy, { server.now })
         assertNull(thief.freshAccess())
         // The real device notices on its next renewal and has to be connected again; its calendar stays.
@@ -187,6 +188,22 @@ class ServerSyncTest {
         assertFalse(iphone.session.signedIn)
         assertFalse(mac.session.freshAccess(force = true) != null)
         assertEquals(listOf("Личное"), iphone.titles())
+    }
+
+    @Test
+    fun aLostAnswerToATokenRenewalDoesNotLockTheDeviceOut() = runTest {
+        val server = FakeTaktServer()
+        val (iphone, _) = pair(server, backgroundScope)
+        iphone.add("До", "a"); iphone.sync.run()
+        server.now += 3600 // the access token ran out
+        server.loseAnswerTo = "/api/v1/auth/refresh" // the server rotated the token, the app never heard
+        assertIs<CloudSync.Outcome.Failed>(iphone.sync.run())
+        assertTrue(iphone.session.signedIn)
+        server.now += 30
+        iphone.add("После", "b")
+        assertIs<CloudSync.Outcome.Done>(iphone.sync.run())
+        assertTrue(iphone.session.signedIn)
+        // Much later the same old token again is a stolen copy: that one is still refused (checked in the server tests).
     }
 
     @Test

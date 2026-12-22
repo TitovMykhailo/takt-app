@@ -19,7 +19,8 @@ echo "backup holds: users=$(sqlite3 "$tmp/takt.db" 'SELECT COUNT(*) FROM users')
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 if [ -f "$DB" ]; then
   mv "$DB" "$DB.before-restore-$stamp"
-  rm -f "$DB-wal" "$DB-shm"
+  # The old database's journal travels with it: it may hold its newest writes.
+  for x in wal shm; do if [ -f "$DB-$x" ]; then mv "$DB-$x" "$DB.before-restore-$stamp-$x"; fi; done
 fi
 install -m 640 "$tmp/takt.db" "$DB"
 id takt >/dev/null 2>&1 && chown takt:takt "$DB"

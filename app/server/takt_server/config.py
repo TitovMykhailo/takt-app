@@ -22,6 +22,7 @@ def _float(name: str, default: float) -> float:
 @dataclass
 class Limits:
     # Per person and per device: one account cannot spend the project's budget.
+    signups_per_hour: int = 300  # new accounts, all addresses together
     ai_per_minute: int = 10
     ai_per_day_user: int = 50
     ai_per_day_device: int = 50
@@ -60,6 +61,7 @@ def load() -> Settings:
         # Development only: a random secret per start (tokens stop working after a restart).
         secret = os.urandom(32).hex()
     l = Limits(
+        signups_per_hour=_int("TAKT_SIGNUPS_PER_HOUR", 300),
         ai_per_minute=_int("TAKT_AI_PER_MINUTE", 10),
         ai_per_day_user=_int("TAKT_AI_PER_DAY_USER", 50),
         ai_per_day_device=_int("TAKT_AI_PER_DAY_DEVICE", 50),

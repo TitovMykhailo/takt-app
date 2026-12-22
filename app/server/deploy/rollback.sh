@@ -3,7 +3,8 @@
 set -euo pipefail
 ROOT=/opt/takt
 cur=$(readlink -f "$ROOT/current")
-prev=$(ls -1dt "$ROOT"/releases/*/ | sed 's#/$##' | grep -vx "$cur" | head -1)
+# Only a release that once ran (listed by update.sh), never a half-built or failed one.
+prev=$(tac "$ROOT/good" 2>/dev/null | grep -vx "$cur" | while read -r d; do [ -d "$d" ] && { echo "$d"; break; }; done)
 [ -n "$prev" ] || { echo "no previous release"; exit 1; }
 ln -sfn "$prev" "$ROOT/current.new" && mv -T "$ROOT/current.new" "$ROOT/current"
 systemctl restart takt

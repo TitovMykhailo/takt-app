@@ -60,6 +60,14 @@ if [ -n "$PREV" ] && [ -f /var/lib/takt/takt.db ]; then
   # A backup that does not open is no backup: open it in a throwaway copy before switching.
   /usr/local/lib/takt/restore-test.sh || { status failed "restore test"; log "the backup does not restore; not switching"; exit 1; }
 fi
+# The release running now has worked: on the first deploy with this list, it seeds it.
+[ -f "$ROOT/good" ] || { [ -n "$PREV" ] && echo "$PREV" > "$ROOT/good"; } || true
+# The service unit goes in before the restart, so a release that needs a changed unit starts with it.
+UNIT_CHANGED=0
+if ! cmp -s "$REL/app/server/deploy/takt.service" /etc/systemd/system/takt.service; then
+  cp /etc/systemd/system/takt.service /etc/systemd/system/takt.service.prev 2>/dev/null || true
+  install -m 644 "$REL/app/server/deploy/takt.service" /etc/systemd/system/; systemctl daemon-reload; UNIT_CHANGED=1
+fi
 ln -sfn "$REL" "$ROOT/current.new" && mv -T "$ROOT/current.new" "$ROOT/current"
 systemctl restart takt
 ok=0
@@ -69,6 +77,7 @@ for _ in $(seq 1 30); do
 done
 if [ "$ok" != 1 ]; then
   log "new release does not answer; going back"
+  if [ "$UNIT_CHANGED" = 1 ] && [ -f /etc/systemd/system/takt.service.prev ]; then mv /etc/systemd/system/takt.service.prev /etc/systemd/system/takt.service; systemctl daemon-reload; fi
   if [ -n "$PREV" ]; then ln -sfn "$PREV" "$ROOT/current.new" && mv -T "$ROOT/current.new" "$ROOT/current"; systemctl restart takt; fi
   status rolled_back "did not answer"
   exit 1
@@ -96,6 +105,13 @@ if [ -n "$DOMAIN" ]; then
 fi
 echo "$REF" > /var/lib/takt/deployed_ref
 status deployed
-# Keep the last 3 releases for rollback.
-ls -1dt "$ROOT"/releases/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+# Releases that answered after a switch, newest last: rollback goes only to one of these.
+echo "$REL" >> "$ROOT/good"
+tail -n 5 "$ROOT/good" > "$ROOT/good.new" && mv "$ROOT/good.new" "$ROOT/good"
+# Keep the current release and the last 3 good ones; a failed build is never what is kept for rollback.
+for d in "$ROOT"/releases/*/; do
+  d=${d%/}
+  [ "$d" = "$(readlink -f "$ROOT/current")" ] && continue
+  tail -n 3 "$ROOT/good" | grep -qx "$d" || rm -rf "$d"
+done
 log "deployed $REF"
