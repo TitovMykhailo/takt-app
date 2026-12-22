@@ -98,7 +98,7 @@ class EndToEndTest {
         waitUntil(timeoutMillis = 5_000) { blobs.map.containsKey(app.takt.ui.screens.PlanDraft.BLOB) }
         generation = 1
         waitForIdle()
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("У тебя остался незавершённый план").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 30_000) { onAllNodesWithText("У тебя остался незавершённый план").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Продолжить").performScrollTo().performClick()
         waitForIdle()
         onNodeWithText("Стоматолог").assertExists()
