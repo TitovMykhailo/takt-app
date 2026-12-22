@@ -31,6 +31,8 @@ echo "unprivileged user namespaces: kernel.unprivileged_userns_clone=$(sysctl -n
 
 say "Packages"
 export DEBIAN_FRONTEND=noninteractive
+# needrestart must never restart services (it restarted takt.service once): list only.
+export NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1
 apt-get update -qq
 apt-get install -y -qq git python3-venv python3-pip jq xz-utils bubblewrap ca-certificates curl openssh-client >/dev/null
 echo "git $(git --version | cut -d' ' -f3), python $(python3 --version | cut -d' ' -f2), bwrap $(bwrap --version 2>/dev/null | cut -d' ' -f2)"
@@ -49,11 +51,13 @@ fi
 echo "node $(/opt/node/bin/node --version)"
 
 say "Codex CLI $CODEX_VERSION (npm, integrity checked by npm)"
-if ! grep -q "$CODEX_VERSION" <<<"$(/opt/codex/bin/codex --version 2>/dev/null)"; then
+# The npm launcher starts with `#!/usr/bin/env node`: /usr/local/bin/codex is a wrapper that brings its own node.
+printf '#!/bin/sh\nPATH=/opt/node/bin:$PATH exec /opt/codex/bin/codex "$@"\n' > /usr/local/bin/codex.new
+chmod 755 /usr/local/bin/codex.new; mv -f /usr/local/bin/codex.new /usr/local/bin/codex
+if ! grep -q "$CODEX_VERSION" <<<"$(/usr/local/bin/codex --version 2>/dev/null)"; then
   PATH=/opt/node/bin:$PATH npm install -g --prefix /opt/codex --no-fund --no-audit "@openai/codex@$CODEX_VERSION" >/dev/null
 fi
-ln -sfn /opt/codex/bin/codex /usr/local/bin/codex
-/opt/codex/bin/codex --version
+/usr/local/bin/codex --version
 
 say "Users codex and codextest, own disk"
 id codex >/dev/null 2>&1 || useradd --system --user-group --home-dir /srv/codex --no-create-home --shell /bin/bash codex
@@ -102,12 +106,12 @@ for k in read write; do
 done
 
 say "Codex sign-in (ChatGPT account, device code)"
-if grep -qi chatgpt <<<"$(runuser -u codex -- env HOME=/srv/codex CODEX_HOME=/srv/codex/.codex /opt/codex/bin/codex login status 2>&1)"; then
+if grep -qi chatgpt <<<"$(runuser -u codex -- env HOME=/srv/codex CODEX_HOME=/srv/codex/.codex /usr/local/bin/codex login status 2>&1)"; then
   echo "already signed in with ChatGPT"
 else
   systemctl stop codex-login 2>/dev/null || true; systemctl reset-failed codex-login 2>/dev/null || true
   systemd-run --unit=codex-login --uid=codex --gid=codex -p Slice=codex.slice -p RuntimeMaxSec=1000 \
-    -E HOME=/srv/codex -E CODEX_HOME=/srv/codex/.codex -E NO_COLOR=1 /opt/codex/bin/codex login --device-auth >/dev/null
+    -E HOME=/srv/codex -E CODEX_HOME=/srv/codex/.codex -E NO_COLOR=1 /usr/local/bin/codex login --device-auth >/dev/null
   sleep 12
   journalctl -u codex-login --no-pager -o cat | grep -vE '^\s*$' | tail -12
   echo "(one-time code, expires in 15 minutes; nothing permanent is shown)"

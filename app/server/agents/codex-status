@@ -3,8 +3,8 @@
 . /etc/codex-runner/runner.env 2>/dev/null
 echo "TAKT: $(systemctl is-active takt), /ready $(curl -fsS -o /dev/null -m 3 -w '%{time_total}s' http://127.0.0.1:8080/ready 2>/dev/null || echo down)"
 echo "VM: load $(cut -d' ' -f1-3 /proc/loadavg), memory available $(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) MB, / free $(df -h --output=avail / | tail -1 | tr -d ' ')"
-echo "Codex: $(/opt/codex/bin/codex --version 2>/dev/null), node $(/opt/node/bin/node --version 2>/dev/null)"
-echo "Sign-in: $(runuser -u codex -- env HOME=/srv/codex CODEX_HOME=/srv/codex/.codex /opt/codex/bin/codex login status 2>&1 | head -1 | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<e-mail>/g')"
+echo "Codex: $(/usr/local/bin/codex --version 2>/dev/null), node $(/opt/node/bin/node --version 2>/dev/null)"
+echo "Sign-in: $(runuser -u codex -- env HOME=/srv/codex CODEX_HOME=/srv/codex/.codex /usr/local/bin/codex login status 2>&1 | head -1 | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<e-mail>/g')"
 echo "Timer: $(systemctl is-enabled codex-runner.timer 2>/dev/null) / $(systemctl is-active codex-runner.timer 2>/dev/null)$([ -e /etc/codex-runner/disabled ] && echo ', DISABLED flag set')"
 echo "Disk /srv/codex: $(df -h --output=used,size /srv/codex 2>/dev/null | tail -1)"
 echo "Running units:"; systemctl list-units --no-legend --plain 'codex-*' | sed 's/^/  /'

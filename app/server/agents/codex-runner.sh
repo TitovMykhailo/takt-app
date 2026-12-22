@@ -154,7 +154,7 @@ step tests codextest none 960 "$rw_tests" after
 as_codex tee "/srv/codex/out/$next/tests-after.txt" >/dev/null < "$LOG_DIR/codex-$next-tests.log" || true
 usage=$(as_codex cat "/srv/codex/out/$next/events.jsonl" 2>/dev/null | jq -rs '[.[] | select(.type=="turn.completed") | .usage] |
   if length==0 then "n/a" else "input \(map(.input_tokens // 0)|add), cached \(map(.cached_input_tokens // 0)|add), output \(map(.output_tokens // 0)|add)" end' 2>/dev/null || echo n/a)
-{ printf '%s' "$facts"; echo "- Codex CLI: $(/opt/codex/bin/codex --version 2>/dev/null); работа агента: $agent_min мин; токены подписки ChatGPT: $usage"
+{ printf '%s' "$facts"; echo "- Codex CLI: $(/usr/local/bin/codex --version 2>/dev/null); работа агента: $agent_min мин; токены подписки ChatGPT: $usage"
   echo "- Песочница: systemd (пользователь codex, без production, без 127.0.0.1/IMDS/WireServer) + встроенная песочница Codex (проверена перед запуском)"
   echo "- Тесты: пользователь codextest, без сети, без доступа ко входу Codex"; } | as_codex tee "/srv/codex/out/$next/facts.txt" >/dev/null
 step commit codex none 300 "$rw_all"; outcome commit

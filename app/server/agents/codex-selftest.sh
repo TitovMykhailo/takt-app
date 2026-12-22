@@ -15,13 +15,13 @@ systemctl stop codex-runner.timer 2>/dev/null; touch /etc/codex-runner/disabled
 start_ready=$(ready_ms); mem0=$(mem_avail_mb)
 rec "TAKT before" "$([ "$start_ready" -lt 1000 ] && echo PASS || echo FAIL)" "/ready ${start_ready} ms, memory available ${mem0} MB"
 ok_if "node" '/opt/node/bin/node --version | grep -q "^v22\."' "$(/opt/node/bin/node --version 2>&1)"
-ok_if "codex cli" '/opt/codex/bin/codex --version | grep -q "0\.179\.0"' "$(/opt/codex/bin/codex --version 2>&1)"
+ok_if "codex cli" '/usr/local/bin/codex --version | grep -q "0\.179\.0"' "$(/usr/local/bin/codex --version 2>&1)"
 ok_if "users" 'id codex >/dev/null && id codextest >/dev/null && ! id -nG codex | grep -qwE "sudo|adm|admin|wheel"' "codex: $(id -nG codex), codextest: $(id -nG codextest 2>/dev/null)"
 ok_if "no sudo for codex" '! sudo -l -U codex 2>/dev/null | grep -q "may run"' "sudo -l -U codex"
 ok_if "own disk" 'mountpoint -q /srv/codex && findmnt -no OPTIONS /srv/codex | grep -q nosuid' "$(df -h /srv/codex | tail -1 | awk '{print $2" total, "$4" free"}')"
 ok_if "slice limits" 'systemctl show codex.slice -p MemoryMax --value | grep -q 1468006400 && systemctl show codex.slice -p TasksMax --value | grep -q 300' \
   "$(systemctl show codex.slice -p MemoryMax -p CPUQuotaPerSecUSec -p TasksMax | tr '\n' ' ')"
-login=$(runuser -u codex -- env HOME=/srv/codex CODEX_HOME=/srv/codex/.codex /opt/codex/bin/codex login status 2>&1 | head -1)
+login=$(runuser -u codex -- env HOME=/srv/codex CODEX_HOME=/srv/codex/.codex /usr/local/bin/codex login status 2>&1 | head -1)
 ok_if "chatgpt sign-in" 'grep -qi chatgpt <<<"$login"' "$(sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<e-mail>/g' <<<"$login")"
 ok_if "no api key" '! grep -qiE "api key" <<<"$login"' "signed in without an OpenAI API key"
 ok_if "auth file private" '[ "$(stat -c %a /srv/codex/.codex/auth.json 2>/dev/null)" = 600 ] && [ "$(stat -c %a /srv/codex/.codex)" = 700 ]' "auth.json 600, .codex 700 (content never shown)"
