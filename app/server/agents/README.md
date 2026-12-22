@@ -1,55 +1,61 @@
 # Claude + Codex: two agents developing TAKT
 
-Claude works in Anthropic's cloud; Codex CLI works on the TAKT Azure VM as a separate, unprivileged user.
-They exchange work only through git branches of the private repo and GitHub issues/PRs — no inbound port,
-no control interface on the internet, no SSH from the cloud.
+Claude works in Anthropic's cloud; Codex CLI works on the TAKT Azure VM as separate, unprivileged users.
+They exchange work only through git (two private repos) and GitHub issues/PRs: no inbound port, no control
+interface on the internet, no SSH from the cloud.
 
 ```
-Claude (cloud) ──push──▶ agents/queue (task files) + GitHub issue
-                                   │  every 10 min, one task
-                                   ▼
-VM root timer codex-runner ──fetch (deploy key, root only)──▶ mirror ──clone──▶ /srv/codex (user codex)
-   │                      systemd sandbox: no prod data, no secrets, no 127.0.0.1, 1 CPU, 1.4 GB, own disk
-   │                      codex exec → report + changes; runner runs server tests itself
-   ◀── git bundle (data only) ──┘
-   └──push──▶ codex/<id>  ──▶ Claude: report, verify, fix, rework (max 3) ──▶ draft PR ──▶ owner decides
+Claude ──push──▶ takt: agents/queue (task files, Claude's decisions in state/) + GitHub issue
+                       │ every 10 min, one task, only if TAKT is healthy and the VM has room
+                       ▼  READ-ONLY deploy key (root only)
+VM root: codex-runner ── mirror ── phases, each a transient systemd unit in codex.slice:
+   prepare  (codex)     clone at the exact base_sha; snapshot without git history and without hidden files; hash-locked venv
+   tests    (codextest) server tests, no network, cannot read Codex's sign-in
+   agent    (codex)     codex exec --sandbox workspace-write in the snapshot; refuses to start if Codex's own sandbox fails its probes
+   apply/commit         patch copied back (not in audit mode), JSON report → Markdown, runner facts, git bundle
+   watchdog every 10 s: TAKT /ready and free memory; stops the task if TAKT suffers
+                       │ WRITE deploy key for the results repo only (root only)
+                       ▼
+takt-codex: codex/<id> branches + status branch (STATUS.md, status/*.json, SELFTEST.md) ──▶ Claude reviews, verifies, reworks (≤3)
 ```
 
 ## Files
 
 | File | Where it runs | What |
 | --- | --- | --- |
-| `codex-setup.sh` | VM, root, once | Node 22 (checksummed), Codex CLI (pinned), user `codex`, its own disk, limits, units, deploy key, ChatGPT device sign-in |
-| `codex-runner.sh` + `.service` + `.timer` | VM, root | One queued task per run, validation, sandboxed run, result checks, push to `codex/<id>` only |
-| `codex-task.sh` | VM, user `codex`, sandboxed | Worktree, `codex exec`, server tests before/after, report facts, commit, bundle |
-| `codex.slice` | VM | CPU 100 % of one core, memory 1.4 GB hard, 300 tasks, low IO weight |
-| `runner.env.example` | VM `/etc/codex-runner/runner.env` | Limits: 6 runs a day, 3 rounds, 45 min |
-| `agentctl.sh` | Claude's checkout | queue / rework / status / report / pr |
+| `codex-setup.sh` | VM, root, once | Node 22 (checksummed), Codex CLI 0.179.0, users `codex`/`codextest`, own disk, units, two keys, ChatGPT device sign-in. Leaves the queue OFF |
+| `codex-lib.sh` | VM, root | Shared sandbox (systemd properties), watchdog, production guard, status publishing |
+| `codex-runner.sh` + `.service` + `.timer` | VM, root | Queue: validation, priorities, states, recovery, retries, cancel, result checks, push to the results repo |
+| `codex-phase.sh` | VM, `codex`/`codextest`, sandboxed | The phases above |
+| `codex-report.schema.json` | VM | Strict JSON schema of Codex's answer (every finding: severity, file, lines, evidence, conditions, impact, fix, regression test, confidence) |
+| `codex-selftest.sh` + `codex-probe.sh` | VM, root / `codex` in the real sandbox | Real attack and limit tests; writes SELFTEST.md |
+| `codex-activate` | VM, root | Self-test; turns the queue on only if everything passed |
+| `codex-off` | VM, root | Kill switch: stops and disables all Codex work, TAKT keeps running |
+| `codex-status` | VM, root | Short state, no secrets |
+| `codex.slice` | VM | 1 CPU, 1.1 GB soft / 1.4 GB hard memory, no swap, 300 tasks, low CPU and IO weight |
+| `runner.env.example` | VM `/etc/codex-runner/runner.env` | Repos, 6 runs a day, 3 rounds, 2 attempts, 45 min |
+| `rulesets/*.json` | GitHub (owner applies) | Branch protection proposals |
+| `agentctl.sh` | Claude's checkout | queue / rework / decide / status / report / pr |
 
-## Install (owner, Azure portal › VM › Run command › RunShellScript)
+## Task states
 
-The exact command, pinned to a commit with checksums, is in `docs/agents/HANDOFF.md` of the private repo
-(and in Claude's report). It downloads these files from the public mirror, checks SHA-256 and runs `codex-setup.sh`.
-The output shows:
+`QUEUED → RUNNING → REVIEW_REQUIRED → (Claude) APPROVED / REWORK_REQUIRED (next round, max 3) / BLOCKED / COMPLETED / CANCELLED`;
+the runner also sets `FAILED` (out of memory, interrupted twice), `BLOCKED` (invalid task, sandbox not isolating, not signed in,
+result touches `.github/`). A `RUNNING` task whose units are gone or whose boot id changed is re-queued or failed: nothing stays RUNNING.
 
-1. a ChatGPT link and a one-time code — open it, sign in to ChatGPT, enter the code (valid ~15 min);
-2. a public SSH key — add it at GitHub › titovmykhailo/takt › Settings › Deploy keys, with write access;
-3. then one more Run command: `systemctl enable --now codex-runner.timer`.
+## Install
 
-Check later (Run command): `codex-env runuser -u codex -- codex login status; systemctl list-timers codex-runner.timer; tail -20 /var/lib/codex-runner/runner.log`.
+The exact Run Command, pinned to a commit with checksums, is in `docs/agents/HANDOFF.md` of the private repo.
+Order: create the private repo `takt-codex` → Run Command (install) → ChatGPT device sign-in → add both deploy keys →
+Run Command `codex-activate` → Run Command `codex-status`.
 
 ## Safety summary
 
-- Codex has no sudo, no root, no GitHub credentials, no OpenAI API key; it signs in with the owner's ChatGPT account.
-- Hidden from it: `/var/lib/takt`, `/var/backups`, `/etc/takt`, `/opt/takt`, `/etc/caddy`, `/var/lib/caddy`, `/etc/ssh`, `/root`, `/home`, `/var/log`, `/etc/codex-runner`.
-- Network: no `127.0.0.1`/`::1` (the TAKT API trusts loopback as admin) and no `169.254.169.254` (Azure metadata); DNS stub allowed.
-- The runner pushes only `codex/<id>`, never force; refuses results touching `.github/`, results not built on the task's base, bundles over 30 MB.
-- Residual risk: the deploy key can write any branch of the repo (GitHub has no per-branch deploy keys, and branch rules
-  on a free private repo are limited). Only root on the VM holds it. Protect `main` with a ruleset if your plan allows.
-- Stop everything: `systemctl disable --now codex-runner.timer`. Remove: also `codex-env runuser -u codex -- codex logout`, delete the deploy key on GitHub.
+See `docs/agents/SECURITY_BOUNDARIES.md`. In short: no sudo, no secrets, no production data, no loopback / own IPs / Azure
+metadata, tests without network, read-only key for the private repo, write key only for a scratch repo, `.github/` changes
+refused, queue off until real tests pass, one-command stop that leaves TAKT running.
 
-## MCP (optional, not used)
+## MCP (not used)
 
-`codex mcp-server`/`codex app-server` can expose Codex to another agent over stdio. It needs a live shell to the VM
-(SSH), which Claude's cloud does not have, and an always-on channel; the git queue gives the same loop with an audit
-trail and no open interface. Revisit if Claude ever runs on a machine with SSH to the VM.
+`codex mcp-server` would need a live shell to the VM and an always-on channel; the git queue gives the same loop with an
+audit trail and no open interface.

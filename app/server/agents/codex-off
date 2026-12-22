@@ -1,0 +1,12 @@
+#!/bin/bash
+# Emergency stop of the whole multi-agent system. TAKT Cloud keeps running.
+#   codex-off        stop and disable;   codex-off --status   show what is running
+set -u
+if [ "${1:-}" = --status ]; then systemctl list-units --no-legend 'codex-*' ; systemctl status codex.slice --no-pager | head -5; exit 0; fi
+touch /etc/codex-runner/disabled
+systemctl disable --now codex-runner.timer 2>/dev/null
+systemctl stop codex-runner.service codex-login.service 2>/dev/null
+for u in $(systemctl list-units --no-legend --plain 'codex-*' | awk '{print $1}'); do systemctl stop "$u"; done
+systemctl stop codex.slice 2>/dev/null   # anything left in the slice is killed
+pkill -KILL -u codex 2>/dev/null; pkill -KILL -u codextest 2>/dev/null
+echo "Codex stopped and disabled. TAKT: $(systemctl is-active takt). Turn back on: codex-activate"

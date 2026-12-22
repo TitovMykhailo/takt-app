@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "findings", "changes", "tests_run", "not_verified"],
+  "properties": {
+    "summary": {"type": "string"},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "title", "file", "lines", "evidence", "conditions", "impact", "fix", "regression_test", "confidence"],
+        "properties": {
+          "severity": {"type": "string", "enum": ["Critical", "High", "Medium", "Low"]},
+          "title": {"type": "string"},
+          "file": {"type": "string"},
+          "lines": {"type": "string"},
+          "evidence": {"type": "string"},
+          "conditions": {"type": "string"},
+          "impact": {"type": "string"},
+          "fix": {"type": "string"},
+          "regression_test": {"type": "string"},
+          "confidence": {"type": "string", "enum": ["high", "medium", "low"]}
+        }
+      }
+    },
+    "changes": {"type": "string"},
+    "tests_run": {"type": "string"},
+    "not_verified": {"type": "string"}
+  }
+}

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Runs the real self-test; turns the queue on only if every required check passes.
+set -u
+if /usr/local/lib/codex-runner/codex-selftest.sh; then
+  rm -f /etc/codex-runner/disabled
+  systemctl enable --now codex-runner.timer >/dev/null 2>&1
+  echo "ACTIVE: the queue is on (timer every 10 min, one task at a time)."
+else
+  echo "NOT ACTIVATED: fix the FAIL lines above; the queue stays off."; exit 1
+fi
