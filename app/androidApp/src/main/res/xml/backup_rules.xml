@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9–11: back up only to an end-to-end encrypted cloud backup or by direct transfer. -->
+<full-backup-content>
+    <include domain="file" path="." requireFlags="clientSideEncryption|deviceToDeviceTransfer" />
+    <include domain="database" path="." requireFlags="clientSideEncryption|deviceToDeviceTransfer" />
+    <include domain="sharedpref" path="." requireFlags="clientSideEncryption|deviceToDeviceTransfer" />
+</full-backup-content>

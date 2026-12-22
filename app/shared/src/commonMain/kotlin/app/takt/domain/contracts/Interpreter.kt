@@ -111,6 +111,8 @@ data class EventDraft(
      * likelier one, but the app asks before saving: a wrong guess could make the person miss something.
      */
     val timeChoices: List<Int> = emptyList(),
+    /** «Если будет дождь, отменить пробежку»: the condition said before the task, kept with it (shown in its note). */
+    val condition: String? = null,
 )
 
 /** Parts of the day, with the minutes a task said «вечером» may start in. */

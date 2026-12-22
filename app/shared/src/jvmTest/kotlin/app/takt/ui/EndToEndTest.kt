@@ -71,7 +71,47 @@ class EndToEndTest {
         onNodeWithText("Скалодром").assertExists()
         onNodeWithText("19:00–20:30").assertExists()
         onNodeWithText("Забрать заказ").assertExists()
-        onNodeWithText("17:00–17:30").assertExists()
+        // A pick-up is an errand: ≈ 15 minutes, not the old flat half hour.
+        onNodeWithText("17:00–17:15").assertExists()
+    }
+
+    /** Iteration 4 §1: a plan that was checked but not saved survives a restart, comes back, and saves once. */
+    @Test
+    fun unsavedPlanSurvivesRestartAndSavesOnce() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+        var model: AppModel? = null
+        var generation by mutableStateOf(0)
+        setContent {
+            when (generation) {
+                0 -> TaktApp(services(), appearance = Appearance(dark = false, reduceMotion = true)) { model = it }
+                1 -> TaktApp(services(), appearance = Appearance(dark = false, reduceMotion = true)) { model = it }
+                else -> TaktApp(services(), appearance = Appearance(dark = false, reduceMotion = true)) { model = it }
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Ввести текстом").performClick()
+        waitForIdle()
+        onNode(hasSetTextAction()).performTextInput("Завтра в 10 стоматолог и купить хлеб")
+        onNodeWithText("Составить план").performClick()
+        waitForIdle()
+        onNodeWithText("Стоматолог").assertExists()
+        // The app is closed on «Твой день готов» without saving: the draft file is written a moment later.
+        waitUntil(timeoutMillis = 5_000) { blobs.map.containsKey(app.takt.ui.screens.PlanDraft.BLOB) }
+        generation = 1
+        waitForIdle()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("У тебя остался незавершённый план").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Продолжить").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Стоматолог").assertExists()
+        onNodeWithText("Сохранить мой день").performClick()
+        waitForIdle()
+        assertEquals(2, model!!.data.value.events.size)
+        waitUntil(timeoutMillis = 5_000) { !blobs.map.containsKey(app.takt.ui.screens.PlanDraft.BLOB) }
+        // Another restart: no card, no second copy of the plan.
+        generation = 2
+        waitForIdle()
+        waitUntil(timeoutMillis = 10_000) { model!!.data.value.events.isNotEmpty() }
+        assertTrue(onAllNodesWithText("У тебя остался незавершённый план").fetchSemanticsNodes().isEmpty())
+        assertEquals(2, model!!.data.value.events.size)
     }
 
     @Test

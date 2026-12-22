@@ -174,6 +174,32 @@ class ComfortTest {
     }
 
     @Test
+    fun planningGoesAroundThePhoneCalendar() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
+        // A work calendar fills 9:00–13:00 tomorrow; Takt's loose task must not land on top of it, and it is never edited.
+        val tomorrow = app.takt.domain.time.Days.shift(Fixtures.today, 1)
+        val sys = object : app.takt.platform.SystemCalendar {
+            override val label = "Календарь iPhone"
+            override fun allowed() = true
+            override suspend fun allow() = true
+            override fun events(day: kotlinx.datetime.LocalDate, zone: String) =
+                if (day == tomorrow) listOf(app.takt.platform.ForeignEvent("Работа: планирование", 9 * 60, 240, "Work", 0x4285F4)) else emptyList()
+            override suspend fun add(e: app.takt.domain.model.TaktEvent): String = error("planning must not write to the phone calendar")
+        }
+        var model: AppModel? = null
+        val services = PlatformServices(PlatformStorage(doc, MemoryBlobStore(), "тест"), systemCalendar = sys, clock = Fixtures.clock(8, 0))
+        setContent { TaktApp(services, demo = false, appearance = Appearance(dark = false, reduceMotion = true)) { model = it } }
+        waitForIdle()
+        val m = model!!
+        m.setShowSystemCalendar(true)
+        waitForIdle()
+        m.phrase = "завтра написать отчёт"
+        m.parsePhrase()
+        waitUntil(timeoutMillis = 5_000) { m.nav.current == app.takt.ui.nav.Route.Review }
+        val start = app.takt.domain.text.Ru.parseTime(m.review.items.single().start)!!
+        assertTrue(start >= 13 * 60, "placed after the work block, got $start")
+    }
+
+    @Test
     fun friendsInvitationOpensAsReviewAndAddsPeople() = runComposeUiTest(testTimeout = kotlin.time.Duration.parse("3m")) {
         var file: ((String, ByteArray) -> Unit)? = null
         val inbox = object : app.takt.platform.Inbox {
@@ -434,9 +460,10 @@ class ComfortTest {
         val byTitle = m.review.items.associateBy { it.title }
         fun at(t: String) = app.takt.domain.text.Ru.parseTime(byTitle.getValue(t).start)!!
         assertEquals(600, at("Стоматолог"))
-        // Right after the dentist (30 min by default) and a 10-minute break.
-        assertEquals(640, at("Зайти в аптеку"))
-        assertTrue(at("Сдать отчёт") + 30 <= 720)
+        // Right after the dentist (≈ 1 h, estimated from the kind of task) and a 10-minute break.
+        assertEquals(670, at("Зайти в аптеку"))
+        // The report (≈ 1.5 h) still ends by noon.
+        assertTrue(at("Сдать отчёт") + byTitle.getValue("Сдать отчёт").duration.toInt() <= 720)
         assertTrue(at("Позвонить в банк") < at("Погулять"), "urgent before optional")
         // Urgent: the first free window of the day, before the other loose tasks.
         assertTrue(at("Позвонить в банк") < at("Сдать отчёт"), "urgent first")

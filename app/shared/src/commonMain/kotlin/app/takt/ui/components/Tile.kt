@@ -127,6 +127,8 @@ fun EventTile(
             .background(fill)
             .border(1.dp, edge, shape),
     ) {
+        // Under the face: a sticker decorates the tile and never covers the title or the time.
+        DecalLayer(event.decals, selectedDecal, Modifier.matchParentSize())
         // Face: one button that opens the event.
         Column(
             Modifier.fillMaxWidth().heightIn(min = if (row) 76.dp else minHeight)
@@ -188,7 +190,6 @@ fun EventTile(
                 BasicText(timeText, style = TaktType.time.copy(color = timeInk))
             }
         }
-        DecalLayer(event.decals, selectedDecal, Modifier.matchParentSize())
         if (!row) AvatarStack(people, 24.dp, ring = fill, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 12.dp))
         if (onToggle != null) {
             DoneCircle(done, gray, event.title, onToggle, Modifier.align(if (row) Alignment.CenterEnd else Alignment.TopEnd).padding(4.dp))

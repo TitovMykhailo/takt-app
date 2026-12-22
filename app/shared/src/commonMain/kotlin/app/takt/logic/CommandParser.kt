@@ -153,14 +153,36 @@ object CommandParser {
      * after a verb («купить хлеб, молоко и яйца») or names a colour («…, выдели синим»); «и» before a verb
      * («… и позвонить маме») starts one too.
      */
-    internal fun pieces(phrase: String): List<String> = phrase.split(splitRx).flatMap { part ->
+    /** «и» in front of a part of the day, a day, a weekday or a clock time: see [Flow.SAME]. */
+    private val coordRx = Regex(
+        """,?\s+(?:и|і|й)\s+(?=(?:(?:в|во|на)\s+)?(?:утром|утра|дн[её]м|дня|вечером|вечера|ночью|ночи|сегодня|завтра|послезавтра|$WEEKDAYS|понедельникам|\d{1,2}(?::\d{2})?)$E)""",
+        opts,
+    )
+    private val repeatWordsRx = Regex("""(?i)(кажд\p{L}*|по\s+(?:понедельник|вторник|сред|четверг|пятниц|суббот|воскресен|будн|выходн)\p{L}*|ежедн\p{L}*|еженед\p{L}*)""")
+    private val weekdayStartRx = Regex("""^(?:$WEEKDAYS)$E""", opts)
+
+    /** «кроме субботы», «кроме выходных», «крім неділі»: days a repeat leaves out. */
+    private val exceptRx = Regex(B + """,?\s*(?:кроме|крім|окрім|за\s+исключением)\s+((?:(?:$WEEKDAY_GEN|вівтор\p{L}*|серед\p{L}*|п['ʼ’]ятниц\p{L}*|неділ\p{L}*|выходных|будних|вихідних|будніх)(?:\s*(?:,|и|і|та)\s*)?)+)""" + E, opts)
+    private const val WEEKDAY_GEN = """понедельник\p{L}*|вторник\p{L}*|сред\p{L}*|четверг\p{L}*|пятниц\p{L}*|суббот\p{L}*|воскресен\p{L}*"""
+
+    private fun exceptDays(text: String): List<Int> {
+        val t = text.lowercase()
+        val out = mutableListOf<Int>()
+        listOf("пон|пн", "вто|вів", "сре|сер", "чет", "пят|п['ʼ’]ят", "суб", "вос|неді").forEachIndexed { i, w -> if (Regex("""(?<!\p{L})(?:$w)""").containsMatchIn(t)) out += i + 1 }
+        if (t.contains("выходн") || t.contains("вихідн")) out += listOf(6, 7)
+        if (t.contains("будн")) out += (1..5)
+        return out.distinct()
+    }
+
+    internal fun pieces(phrase: String): List<String> = Flow.coordinate(phrase, coordRx, repeatWordsRx, weekdayStartRx, "в").split(splitRx).flatMap { part ->
         val merged = mutableListOf<String>()
         for (chunk in part.split(numberComma).map { it.trim() }.filter { it.isNotEmpty() }) {
             val prev = merged.lastOrNull()
             val n = words.findAll(chunk).count()
             val listItem = prev != null && !chunk.startsWith(Flow.AFTER) && !aside.matches(chunk) && startsWithVerb(prev) && !startsWithVerb(chunk) && n <= 3 && clockRx.find(chunk) == null && !relativeRx.containsMatchIn(chunk)
             val colour = prev != null && colorCommand(", " + chunk)?.let { m -> m.range.first <= 3 } == true
-            if (listItem || colour) merged[merged.size - 1] = prev + ", " + chunk else merged += chunk
+            val except = prev != null && Regex("""^(?:кроме|крім|окрім|за\s+исключением)\s""", opts).containsMatchIn(chunk)
+            if (listItem || colour || except) merged[merged.size - 1] = prev + ", " + chunk else merged += chunk
         }
         merged.flatMap { m -> m.split(andVerb).mapIndexed { i, x -> if (i > 0) Flow.WITH + " " + x else x } }
             .flatMap { p -> Flow.verbs(p).mapIndexed { i, x -> if (i > 0) Flow.WITH + " " + x else x } }
@@ -168,10 +190,10 @@ object CommandParser {
             .map { p ->
                 // The join marks stay in front, the fillers after them go.
                 val t = p.trim()
-                val mark = Regex("""^[${Flow.AFTER}${Flow.WITH}\s]+""").find(t)?.value?.replace(" ", "") ?: ""
-                (if (mark.isEmpty()) "" else "$mark ") + filler.replace(t.removePrefix(mark).trimStart(' ', Flow.AFTER.first(), Flow.WITH.first()), "")
+                val mark = Regex("""^[${Flow.AFTER}${Flow.WITH}${Flow.SAME}\s]+""").find(t)?.value?.replace(" ", "") ?: ""
+                (if (mark.isEmpty()) "" else "$mark ") + filler.replace(t.removePrefix(mark).trimStart(' ', Flow.AFTER.first(), Flow.WITH.first(), Flow.SAME.first()), "")
             }
-            .filter { it.isNotBlank() && !aside.matches(it.trim()) && it.trim(' ', Flow.AFTER.first(), Flow.WITH.first()).isNotBlank() }
+            .filter { it.isNotBlank() && !aside.matches(it.trim()) && it.trim(' ', Flow.AFTER.first(), Flow.WITH.first(), Flow.SAME.first()).isNotBlank() }
     }
 
     /**
@@ -376,7 +398,12 @@ object CommandParser {
     /** «в половине третьего», «пол восьмого», «полвосьмого», «в четверть десятого». */
     private val halfRx = Regex(B + """(?:в\s+)?(?:(половин[еау]\s+|пол\s*-?\s*)|(четверть)\s+)($ordinalRx)""" + E, opts)
     /** «без четверти девять», «без десяти восемь». */
-    private val toHourRx = Regex(B + """(?:в\s+)?без\s+(четверти|пяти|десяти|двадцати)\s+(\d{1,2}|$spoken)""" + E, opts)
+    private val toHourRx = Regex(B + """(?:в\s+)?без\s+(четверти|пятнадцати|двадцати\s+пяти|пяти|десяти|двадцати)\s+(\d{1,2}|$spoken)""" + E, opts)
+    /** «в полдень», «к полудню», «в полночь»: 12:00 and 0:00 (a midnight already behind is asked about, see [Halves]). */
+    private val noonRx = Regex(B + """(?:(в|к|до)\s+)?(полдень|полудн[юя]|полночь|полуноч[иь])""" + E, opts)
+    /** «с двух до четырёх»: genitive hours of a range. */
+    private val genitiveHours = listOf("часу|одного", "двух", "тр[её]х", "четыр[её]х", "пяти", "шести", "семи", "восьми", "девяти", "десяти", "одиннадцати", "двенадцати")
+    private val wordRangeRx = Regex(B + """с\s+(${genitiveHours.joinToString("|")})\s+до\s+(${genitiveHours.joinToString("|")})""" + E, opts)
     /** «в восемнадцать тридцать», «в семь пятнадцать». */
     private val hourMinRx = Regex(B + """в\s+(\d{1,2}|$spoken)\s+(ноль\s+ноль|пятнадцать|тридцать|сорок\s+пять|сорок|двадцать|десять|пятьдесят|ноль\s+пять)(?!\s+мин)""" + E, opts)
     private val fuzzyParts = listOf(
@@ -473,6 +500,15 @@ object CommandParser {
      */
     internal fun prepare(phrase: String, avoid: MutableSet<Int> = mutableSetOf(), now: Int? = null): String {
         var s = Flow.ru(phrase)
+        s = noonRx.replace(s) { m ->
+            val midnight = m.groupValues[2].lowercase().startsWith("полноч") || m.groupValues[2].lowercase().startsWith("полуноч")
+            val at = if (midnight) "0:00" else "12:00"
+            when (m.groupValues[1].lowercase()) { "до" -> "до $at"; "к" -> "к $at"; else -> "в $at" }
+        }
+        s = wordRangeRx.replace(s) { m ->
+            fun hour(w: String) = genitiveHours.indexOfFirst { Regex(it, opts).matches(w) } + 1
+            "с ${hour(m.groupValues[1])} до ${hour(m.groupValues[2])}"
+        }
         // «с 10 до 12»: a start and a length.
         s = rangeRx.replace(s) { m ->
             val a = clockMinutes(m.groupValues[1], m.groupValues[2]); val b = clockMinutes(m.groupValues[3], m.groupValues[4])
@@ -492,7 +528,7 @@ object CommandParser {
         }
         s = toHourRx.replace(s) { m ->
             val h = wordsToNum(m.groupValues[2]).toInt()
-            val minus = when (m.groupValues[1].lowercase()) { "четверти" -> 15; "пяти" -> 5; "десяти" -> 10; else -> 20 }
+            val minus = when (m.groupValues[1].lowercase().replace(Regex("""\s+"""), " ")) { "четверти", "пятнадцати" -> 15; "пяти" -> 5; "десяти" -> 10; "двадцати пяти" -> 25; else -> 20 }
             val prev = if (h <= 1) 12 else h - 1
             "в $prev:${(60 - minus).toString().padStart(2, '0')}"
         }
@@ -512,7 +548,8 @@ object CommandParser {
             "в " + (if (i >= 0) (i + 1).toString() else v)
         }
         s = avoidRx.replace(s) { m -> avoid += weekdayIndex(m.groupValues[1]) + 1; " " }
-        s = optionalRx.replace(s) { m -> (if (m.value.trimStart().startsWith(",")) ", " else " ") + "если будет время " }
+        // The comma after «если успею,» still ends the task («…, в четверг маникюр» is another one).
+        s = optionalRx.replace(s) { m -> (if (m.value.trimStart().startsWith(",")) ", " else " ") + "если будет время" + (if (m.value.trimEnd().endsWith(",")) ", " else " ") }
         s = correctionRx.replace(s) { " $CORRECTION " }
         return s
     }
@@ -566,8 +603,8 @@ object CommandParser {
             var t0 = v.trim()
             var after = false
             var with = false
-            while (t0.startsWith(Flow.AFTER) || t0.startsWith(Flow.WITH)) {
-                if (t0.startsWith(Flow.AFTER)) after = true else with = true
+            while (t0.startsWith(Flow.AFTER) || t0.startsWith(Flow.WITH) || t0.startsWith(Flow.SAME)) {
+                if (t0.startsWith(Flow.AFTER)) after = true else if (t0.startsWith(Flow.WITH)) with = true
                 t0 = t0.drop(1).trimStart()
             }
             var s = spaces.replace(leadingJoin.replaceFirst(t0, ""), " ")
@@ -588,8 +625,28 @@ object CommandParser {
                 s = without(s, m)
             }
             val rm = repeatRx.find(s)
-            val repeat = rm?.let(::repeatOf)
+            var repeat = rm?.let(::repeatOf)
             s = without(s, rm)
+            // «каждый день, кроме субботы», «кроме выходных»: the days left out of the repeat.
+            val exceptMatch = exceptRx.find(s)
+            // «кроме субботы» said anywhere in the phrase is already in [avoid]; «кроме выходных» is read here.
+            run {
+                val m = exceptMatch
+                val out = ((m?.let { exceptDays(it.groupValues[1]) } ?: emptyList()) + avoid).distinct()
+                if (repeat != null && out.isNotEmpty()) {
+                    val base = when (repeat!!.kind) {
+                        RepeatKind.Daily -> (1..7).toList()
+                        RepeatKind.Weekdays -> (1..5).toList()
+                        RepeatKind.Weekly -> repeat!!.days.ifEmpty { listOf(r.selectedDay.dayOfWeek.ordinal + 1) }
+                        RepeatKind.Monthly -> emptyList()
+                    }
+                    val left = base - out.toSet()
+                    if (base.isNotEmpty() && left.isNotEmpty()) {
+                        repeat = if (left == (1..5).toList()) Repeat(RepeatKind.Weekdays) else Repeat(RepeatKind.Weekly, left)
+                        if (m != null) s = without(s, m)
+                    }
+                }
+            }
             if (relativeRx.containsMatchIn(s)) dayNamed = true
             s = removeDay(s)
             val cmd = colorCommand(s)
@@ -619,7 +676,7 @@ object CommandParser {
                 else Recurrence.first(repeat, if (dayNamed) baseDay else maxOf(r.today, r.selectedDay))
             // «только не во вторник»: the next day instead.
             while (repeat == null && date.dayOfWeek.ordinal + 1 in avoid && avoid.size < 7) date = Days.shift(date, 1)
-            val (start, choices) = Halves.settle(clock.start, clock.choices, clock.other, date, r)
+            val (start, choices) = Halves.settle(clock.start, clock.choices, clock.other, date, r, repeating = repeat != null)
             return EventDraft(
                 title = if (title.isEmpty()) "" else capitalize(title),
                 date = date,
@@ -642,9 +699,12 @@ object CommandParser {
 
         val drafts = Speech.assemble(pieces(said), CORRECTION, ::build, ::startsWithVerb, { relativeRx.containsMatchIn(it) }, day = { baseDay }, setDay = { baseDay = it })
         if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
+        // «Не надо завтра к врачу»: nothing to add; say how to remove instead of creating «Не надо к врачу».
+        val wanted = drafts.filter { !Speech.negationRx.containsMatchIn(it.title) }
+        if (wanted.isEmpty()) return none(tr("«{0}» — это не новое дело. Чтобы убрать дело, скажи «удали …».", drafts.first().title))
         return InterpretResult(
             action = InterpretAction.Create,
-            drafts = drafts,
+            drafts = wanted,
             warnings = buildList {
                 if (drafts.any { !it.durationNamed }) add(tr("Длительность по умолчанию — {0} мин.", r.defaultDurationMin))
                 if (drafts.any { it.startMinute == null }) add(tr("Без времени — попадёт в гибкие дела дня."))

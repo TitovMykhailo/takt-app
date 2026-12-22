@@ -37,7 +37,7 @@ class MemoryDocumentStore(var text: String? = null, var failWrites: Boolean = fa
 }
 
 class MemoryBlobStore : BlobStore {
-    private val map = LinkedHashMap<String, ByteArray>()
+    val map = LinkedHashMap<String, ByteArray>()
     override suspend fun put(id: String, bytes: ByteArray) { map[id] = bytes }
     override suspend fun get(id: String): ByteArray? = map[id]
     override suspend fun delete(id: String) { map.remove(id) }

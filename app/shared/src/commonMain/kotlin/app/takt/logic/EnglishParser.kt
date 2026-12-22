@@ -98,9 +98,13 @@ object EnglishParser {
     private val numberComma = Regex("""(\d),(\d)""")
 
     /** «Dentist tomorrow at 10, buy bread and call mum» → three pieces; colours and lengths stay with their task. */
+    private val coordRx = Regex(""",?\s+and\s+(?=(?:(?:on|at|in)\s+)?(?:the\s+)?(?:morning|afternoon|evening|tonight|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?)\b)""", opts)
+    private val repeatWordsRx = Regex("""(?i)\b(every|each|daily|weekly|weekdays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays)\b""")
+    private val weekdayStartRx = Regex("""^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""", opts)
+
     private fun pieces(clean: String): List<String> {
         val out = mutableListOf<String>()
-        for (part in clean.split(splitRx).map { it.trim() }.filter { it.isNotEmpty() }) {
+        for (part in Flow.coordinate(clean, coordRx, repeatWordsRx, weekdayStartRx, "on").split(splitRx).map { it.trim() }.filter { it.isNotEmpty() }) {
             val chunks = numberComma.replace(part) { it.groupValues[1] + "\u0000" + it.groupValues[2] }.split(Regex(""",\s*""")).map { it.replace('\u0000', ',').trim() }.filter { it.isNotEmpty() }
             val merged = mutableListOf<String>()
             for (c in chunks) {
@@ -491,8 +495,8 @@ object EnglishParser {
             var t0 = part.trim()
             var after = false
             var with = false
-            while (t0.startsWith(Flow.AFTER) || t0.startsWith(Flow.WITH)) {
-                if (t0.startsWith(Flow.AFTER)) after = true else with = true
+            while (t0.startsWith(Flow.AFTER) || t0.startsWith(Flow.WITH) || t0.startsWith(Flow.SAME)) {
+                if (t0.startsWith(Flow.AFTER)) after = true else if (t0.startsWith(Flow.WITH)) with = true
                 t0 = t0.drop(1).trimStart()
             }
             var s = leadingJoin.replaceFirst(t0, "")
@@ -544,7 +548,7 @@ object EnglishParser {
             if (aside.matches(title)) title = ""
             var date = if (repeat == null) baseDay else Recurrence.first(repeat, if (dayNamed) baseDay else maxOf(r.today, r.selectedDay))
             while (repeat == null && date.dayOfWeek.ordinal + 1 in avoid && avoid.size < 7) date = Days.shift(date, 1)
-            val (start, choices) = Halves.settle(clk.start, clk.choices, clk.other, date, r)
+            val (start, choices) = Halves.settle(clk.start, clk.choices, clk.other, date, r, repeating = repeat != null)
             return EventDraft(
                 title = title.replaceFirstChar { it.uppercase() },
                 date = date,
@@ -571,9 +575,11 @@ object EnglishParser {
             if (Regex("""^\s*(?:\d{1,2}(?::\d{2})?|$spoken)(?:\s*(?:[ap]m|o'?clock|in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight))?\s*$""", opts).matches(f)) "at ${f.trim()}" else f
         }, day = { baseDay }, setDay = { baseDay = it }).map { d -> d.copy(title = leadArticle.replaceFirst(d.title, "").replaceFirstChar { it.uppercase() }) }
         if (drafts.isEmpty()) return none(tr("Скажи или напиши, что нужно сделать."))
+        val wanted = drafts.filter { !Speech.negationRx.containsMatchIn(it.title) }
+        if (wanted.isEmpty()) return none(tr("«{0}» — это не новое дело. Чтобы убрать дело, скажи «удали …».", drafts.first().title))
         return InterpretResult(
             action = InterpretAction.Create,
-            drafts = drafts,
+            drafts = wanted,
             warnings = buildList {
                 if (drafts.any { !it.durationNamed }) add(tr("Длительность по умолчанию — {0} мин.", r.defaultDurationMin))
                 if (drafts.any { it.startMinute == null }) add(tr("Без времени — попадёт в гибкие дела дня."))

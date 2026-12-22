@@ -14,6 +14,22 @@ object Flow {
     const val AFTER = "\u21D2"
     /** Starts a piece joined to the previous one by «и»: it shares its part of the day. */
     const val WITH = "\u2295"
+    /**
+     * Starts a piece joined to the previous one by «и / and» in front of a time or a day («утром и вечером»,
+     * «сегодня и завтра», «в понедельник и среду»). When the piece names no action of its own it is the same
+     * action at another time ([Speech.assemble]).
+     */
+    const val SAME = "\u2297"
+
+    /** Turns «X и <time or day>» into a piece boundary marked [SAME]; not inside a repeat («каждый пн и чт»). */
+    fun coordinate(s: String, join: Regex, repeatWords: Regex, weekday: Regex, needsPreposition: String?): String = join.replace(s) { m ->
+        val before = s.substring(0, m.range.first)
+        val clause = before.substring(maxOf(before.lastIndexOf(','), before.lastIndexOf(';'), before.lastIndexOf('.')) + 1)
+        if (repeatWords.containsMatchIn(clause)) return@replace m.value
+        val rest = s.substring(m.range.last + 1)
+        val prep = if (needsPreposition != null && weekday.find(rest)?.range?.first == 0) "$needsPreposition " else ""
+        "; $SAME $prep"
+    }
 
     private val opts = setOf(RegexOption.IGNORE_CASE)
     private const val B = """(?<![\p{L}\p{N}'])"""

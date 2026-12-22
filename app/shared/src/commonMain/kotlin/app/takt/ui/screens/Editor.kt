@@ -84,6 +84,8 @@ fun EditorScreen() {
         FormGroup(rows = listOfNotNull<@Composable () -> Unit>(
             if (!d.flexible) ({ SwitchRow(tr("Не двигать при перестройке дня"), e.fixed, { v -> m.updateDraftEvent { it.copy(fixed = v) } }, flat = true) }) else null,
             { SwitchRow(tr("Если будет время"), e.optional, { v -> m.updateDraftEvent { it.copy(optional = v) } }, flat = true) },
+            { SwitchRow(tr("Срочно"), e.important, { v -> m.updateDraftEvent { it.copy(important = v) } }, flat = true, hint = tr("Сначала в плане, без спроса не переносится")) },
+            { DeadlineRow(e.deadline, m.today) { dl -> m.updateDraftEvent { it.copy(deadline = dl) } } },
         ))
         ColorPicker(e.color, { col -> m.updateDraftEvent { it.copy(color = col) } })
         val people by m.data.collectAsState()
@@ -367,6 +369,8 @@ fun DetailScreen(id: String, modifier: Modifier = Modifier, embedded: Boolean = 
                     // Time and length in one tag: «15:00–16:30 · 1 ч 30 мин».
                     Tag((if (e.startMinute == null) tr("Без времени") else Ru.range(e)) + " · " + Ru.duration(e.durationMin), icon = TaktIcon.Time, bg = tagBg, ink = tagInk)
                     if (e.done) Tag(tr("Выполнено"), icon = TaktIcon.Tick, bg = tagBg, ink = tagInk)
+                    e.deadline?.let { Tag(tr("Срок — до {0}", Ru.dayMonth(it)), icon = TaktIcon.Calendar, bg = tagBg, ink = tagInk) }
+                    if (e.important) Tag(tr("Срочно"), bg = tagBg, ink = tagInk)
                     m.seriesOf(e)?.let { sr -> Tag(app.takt.logic.Recurrence.describe(sr.repeat, sr.start), icon = TaktIcon.Swap, bg = tagBg, ink = tagInk) }
                 }
             }
@@ -450,5 +454,41 @@ private fun RepeatChooser(d: EditorDraft) {
         if (!d.isNew && (series.repeat.until == null || series.repeat.until > d.event.date)) {
             TextAction(tr("Больше не повторять после этого дня"), { m.stopRepeat(d.event.id) }, color = c.danger)
         }
+    }
+}
+
+
+/**
+ * «Срок»: the last day it may be done. Replanning never moves the task past it. Quick choices for the usual
+ * answers, and a date field for the rest — no calendar wheel to fight with.
+ */
+@Composable
+private fun DeadlineRow(deadline: kotlinx.datetime.LocalDate?, today: kotlinx.datetime.LocalDate, set: (kotlinx.datetime.LocalDate?) -> Unit) {
+    val c = LocalTaktColors.current
+    val friday = app.takt.domain.time.Days.shift(today, ((5 - today.dayOfWeek.ordinal - 1) + 7) % 7)
+    var typed by remember(deadline) { mutableStateOf(deadline?.let(Ru::numeric) ?: "") }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BasicText(
+            tr("Срок") + ": " + (deadline?.let { Ru.dayMonth(it) + ", " + Ru.weekdayOf(it.dayOfWeek) } ?: tr("нет")),
+            style = TaktType.body.copy(color = c.ink),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoicePill(tr("Без срока"), deadline == null) { set(null) }
+            ChoicePill(tr("До конца дня"), deadline == today) { set(today) }
+            ChoicePill(tr("До завтра"), deadline == app.takt.domain.time.Days.shift(today, 1)) { set(app.takt.domain.time.Days.shift(today, 1)) }
+            if (friday != today && friday != app.takt.domain.time.Days.shift(today, 1)) ChoicePill(tr("До пятницы"), deadline == friday) { set(friday) }
+        }
+        TaktTextField(
+            typed,
+            { v ->
+                typed = v
+                val d = Ru.parseDate(v, today.year)
+                error = if (v.isNotBlank() && d == null && v.length >= 8) tr("Дата в формате ДД.ММ.ГГГГ") else null
+                if (d != null) set(d)
+            },
+            tr("Другая дата"), placeholder = tr("ДД.ММ.ГГГГ"), surface = FieldSurface.Card,
+        )
+        error?.let { ErrorText(it) }
     }
 }

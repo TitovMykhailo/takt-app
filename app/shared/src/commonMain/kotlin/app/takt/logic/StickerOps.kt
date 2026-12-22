@@ -7,8 +7,9 @@ import kotlin.math.roundToInt
 /** Sticker editing of prototype/source/editor.js: up to 8 per event, x/y in % of the free space. */
 object StickerOps {
     const val MAX = 8
-    private val startX = listOf(50, 22, 78, 36, 64, 12, 88, 50)
-    private val startY = listOf(38, 14, 14, 72, 72, 44, 44, 88)
+    // The free band of a tile: right of the symbol, left of the done circle, above the title and time.
+    private val startX = listOf(62, 82, 44, 72, 54, 88, 36, 64)
+    private val startY = listOf(22, 40, 34, 8, 4, 62, 10, 44)
     private val startR = listOf(-9, 8, -14, 12, -6, 15, -12, 6)
 
     /** Adds [k] at the next spread-out position; null when the tile already has [MAX]. */

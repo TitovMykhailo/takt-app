@@ -36,7 +36,8 @@ object ReminderPlan {
         if (s.remindBefore > 0) {
             for (e in upcoming) {
                 val start = e.startMinute ?: continue
-                val at = at(e.date, start - s.remindBefore, zone)
+                // The real instant of the task minus the minutes: on the night the clocks change, «an hour before» is still an hour.
+                val at = at(e.date, start, zone) - s.remindBefore * 60L
                 if (at <= now.epochSeconds) continue
                 val body = if (s.remindBefore >= 60) tr("Через {0}, в {1}", Ru.duration(s.remindBefore), Ru.time(start)) else tr("Через {0} мин, в {1}", s.remindBefore, Ru.time(start))
                 out += Reminder("event-${e.id}", e.title.ifBlank { tr("Дело") }, body, at, "event:${e.id}")

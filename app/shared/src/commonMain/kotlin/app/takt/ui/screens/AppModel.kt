@@ -59,6 +59,7 @@ fun newId(): String = Uuid.random().toString()
 
 /** Editor draft: the event plus the raw text of the inputs, so nothing typed is lost on a child screen. */
 @Immutable
+@kotlinx.serialization.Serializable
 data class EditorDraft(
     val event: TaktEvent,
     val isNew: Boolean,
@@ -73,6 +74,7 @@ data class EditorDraft(
 )
 
 @Immutable
+@kotlinx.serialization.Serializable
 data class ReviewItem(
     val event: TaktEvent, val durationNamed: Boolean, val title: String, val date: String, val start: String, val duration: String,
     val repeat: app.takt.domain.model.Repeat? = null,
@@ -92,6 +94,12 @@ data class ReviewItem(
     val choices: List<Int> = emptyList(),
     /** «Вечером»: only a part of the day was said; the time shown is a suggestion inside it. */
     val part: app.takt.domain.contracts.DayPart? = null,
+    /** The said time is already behind for today: the person picks today, tomorrow, or another time ([choices] may add the evening). */
+    val passed: Boolean = false,
+    /** Where the length came from; everything but «said» is shown as an estimate. */
+    val durationSource: app.takt.logic.Durations.Source = app.takt.logic.Durations.Source.Said,
+    val durationLow: Int? = null,
+    val durationHigh: Int? = null,
 )
 
 @Immutable
@@ -225,8 +233,9 @@ class AppModel(
         }
         // The interface language follows the setting (or the system, for «auto») at once.
         scope.launch {
-            repo.data.map { it.settings.language }.distinctUntilChanged().collect {
-                app.takt.domain.text.Lang.current = app.takt.domain.text.Lang.resolve(it, services.systemLanguage)
+            repo.data.map { it.settings.language to it.settings.speechLanguage }.distinctUntilChanged().collect { (ui, speech) ->
+                app.takt.domain.text.Lang.current = app.takt.domain.text.Lang.resolve(ui, services.systemLanguage)
+                app.takt.domain.text.Lang.speech = speech.takeIf { it in setOf("ru", "uk", "en") }
             }
         }
         // «Такт Плюс»: what is owned now, and what arrives later (renewals, Ask to Buy, other devices).
@@ -286,6 +295,11 @@ class AppModel(
 
     /** Right after the calendar loads: move the key to the Keychain, close the app if the lock is on. */
     fun afterLoad() {
+        if (!draftTracking) { draftTracking = true; trackDrafts() }
+        scope.launch {
+            PlanDraft.decode(runCatching { repo.blobs.get(PlanDraft.BLOB) }.getOrNull())?.let { planDraft = it }
+            draftLoaded = true
+        }
         count { UsageLog.opened(it, today.toEpochDays().toInt(), clock.now().epochSeconds) }
         toast.undone = { count { it.copy(undos = it.undos + 1) } }
         pendingPhrase?.let { pendingPhrase = null; scope.launch { receivePhrase(it) } }
@@ -345,7 +359,18 @@ class AppModel(
     }
 
     fun setLanguage(lang: String) {
+        // Applied at once (not after the save), so the first screen redraws under the finger.
+        app.takt.domain.text.Lang.current = app.takt.domain.text.Lang.resolve(lang, services.systemLanguage)
         scope.launch { repo.update { it.copy(settings = it.settings.copy(language = lang)) } }
+    }
+
+    fun setTextScale(scale: Float) {
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(textScale = scale)) } }
+    }
+
+    fun setSpeechLanguage(lang: String) {
+        app.takt.domain.text.Lang.speech = lang.takeIf { it in setOf("ru", "uk", "en") }
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(speechLanguage = lang)) } }
     }
 
     val plusOpen: Boolean get() = app.takt.logic.Plus.open(plusOwned)
@@ -620,6 +645,14 @@ class AppModel(
         // An event Takt itself sent to the phone calendar is not shown twice.
         return runCatching { sys.events(d, zone) }.getOrDefault(emptyList())
             .filter { (it.title.trim().lowercase() to it.startMinute) !in mine }
+    }
+
+    /**
+     * Events of the phone's other calendars (work, family) as busy time for planning: Takt places its tasks
+     * around them and never changes them. Only when the person turned «Показывать календарь телефона» on.
+     */
+    fun foreignBusy(d: LocalDate): List<TaktEvent> = foreignOn(d).mapNotNull { f ->
+        f.startMinute?.let { TaktEvent("foreign:" + f.calendar + ":" + it, f.title, d, it, f.durationMin.coerceAtLeast(5), zone, fixed = true) }
     }
 
     fun setShowSystemCalendar(on: Boolean) {
@@ -914,6 +947,8 @@ class AppModel(
 
     /** The calendar screen shows a month (false) or a week (true); the choice lasts while the app runs. */
     var weekMode by mutableStateOf(false)
+    /** The week as a time grid (columns of days) or as a list; null — by screen width. */
+    var weekGrid by mutableStateOf<Boolean?>(null)
     var week by mutableStateOf(Days.weekStart(clock.today()))
 
     fun openMonth(from: String) {
@@ -1862,6 +1897,7 @@ class AppModel(
         val e = d.event.copy(title = d.title.trim(), date = date, startMinute = start, durationMin = dur, note = d.note)
         Conflicts.invalid(e)?.let { editorError = it; return }
         reviewEdit?.let { i ->
+            val durBefore = review.items.getOrNull(i)?.duration?.toIntOrNull() ?: dur
             // Back into the plan: nothing is saved until «Сохранить план».
             updateReviewItem(i) { r ->
                 r.copy(
@@ -1870,8 +1906,10 @@ class AppModel(
                     proposed = r.proposed && start != null && start == Ru.parseTime(r.start),
                     movedToTomorrow = r.movedToTomorrow && start != null && start == Ru.parseTime(r.start) && Ru.numeric(date) == r.date,
                     durationNamed = r.durationNamed || dur.toString() != r.duration,
+                    durationSource = if (dur.toString() != r.duration) app.takt.logic.Durations.Source.Said else r.durationSource,
                 )
             }
+            reviewItemDurationChanged(d.title.trim(), durBefore, dur)
             // The draft and the mark stay until the next editor: the closing editor still draws them.
             back()
             return
@@ -1909,6 +1947,7 @@ class AppModel(
             if (isNew) sound(app.takt.platform.Sound.Added)
             day = e.date
             draft = null
+            planDraft = planDraft.copy(editor = null, editorItem = null, at = clock.now().epochSeconds)
             nav.reset(Route.Day)
             if (isNew && e.startMinute != null) offerReminders()
         }
@@ -2051,6 +2090,21 @@ class AppModel(
     var reviewError by mutableStateOf<String?>(null)
 
     fun openVoice(typed: Boolean = false) {
+        // An unsaved plan is never overwritten silently: continue it, or start again after a clear choice.
+        if (planDraft.hasWork) {
+            scope.launch {
+                when (alert.choose(tr("У тебя остался незавершённый план"), draftSummary(planDraft), tr("Продолжить"), tr("Начать заново"), tr("Отмена"))) {
+                    0 -> continueDraft()
+                    1 -> { planDraft = PlanDraft(at = clock.now().epochSeconds); startVoice(typed) }
+                    else -> {}
+                }
+            }
+            return
+        }
+        startVoice(typed)
+    }
+
+    private fun startVoice(typed: Boolean) {
         phrase = ""
         voiceError = null
         typeFirst = typed
@@ -2098,6 +2152,11 @@ class AppModel(
         voiceError = null
         typeFirst = false
         nav.push(Route.Voice, "add")
+    }
+
+    /** Off also forgets the remembered lengths: nothing learned stays behind the switch. */
+    fun setLearnDurations(on: Boolean) {
+        scope.launch { repo.update { it.copy(settings = it.settings.copy(learnDurations = on, durationRules = if (on) it.settings.durationRules else emptyMap())) } }
     }
 
     fun setVoiceAuto(on: Boolean) {
@@ -2183,14 +2242,20 @@ class AppModel(
                     review = ReviewState(
                         items = proposeTimes(r.drafts.map { d ->
                             val who = app.takt.logic.People.mentioned(d.title, cal.people).map { it.id }
+                            val est = app.takt.logic.Durations.estimate(
+                                d.title, if (d.durationNamed) d.durationMin else null, cal.settings.defaultDurationMin,
+                                cal.settings.durationRules, cal.events.filter { it.date < today }, cal.settings.learnDurations,
+                            )
                             // «Вечером»: no clock time yet; the planner finds a free window inside the evening.
-                            val e = TaktEvent(newId(), d.title, d.date, if (d.part != null) null else d.startMinute, d.durationMin.coerceIn(1, 1440), zone, color = d.color, symbol = d.symbol,
+                            val e = TaktEvent(newId(), d.title, d.date, if (d.part != null) null else d.startMinute, est.minutes.coerceIn(1, 1440), zone, color = d.color, symbol = d.symbol,
                                 people = who, fixed = isAgreed(d, who), optional = d.optional, important = d.important, deadline = d.deadline)
                             ReviewItem(
                                 e.copy(note = deadlineNote(d)), d.durationNamed, e.title, Ru.numeric(e.date), e.startMinute?.let(Ru::time) ?: "", e.durationMin.toString(), d.repeat,
                                 dayNamed = d.dayNamed, after = d.after, notAfter = d.deadlineMinute,
                                 rank = if (d.important) -1 else if (d.optional) 1 else 0,
                                 choices = d.timeChoices, part = d.part,
+                                passed = d.repeat == null && d.part == null && app.takt.logic.Halves.passed(d.startMinute, d.date, today, clock.minuteOfDay()),
+                                durationSource = est.source, durationLow = est.low, durationHigh = est.high,
                             )
                         }).also { items -> count { u -> u.copy(phrases = u.phrases + 1, timeQuestions = u.timeQuestions + items.count { it.choices.isNotEmpty() }) } },
                     )
@@ -2227,7 +2292,41 @@ class AppModel(
         val rv = review
         val it = rv.items.getOrNull(index) ?: return
         review = rv.copy(items = rv.items.toMutableList().also { l ->
-            l[index] = it.copy(event = it.event.copy(startMinute = minute), start = Ru.time(minute), choices = emptyList(), proposed = false)
+            l[index] = it.copy(event = it.event.copy(startMinute = minute), start = Ru.time(minute), choices = emptyList(), proposed = false, passed = false)
+        })
+        reviewError = null
+    }
+
+    /** «Сколько займёт?» on an item whose length cannot be guessed («на объект»): one tap sets it. */
+    fun setReviewDuration(index: Int, minutes: Int) {
+        val rv = review
+        val it = rv.items.getOrNull(index) ?: return
+        review = rv.copy(items = rv.items.toMutableList().also { l ->
+            l[index] = it.copy(event = it.event.copy(durationMin = minutes), duration = minutes.toString(), durationNamed = true, durationSource = app.takt.logic.Durations.Source.Said)
+        })
+        rememberDuration(it.title, minutes)
+        reviewError = null
+    }
+
+    private fun reviewItemDurationChanged(title: String, before: Int, after: Int) {
+        if (before != after) rememberDuration(title, after)
+    }
+
+    /** With «Запоминать длительность» on, a length set by hand becomes the person's rule for that task. */
+    private fun rememberDuration(title: String, minutes: Int) {
+        if (!cal.settings.learnDurations || title.isBlank()) return
+        val key = "name:" + app.takt.logic.Durations.nameKey(title)
+        scope.launch { repo.update { c -> c.copy(settings = c.settings.copy(durationRules = (c.settings.durationRules + (key to minutes)).entries.toList().takeLast(200).associate { it.key to it.value })) } }
+    }
+
+    /** «Завтра в 09:30»: the said time, a day later. */
+    fun pickTomorrow(index: Int) {
+        val rv = review
+        val it = rv.items.getOrNull(index) ?: return
+        val minute = it.event.startMinute ?: return
+        val date = Days.shift(it.event.date, 1)
+        review = rv.copy(items = rv.items.toMutableList().also { l ->
+            l[index] = it.copy(event = it.event.copy(date = date, startMinute = minute), date = Ru.numeric(date), start = Ru.time(minute), choices = emptyList(), proposed = false, passed = false)
         })
         reviewError = null
     }
@@ -2239,6 +2338,7 @@ class AppModel(
         d.deadlineMinute?.takeIf { d.deadline == null }?.let { tr("Срок — до {0}", Ru.time(it)) },
         if (d.important) tr("Срочно") else null,
         if (d.optional) tr("Если будет время") else null,
+        d.condition?.let { tr("Условие: {0}", it.replaceFirstChar { ch -> ch.lowercase() }) },
     ).joinToString(" · ")
 
     /** Which on-device model parsed the last phrase (shown on the review screen), or null for the rules. */
@@ -2330,6 +2430,7 @@ class AppModel(
                 val snap = repo.update { c -> c.copy(events = p.applyTo(c.events)) }
                 count { it.copy(replansApplied = it.replansApplied + 1) }
                 phrase = ""
+                planDraft = planDraft.copy(phrase = "")
                 nav.reset(Route.Day)
                 sound(app.takt.platform.Sound.Added)
                 toast.show(tr("День перестроен")) { scope.launch { repo.restore(snap) } }
@@ -2337,6 +2438,10 @@ class AppModel(
             return
         }
         // «В половине седьмого»: saving waits until the person says morning or evening.
+        if (rv.items.any { it.passed }) {
+            reviewError = tr("Время уже прошло — выбери, когда сделать.")
+            return
+        }
         if (rv.items.any { it.choices.isNotEmpty() }) {
             reviewError = tr("Выбери время: утро или вечер.")
             return
@@ -2407,13 +2512,17 @@ class AppModel(
             }
             val used = events.flatMap { it.people }.toSet()
             repo.update { c ->
-                var next = c.copy(events = c.events + events, people = c.people + rv.newPeople.filter { it.id in used && c.people.none { p -> p.id == it.id } })
-                for (e in events) repeats[e.id]?.let { r -> next = Recurrence.start(next, e, r, today, ::newId) }
+                // A restored draft saved twice (a crash between saving and clearing it, a double tap) adds nothing new.
+                val fresh = events.filter { e -> c.events.none { it.id == e.id } }
+                if (fresh.isEmpty()) return@update c
+                var next = c.copy(events = c.events + fresh, people = c.people + rv.newPeople.filter { it.id in used && c.people.none { p -> p.id == it.id } })
+                for (e in fresh) repeats[e.id]?.let { r -> next = Recurrence.start(next, e, r, today, ::newId) }
                 next
             }
             sound(app.takt.platform.Sound.Added)
             day = events.first().date
             phrase = ""
+            planDraft = PlanDraft(at = clock.now().epochSeconds)
             val now = clock.now().epochSeconds
             count { UsageLog.planSaved(it, now).let { u -> if (onboarding && u.onboarding.isEmpty()) u.copy(onboarding = "plan") else u } }
             val first = onboarding
@@ -2441,7 +2550,8 @@ class AppModel(
         for ((date, list) in loose.groupBy { it.event.date }) {
             // Busy: the calendar of that day and the times said in this same phrase.
             val fixed = cal.events.filter { it.date == date && it.startMinute != null } +
-                items.filter { it.event.date == date && it.start.isNotBlank() }.mapNotNull { r -> Ru.parseTime(r.start)?.let { r.event.copy(startMinute = it) } }
+                items.filter { it.event.date == date && it.start.isNotBlank() }.mapNotNull { r -> Ru.parseTime(r.start)?.let { r.event.copy(startMinute = it) } } +
+                foreignBusy(date)
             // «срочно» first, «если будет время» last; «после него» right after the task said before it.
             val ordered = list.sortedBy { it.rank }
             val follows = items.zipWithNext().filter { (_, b) -> b.after && b.event.date == date }.associate { (a, b) -> b.event.id to a.event.id }
@@ -2462,7 +2572,7 @@ class AppModel(
         val late = loose.filter { it.event.id !in placed && !it.dayNamed && it.event.date == today }
         val moved = mutableMapOf<String, Int>()
         if (late.isNotEmpty()) {
-            val fixed = cal.events.filter { it.date == tomorrow && it.startMinute != null } +
+            val fixed = cal.events.filter { it.date == tomorrow && it.startMinute != null } + foreignBusy(tomorrow) +
                 items.filter { it.event.date == tomorrow && it.start.isNotBlank() }.mapNotNull { r -> Ru.parseTime(r.start)?.let { r.event.copy(startMinute = it) } } +
                 loose.filter { it.event.date == tomorrow && it.event.id in placed }.map { it.event.copy(startMinute = placed[it.event.id]) }
             val r = services.planner.propose(PlanRequest(tomorrow, fixed, late.map { it.event.copy(date = tomorrow) }, from, to, gap, false, nowMinute = null, spread = true))
@@ -2781,8 +2891,118 @@ class AppModel(
     fun back() {
         when (nav.current) {
             Route.Voice -> stopListening()
+            Route.Edit -> {
+                // Closing a changed task asks; a plan item or a new empty task just closes (the plan keeps its draft).
+                val d = draft
+                if (d != null && reviewEdit == null && editorDirty(d)) {
+                    scope.launch {
+                        when (alert.choose(tr("Изменения не сохранены"), tr("Сохранить «{0}»?", d.title.ifBlank { tr("Новое дело") }), tr("Сохранить"), tr("Не сохранять"), tr("Продолжить правку"))) {
+                            0 -> saveDraft()
+                            1 -> { planDraft = planDraft.copy(editor = null, editorItem = null); draft = null; nav.pop() }
+                            else -> {}
+                        }
+                    }
+                    return
+                }
+            }
             else -> {}
         }
         nav.pop()
+    }
+
+    // ---------- drafts ----------
+
+    /** The unsaved plan and edit, kept on the device (see [PlanDraft]). */
+    var planDraft by mutableStateOf(PlanDraft())
+        private set
+    private var draftLoaded = false
+    private var draftTracking = false
+
+    private class DraftInputs(val route: Route, val phrase: String, val typed: Boolean, val review: ReviewState, val editor: EditorDraft?, val item: Int?)
+
+    private fun trackDrafts() {
+        scope.launch {
+            androidx.compose.runtime.snapshotFlow { DraftInputs(nav.current, phrase, typeFirst, review, draft, reviewEdit) }.collect { follow(it) }
+        }
+        // Written a moment after the last change; removed when there is nothing left.
+        scope.launch {
+            androidx.compose.runtime.snapshotFlow { planDraft }.distinctUntilChanged().collectLatest { d ->
+                if (!draftLoaded) return@collectLatest
+                kotlinx.coroutines.delay(250)
+                runCatching { if (d.isEmpty) repo.blobs.delete(PlanDraft.BLOB) else repo.blobs.put(PlanDraft.BLOB, d.encode()) }
+            }
+        }
+    }
+
+    private fun follow(i: DraftInputs) {
+        if (!draftLoaded) return
+        var d = planDraft
+        when (i.route) {
+            Route.Voice -> if (i.phrase.isNotBlank()) d = d.copy(phrase = i.phrase, typed = i.typed)
+            Route.Review -> {
+                val rv = i.review
+                if (rv.items.isNotEmpty() && !rv.isReplan && !rv.isEdit && !rv.isRecolor) {
+                    d = d.copy(phrase = i.phrase.ifBlank { d.phrase }, items = rv.items)
+                    // Back from the editor of a plan item: the change is in the items now.
+                    if (d.editorItem != null) d = d.copy(editor = null, editorItem = null)
+                }
+            }
+            Route.Edit -> i.editor?.let { e -> if (i.item != null || editorDirty(e)) d = d.copy(editor = e, editorItem = i.item) }
+            else -> {}
+        }
+        if (d != planDraft) planDraft = d.copy(at = clock.now().epochSeconds)
+    }
+
+    private fun editorDirty(d: EditorDraft): Boolean =
+        if (d.isNew) d.title.isNotBlank() || d.note.isNotBlank() || d.event.attachments.isNotEmpty()
+        else byId(d.event.id)?.let { draftOf(it, isNew = false) != d } ?: true
+
+    fun draftSummary(d: PlanDraft): String = listOfNotNull(
+        // «Принять лекарство ×2» rather than the same name twice.
+        d.items.takeIf { it.isNotEmpty() }?.let { items ->
+            val names = items.groupingBy { it.title.ifBlank { tr("Дело") } }.eachCount().entries.map { (t, n) -> if (n > 1) "$t ×$n" else t }
+            Ru.plural(items.size, Ru.TASKS) + ": " + names.take(3).joinToString(", ") + if (names.size > 3) "…" else ""
+        },
+        d.editor?.takeIf { d.editorItem == null }?.let { tr("Правка: «{0}»", it.title.ifBlank { tr("Новое дело") }) },
+        d.phrase.takeIf { d.items.isEmpty() && d.editor == null && it.isNotBlank() }?.let { "«" + it.take(80) + "»" },
+    ).joinToString("\n")
+
+    /** «Продолжить»: back to where the person stopped, with everything they had. */
+    fun continueDraft() {
+        val d = planDraft
+        // Before the first plan is saved the draft belongs to the first run («3 из 3», «Сохранить мой день»).
+        if (!cal.settings.started) onboarding = true
+        val root = if (cal.settings.started) Route.Day else Route.Start
+        phrase = d.phrase
+        typeFirst = d.typed
+        reviewError = null
+        editorError = null
+        when {
+            d.items.isNotEmpty() -> {
+                review = ReviewState(items = d.items)
+                nav.reset(root)
+                nav.push(Route.Review, "draft")
+                if (d.editor != null && d.editorItem != null && d.editorItem in d.items.indices) {
+                    draft = d.editor; reviewEdit = d.editorItem
+                    nav.push(Route.Edit, "review${d.editorItem}")
+                }
+            }
+            d.editor != null -> {
+                draft = d.editor; reviewEdit = null
+                nav.reset(root)
+                nav.push(Route.Edit, "draft")
+            }
+            else -> { nav.reset(root); nav.push(Route.Voice, "draft") }
+        }
+    }
+
+    /** «Начать заново» on the card: asks first when there is work to lose. */
+    fun discardDraft() {
+        scope.launch {
+            val d = planDraft
+            if (d.hasWork && !alert.confirm(tr("Удалить незавершённый план?"), draftSummary(d), tr("Удалить"), tr("Отмена"))) return@launch
+            planDraft = PlanDraft(at = clock.now().epochSeconds)
+            phrase = ""
+        }
     }
 }

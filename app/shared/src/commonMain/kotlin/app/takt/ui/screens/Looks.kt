@@ -189,6 +189,10 @@ fun AiScreen() {
         Card(padding = 16.dp) {
             SwitchRow(tr("Помогать с трудными фразами"), s.smartParsing, { m.setSmartParsing(it) }, flat = true, hint = tr("Модель на устройстве — для каждой фразы, облако — только для трудных"))
             SwitchRow(tr("Голос сам начинает и заканчивает"), s.voiceAuto, { m.setVoiceAuto(it) }, flat = true)
+            SwitchRow(
+                tr("Запоминать длительность"), s.learnDurations, { m.setLearnDurations(it) }, flat = true,
+                hint = tr("Сколько обычно длятся твои дела — по прошлым делам и твоим правкам. Только на этом устройстве."),
+            )
         }
         // Apple's model reads neither Russian nor Ukrainian: shown only where it works.
         m.services.localModel?.let { model ->

@@ -21,7 +21,10 @@ object Speech {
     ): List<EventDraft> {
         val built = mutableListOf<EventDraft>()
         var carried: EventDraft? = null
+        var condition: EventDraft? = null
+        var carriedSame = false
         for (piece in pieces.map { it.trim() }.filter { it.isNotEmpty() }) {
+            val same = piece.startsWith(Flow.SAME)
             val parts = piece.split(mark)
             var d = build(parts[0])
             val kept = day?.invoke()
@@ -33,6 +36,24 @@ object Speech {
             // «Завтра позвонить маме, хотя нет, сегодня, …» moves the whole talk to today; «…, купить продукты, хотя нет,
             // в пятницу» moves only the groceries: the day was not said in that task, so the next ones keep theirs.
             if (kept != null && !namesDay(parts[0])) setDay?.invoke(kept)
+            // «в 9 и в 14 созвон», «в понедельник и в среду в 19 английский»: the time said first, joined by «и», is the
+            // same task at another time, not a correction of this one.
+            val lead = carried
+            if (lead != null && carriedSame && d.title.isNotEmpty() && anchored(d) && built.isNotEmpty()) {
+                built[built.size - 1] = shareClock(built.last(), lead)
+                built += again(built.last(), lead)
+                carried = null
+            }
+            if (lead != null && carried != null && same && d.title.isNotEmpty() && anchored(d) && (lead.startMinute != null || lead.dayNamed)) {
+                built += d.copy(
+                    date = if (lead.dayNamed) lead.date else d.date,
+                    startMinute = lead.startMinute ?: d.startMinute,
+                    part = if (lead.startMinute != null) lead.part else d.part,
+                    timeChoices = if (lead.startMinute != null) lead.timeChoices else d.timeChoices,
+                    dayNamed = d.dayNamed || lead.dayNamed,
+                )
+                carried = null
+            }
             carried?.let { p ->
                 val keep = d.startMinute != null
                 d = d.copy(
@@ -44,16 +65,56 @@ object Speech {
                 )
             }
             carried = null
+            carriedSame = false
             if (d.title.isEmpty() && d.durationNamed && d.startMinute == null && built.isNotEmpty()) {
                 built[built.size - 1] = built.last().copy(durationMin = d.durationMin, durationNamed = true)
                 continue
             }
+            // «позвонить маме сегодня и завтра», «принять лекарство утром и вечером в восемь»: no action of its own after
+            // «и» — the same task again at that time (and a clock said once serves both parts of the day).
+            // Decided by what comes next: a task without a time of its own takes this time («…, and in the evening,
+            // if there's time, the gym»); otherwise (another timed task, or nothing) it is the same action again.
+            if (d.title.isEmpty() && same && built.isNotEmpty() && anchored(d)) { carried = d; carriedSame = true; continue }
             if (d.title.isEmpty()) { carried = d; continue }
+            // «Если будет дождь, отменить пробежку»: the condition is not a task; it goes with the one after it.
+            if (conditionRx.containsMatchIn(d.title)) { condition?.let { built += it }; condition = d; continue }
+            condition?.let { c -> d = d.copy(condition = c.title); condition = null }
             if (built.none { it.title.equals(d.title, true) && it.date == d.date && it.startMinute == d.startMinute }) built += d
         }
-        // «в 10» alone: an untitled task for the review screen to ask about.
-        carried?.let { built += it }
+        // «… сегодня и завтра» at the end: the same task again. «в 10» alone: an untitled task for the review to ask about.
+        carried?.let { c ->
+            if (carriedSame && built.isNotEmpty()) { built[built.size - 1] = shareClock(built.last(), c); built += again(built.last(), c) }
+            else built += c
+        }
+        // A condition with nothing after it stays a task, so nothing said is lost.
+        condition?.let { built += it }
         return built
+    }
+
+    private val conditionRx = Regex("""^(?:если|якщо|коли\s+буде|if|unless|in\s+case)(?![\p{L}])""", RegexOption.IGNORE_CASE)
+
+    /** «Не надо завтра к врачу», «no need to call»: a cancelled wish, not a new task. */
+    val negationRx = Regex("""^(?:не\s+(?:надо|нужно|треба|потрібно|буду|будем)|no\s+need\s+to|don['’]?t\s+(?:need|have)\s+to|not\s+going\s+to)(?![\p{L}])""", RegexOption.IGNORE_CASE)
+
+    private fun anchored(d: EventDraft): Boolean = d.startMinute != null || d.part != null || d.dayNamed || d.timeChoices.isNotEmpty()
+
+    /** [prev] once more at the day and time of [at]; everything else (title, length, colour, flags) is the same. */
+    private fun again(prev: EventDraft, at: EventDraft): EventDraft = prev.copy(
+        date = if (at.dayNamed) at.date else prev.date,
+        startMinute = at.startMinute ?: if (at.dayNamed) prev.startMinute.takeIf { prev.part == null } else prev.startMinute,
+        part = if (at.part != null) at.part else if (at.startMinute != null) null else prev.part,
+        timeChoices = at.timeChoices,
+        dayNamed = prev.dayNamed || at.dayNamed,
+    )
+
+    /** «утром и вечером в восемь»: the clock said with the second part of the day is the clock of the first one too. */
+    private fun shareClock(prev: EventDraft, at: EventDraft): EventDraft {
+        val part = prev.part ?: return prev
+        val clock = at.startMinute ?: return prev
+        // With a part of the day the start is only its usual suggestion; a said clock wins.
+        val base = clock % 720
+        val minute = listOf(base, base + 720).firstOrNull { it >= part.from && it < part.to } ?: return prev
+        return prev.copy(startMinute = minute, part = null, timeChoices = emptyList())
     }
 
     private fun corrected(d: EventDraft, c: EventDraft, dayNamed: Boolean, startsWithVerb: (String) -> Boolean): EventDraft {

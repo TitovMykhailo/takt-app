@@ -581,6 +581,23 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
                 )
             },
             {
+                PickerRow(
+                    tr("Размер текста"),
+                    listOf("1.0" to tr("Как в системе"), "1.15" to tr("Крупнее"), "1.3" to tr("Самый крупный")),
+                    when { data.settings.textScale >= 1.29f -> "1.3"; data.settings.textScale >= 1.14f -> "1.15"; else -> "1.0" },
+                    { m.setTextScale(it.toFloat()) },
+                )
+            },
+            {
+                // Read in one language, speak in another (a Ukrainian interface, Russian dictation — or the other way).
+                PickerRow(
+                    tr("Язык диктовки"),
+                    listOf("auto" to tr("Как интерфейс"), "ru" to "Русский", "uk" to "Українська", "en" to "English"),
+                    data.settings.speechLanguage.takeIf { it in setOf("ru", "uk", "en") } ?: "auto",
+                    { m.setSpeechLanguage(it) },
+                )
+            },
+            {
                 StepperRow(
                     tr("Длительность дела"), Ru.duration(minutes),
                     DurationSteps.down(minutes)?.let { v -> { m.setDefaultDuration(v.toString()) } },
@@ -595,7 +612,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
         ListGroup(rows = listOf({
             NavRow(
                 TaktIcon.Sticker, Palette.fill(EventColor.Pink), Palette.deep(EventColor.Pink), tr("Такт Плюс"),
-                if (app.takt.logic.Plus.owns(m.plusOwned)) tr("Включён — спасибо!") else tr("Фоны, стикеры и костюмы. Основное — бесплатно."),
+                if (app.takt.logic.Plus.owns(m.plusOwned)) tr("Включён — спасибо!") else tr("Основное — бесплатно. Что даёт Плюс и сколько стоит"),
                 { m.nav.push(Route.Plus, "plus") }, Modifier.returnFocus("plus"), grouped = true,
             )
         }))

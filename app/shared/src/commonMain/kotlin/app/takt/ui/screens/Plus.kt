@@ -44,6 +44,22 @@ private val PERKS = listOf(
     Perk(TaktIcon.Transcribe, EventColor.Sky, "Итоги встреч без подписи", "Общие итоги уходят без строки «Записано в Такте»"),
 )
 
+/** The core that stays free: the whole point of the app works without paying. */
+private val FREE = listOf(
+    "Голос и текст → план дня, без интернета",
+    "Вопрос, когда время уже прошло или неясно",
+    "Черновик плана не теряется",
+    "Перестройка дня: опаздываю, перерыв, перенести",
+    "Напоминания, повторы, сроки",
+    "Календарь телефона, резервная копия, .ics",
+)
+
+/** Being built for Plus, not in the app yet: said plainly so nobody pays for a promise. */
+private val SOON = listOf(
+    "Облачный ИИ для трудных фраз — без своего ключа",
+    "Синхронизация между iPhone, Android и вебом",
+)
+
 /** «Такт Плюс»: what it brings, the three ways to pay, restore and the terms. Prices come from the App Store. */
 @Composable
 fun PlusScreen() {
@@ -86,7 +102,20 @@ fun PlusScreen() {
                 }
             }
         }
+        Card(padding = 16.dp, gap = 6.dp) {
+            BasicText(tr("Бесплатно навсегда"), style = TaktType.bodyStrong.copy(color = c.ink), modifier = Modifier.semantics { heading() })
+            FREE.forEach { BasicText("✓ " + tr(it), style = TaktType.small.copy(color = c.ink2)) }
+        }
+        Card(padding = 16.dp, gap = 6.dp) {
+            BasicText(tr("Готовится для Плюса"), style = TaktType.bodyStrong.copy(color = c.ink), modifier = Modifier.semantics { heading() })
+            SOON.forEach { BasicText("• " + tr(it), style = TaktType.small.copy(color = c.ink2)) }
+            BasicText(tr("Этого ещё нет в приложении. Появится — скажем отдельно."), style = TaktType.small.copy(color = c.muted))
+        }
         if (!Plus.ENFORCED) Note(tr("Пока Такт в тесте, всё это открыто бесплатно."), Modifier.padding(horizontal = 4.dp), color = c.ink2)
+        if (!owns && products?.isEmpty() != false) Note(
+            tr("Планируемая цена: {0} в год или {1} в месяц. Окончательная будет в App Store.", "$19.99", "$2.99"),
+            Modifier.padding(horizontal = 4.dp), color = c.ink2,
+        )
         when {
             owns -> {}
             products == null -> Note(tr("Загружаю цены…"), Modifier.padding(horizontal = 4.dp))

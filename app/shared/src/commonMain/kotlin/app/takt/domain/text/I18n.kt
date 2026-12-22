@@ -15,8 +15,11 @@ object Lang {
     val en: Boolean get() = current == "en"
     val uk: Boolean get() = current == "uk"
 
-    /** BCP 47 tag for speech recognition. */
-    val speechLocale: String get() = when (current) { "en" -> "en-US"; "uk" -> "uk-UA"; else -> "ru-RU" }
+    /** The language the person speaks to the app in: "ru", "uk" or "en"; null — the same as the interface. */
+    var speech by mutableStateOf<String?>(null)
+
+    /** BCP 47 tag for speech recognition and for reading the phrase. */
+    val speechLocale: String get() = when (speech ?: current) { "en" -> "en-US"; "uk" -> "uk-UA"; else -> "ru-RU" }
 
     /** Which language "auto" means for a system language like "ru", "en-GB", "uk". */
     fun resolve(setting: String, system: String): String = when (setting) {

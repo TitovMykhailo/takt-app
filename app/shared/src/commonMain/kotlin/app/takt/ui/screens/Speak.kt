@@ -328,12 +328,13 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(if (it.event.color == EventColor.Gray) c.accent else c.deep(it.event.color)))
-                    BasicText(if (it.choices.isNotEmpty()) tr("{0} или {1}", Ru.time(it.choices[0]), Ru.time(it.choices[1])) else if (start == null) tr("Без времени") else Ru.range(start, minutes), style = TaktType.time.copy(color = c.ink2))
+                    BasicText(if (it.passed) tr("{0} — уже прошло", Ru.time(start ?: 0)) else if (it.choices.isNotEmpty()) tr("{0} или {1}", Ru.time(it.choices[0]), Ru.time(it.choices[1])) else if (start == null) tr("Без времени") else Ru.range(start, minutes), style = TaktType.time.copy(color = c.ink2))
                 }
                 BasicText(it.title.ifBlank { tr("Без названия") }, style = TaktType.h3)
                 // Where the time came from: said, found by Takt, or none yet.
                 BasicText(
                     when {
+                        it.passed -> tr("{0} сегодня уже прошло. Когда запланировать?", Ru.time(start ?: 0))
                         it.movedToTomorrow -> tr("Сегодня окон уже нет — предлагаю завтра")
                         it.choices.isNotEmpty() -> tr("Утром или вечером?")
                         it.proposed && it.part != null -> tr("{0} — свободное окно", partLabel(it.part))
@@ -343,7 +344,7 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                         it.repeat != null -> tr("Повторяется")
                         else -> tr("Свободного окна нет — подождёт во входящих")
                     },
-                    style = TaktType.caption.copy(color = if (it.proposed || it.choices.isNotEmpty()) c.accentText else c.muted),
+                    style = TaktType.caption.copy(color = if (it.proposed || it.passed || it.choices.isNotEmpty()) c.accentText else c.muted),
                 )
                 val extra = listOfNotNull(
                     it.repeat?.let { r -> app.takt.logic.Recurrence.describe(r, day ?: it.event.date) },
@@ -351,10 +352,25 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
                     if (day == null) it.date else null,
                     // «Срок — до 12:00», «Срочно», «Если будет время»: what was said besides the time stays in sight.
                     it.event.note.takeIf { n -> n.isNotBlank() && it.event.note.length < 80 },
+                    // A length that was not said is an estimate and says so.
+                    durationLabel(it),
                 )
                 if (extra.isNotEmpty()) BasicText(extra.joinToString(" · "), style = TaktType.small.copy(color = c.accentText))
                 // «В половине седьмого»: one tap says which.
-                if (it.choices.isNotEmpty()) {
+                if (it.durationSource == app.takt.logic.Durations.Source.Unknown && !it.passed) {
+                    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(60, 120, 240, 480).forEach { mins -> ChoicePill(Ru.duration(mins)) { m.setReviewDuration(i, mins) } }
+                    }
+                }
+                if (it.passed && start != null) {
+                    // Nothing is moved by itself: today as said, tomorrow, the evening when it is a real reading, or another time.
+                    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoicePill(tr("Сегодня в {0}", Ru.time(start))) { m.pickTime(i, start) }
+                        ChoicePill(tr("Завтра в {0}", Ru.time(start))) { m.pickTomorrow(i) }
+                        it.choices.filter { x -> x != start }.forEach { x -> ChoicePill(tr("Сегодня в {0}", Ru.time(x))) { m.pickTime(i, x) } }
+                        ChoicePill(tr("Другое время")) { m.editReviewItem(i) }
+                    }
+                } else if (it.choices.isNotEmpty()) {
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         it.choices.forEach { minute -> ChoicePill(if (minute < 12 * 60) tr("Утром") else tr("Вечером")) { m.pickTime(i, minute) } }
                     }
@@ -367,14 +383,28 @@ private fun ReviewCard(i: Int, it: ReviewItem, total: Int) {
 }
 
 @Composable
-private fun ChoicePill(text: String, onClick: () -> Unit) {
+internal fun ChoicePill(text: String, selected: Boolean = false, onClick: () -> Unit) {
     val c = LocalTaktColors.current
     val shape = RoundedCornerShape(50)
     Box(
-        // Neither is chosen yet, so both look the same and neither looks pressed.
-        Modifier.clip(shape).background(c.accentSoft).tactile(shape, label = text) { onClick() }.padding(horizontal = 16.dp, vertical = 10.dp),
+        // Unless one is chosen, all look the same and none looks pressed.
+        Modifier.heightIn(min = 44.dp).clip(shape).background(if (selected) c.accent else c.accentSoft)
+            .semantics { this.selected = selected }
+            .tactile(shape, label = text) { onClick() }.padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = TaktType.bodyStrong.copy(color = c.accentText)) }
+    ) { BasicText(text, style = TaktType.bodyStrong.copy(color = if (selected) Color.White else c.accentText)) }
+}
+
+/** «≈ 15 мин, оценка», «Сколько займёт?»; nothing for a length the person said. */
+private fun durationLabel(it: app.takt.ui.screens.ReviewItem): String? = when (it.durationSource) {
+    app.takt.logic.Durations.Source.Said -> null
+    app.takt.logic.Durations.Source.Unknown -> tr("Сколько займёт? Сейчас {0} — выбери", Ru.duration(it.duration.toIntOrNull() ?: 30))
+    app.takt.logic.Durations.Source.History -> tr("≈ {0} — как обычно у тебя", Ru.duration(it.duration.toIntOrNull() ?: 30))
+    app.takt.logic.Durations.Source.Rule -> tr("≈ {0} — как ты ставил раньше", Ru.duration(it.duration.toIntOrNull() ?: 30))
+    app.takt.logic.Durations.Source.Kind -> if (it.durationLow != null && it.durationHigh != null && it.durationLow != it.durationHigh)
+        tr("≈ {0}, оценка (обычно {1}–{2} мин)", Ru.duration(it.duration.toIntOrNull() ?: 30), it.durationLow, it.durationHigh)
+        else tr("≈ {0}, оценка", Ru.duration(it.duration.toIntOrNull() ?: 30))
+    app.takt.logic.Durations.Source.Default -> tr("≈ {0}, по умолчанию", Ru.duration(it.duration.toIntOrNull() ?: 30))
 }
 
 private fun partLabel(p: app.takt.domain.contracts.DayPart): String = when (p) {

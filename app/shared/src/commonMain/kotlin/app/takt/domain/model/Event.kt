@@ -120,6 +120,13 @@ data class TaktEvent(
 data class UserSettings(
     val name: String = "",
     val defaultDurationMin: Int = 30,
+    /**
+     * «Запоминать длительность»: learn the person's usual lengths from their own tasks and corrections (on this
+     * device only, off until they turn it on). See [app.takt.logic.Durations].
+     */
+    val learnDurations: Boolean = false,
+    /** Lengths the person set by hand: `name:<first words>` or `kind:<kind>` → minutes. */
+    val durationRules: Map<String, Int> = emptyMap(),
     val started: Boolean = false,
     /** The «Начни со встречи» card on the day was closed (or a meeting was recorded). */
     val meetingIntroDone: Boolean = false,
@@ -147,6 +154,13 @@ data class UserSettings(
     val remindersAsked: Boolean = false,
     /** Interface language: "auto" (the system's), "ru" or "en". */
     val language: String = "auto",
+    /** The language of dictation: "auto" (the interface language), "ru", "uk" or "en" — set apart for people who read one and speak another. */
+    val speechLanguage: String = "auto",
+    /**
+     * Text size on top of the system's: 1.0 (as in the system), 1.15, 1.3. For people who keep the phone's text
+     * small for other apps, or whose system has no larger step; layouts already follow the system's own scale.
+     */
+    val textScale: Float = 1f,
     /** Tik's costume (see TikCostumes) and the costumes won with streaks; won ones stay even if events go. */
     val tikCostume: String = "",
     val tikUnlocked: List<String> = emptyList(),

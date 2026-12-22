@@ -85,21 +85,24 @@ object Replanner {
         fun fixedNote(e: TaktEvent) = tr("«{0}» в {1} не двигаю — время согласовано.", e.title, Ru.time(e.startMinute ?: 0))
 
         // Shifts movable tasks from [from] onwards to start no earlier than their time + [delta], around [busy].
-        fun shift(delta: Int, extraBusy: List<TaktEvent>): List<Change> {
-            val movable = day.filter { !it.fixed && it.startMinute != null && it.startMinute + it.durationMin > now }.sortedBy { it.startMinute }
+        fun shift(delta: Int, extraBusy: List<TaktEvent>, on: LocalDate = today, from: Int = now): List<Change> {
+            val list = if (on == today) day else events.filter { it.date == on && !it.done }
+            val movable = list.filter { !it.fixed && it.startMinute != null && it.startMinute + it.durationMin > from }.sortedBy { it.startMinute }
             // Everything that does not move keeps its place, done events and fixed ones included.
             val ids = movable.map { it.id }.toSet()
-            val busy = (events.filter { it.date == today && it.startMinute != null && it.id !in ids } + extraBusy).toMutableList()
+            val busy = (events.filter { it.date == on && it.startMinute != null && it.id !in ids } + extraBusy).toMutableList()
             val out = mutableListOf<Change>()
-            var floor = step5(now)
+            var floor = step5(from)
             for (e in movable) {
                 val want = maxOf(e.startMinute!! + delta, floor)
                 val s = place(e, want, busy, dayEnd, gap)
                 val after = if (s != null) e.copy(startMinute = s)
-                else if (e.important || (e.deadline != null && e.deadline <= today)) {
-                    notes += tr("«{0}» не помещается сегодня, но его срок — сегодня. Оставил как было.", e.title); busy += e; continue
+                else if (on != today || e.important || (e.deadline != null && e.deadline <= on)) {
+                    notes += if (on == today) tr("«{0}» не помещается сегодня, но его срок — сегодня. Оставил как было.", e.title)
+                        else tr("«{0}» не помещается в этот день — оставил как было.", e.title)
+                    busy += e; continue
                 } else toDay(e, tomorrow, events)
-                if (after.startMinute != null && after.date == today) { busy += after; floor = after.startMinute + after.durationMin + gap }
+                if (after.startMinute != null && after.date == on) { busy += after; floor = after.startMinute + after.durationMin + gap }
                 if (after != e) out += Change(e, after)
             }
             return out
@@ -110,7 +113,19 @@ object Replanner {
                 val m = intent.minutes.coerceIn(5, 600)
                 day.filter { it.fixed && it.startMinute != null && it.startMinute in now until now + m }.forEach { notes += tr("«{0}» в {1} не сдвинется — предупреди, что опоздаешь.", it.title, Ru.time(it.startMinute ?: 0)) }
                 day.filter { it.fixed && it.startMinute != null && it.startMinute >= now + m }.take(2).forEach { notes += fixedNote(it) }
-                Proposal(intent, shift(m, emptyList()), notes = notes)
+                val changes = shift(m, emptyList())
+                // Nothing left today («я задерживаюсь» said in the evening, or before a day off): the delay is about
+                // tomorrow morning — offer to move tomorrow's tasks, still only as a preview.
+                if (changes.isEmpty() && day.none { it.startMinute != null && it.startMinute + it.durationMin > now }) {
+                    val next = shift(m, emptyList(), tomorrow, 0)
+                    if (next.isNotEmpty()) {
+                        notes += tr("Сегодня дальше дел нет. Могу сдвинуть завтрашние на {0}:", Ru.duration(m))
+                        events.filter { it.date == tomorrow && it.fixed && it.startMinute != null }.take(2).forEach { notes += fixedNote(it) }
+                        return Proposal(intent, next, notes = notes)
+                    }
+                    notes += tr("Сегодня дальше дел нет, и завтра сдвигать нечего.")
+                }
+                Proposal(intent, changes, notes = notes)
             }
             ReplanKind.Break -> {
                 val m = intent.minutes.coerceIn(5, 180)

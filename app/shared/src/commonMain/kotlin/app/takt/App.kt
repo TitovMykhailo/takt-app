@@ -77,7 +77,10 @@ fun TaktApp(services: PlatformServices, demo: Boolean = false, appearance: Appea
         }
         val haptics = rememberComposeHaptics()
         val data by repo.data.collectAsState()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val scale = data.settings.textScale.coerceIn(1f, 1.5f)
         CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * scale),
             LocalModel provides model, LocalNavigator provides nav, LocalBlobImages provides images, LocalHaptics provides haptics,
             LocalBackdrop provides data.settings.background, app.takt.ui.art.LocalTikCostume provides data.settings.tikCostume,
         ) {

@@ -77,7 +77,7 @@ class CalendarRepository(
      */
     private suspend fun sweepBlobs(data: CalendarData) {
         // The last state agreed with iCloud is kept as a blob of its own.
-        val used = app.takt.logic.CloudMerge.blobs(data) + BASE_BLOB
+        val used = app.takt.logic.CloudMerge.blobs(data) + BASE_BLOB + app.takt.ui.screens.PlanDraft.BLOB
         runCatching { storage.blobs.ids().filter { it !in used }.forEach { storage.blobs.delete(it) } }
     }
 

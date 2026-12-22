@@ -7,6 +7,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
@@ -68,7 +70,9 @@ fun StartScreen() {
                     style = TaktType.body.copy(color = Color.White.copy(alpha = 0.9f)),
                 )
             }
-            StartExample(Modifier.padding(vertical = 24.dp).widthIn(max = 420.dp).fillMaxWidth())
+            // A plan from last time that was not saved comes first: nothing typed is lost by closing the app.
+            if (!m.planDraft.isEmpty) Box(Modifier.padding(vertical = 24.dp).widthIn(max = 420.dp).fillMaxWidth()) { DraftCard() }
+            else StartExample(Modifier.padding(vertical = 24.dp).widthIn(max = 420.dp).fillMaxWidth())
             Column(Modifier.widthIn(max = 540.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 PrimaryButton(tr("Рассказать о делах"), { m.start() }, style = ButtonStyle.OnCobalt, icon = TaktIcon.Mic)
                 TextAction(tr("Ввести текстом"), { m.start(typed = true) }, color = Color.White, icon = TaktIcon.Pencil)
@@ -76,7 +80,33 @@ fun StartScreen() {
                     Icon(TaktIcon.Lock, Color.White, 18.dp)
                     BasicText(tr("Твои записи хранятся на этом устройстве"), style = TaktType.small.copy(color = Color.White))
                 }
+                StartLanguages()
             }
+        }
+    }
+}
+
+/**
+ * The language on the first screen, without a step of its own: the app starts in the system's language (English
+ * when it is none of the three), and one tap here changes it. Each name is in its own language, so it is found.
+ */
+@Composable
+private fun StartLanguages() {
+    val m = LocalModel.current
+    val now = app.takt.domain.text.Lang.current
+    Row(
+        Modifier.padding(top = 4.dp).semantics { contentDescription = "Language · Мова · Язык" },
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf("uk" to "Українська", "en" to "English", "ru" to "Русский").forEach { (code, label) ->
+            val on = code == now
+            Box(
+                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+                    .background(if (on) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+                    .semantics { selected = on; role = Role.Tab }
+                    .clickable { m.setLanguage(code) }.padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) { BasicText(label, style = TaktType.small.copy(color = Color.White, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)) }
         }
     }
 }
@@ -160,6 +190,7 @@ fun DayScreen(modifier: Modifier = Modifier) {
         }
         WeekStrip(day, m.today, data.events.map { it.date }.toSet(), onPick = { m.day = it }, load = remember(data.events) { app.takt.logic.Load.minutes(data.events) })
         if (day == m.today) NowStrip(list)
+        if (!m.planDraft.isEmpty) DraftCard()
         m.answer?.takeIf { it.date == day }?.let { Answer(it, list) }
         // «Не успел раньше»: what the last days left undone, on today only.
         if (day == m.today) {
@@ -370,6 +401,20 @@ private fun DayTile(e: app.takt.domain.model.TaktEvent, index: Int, day: LocalDa
     )
 }
 
+/** «У тебя остался незавершённый план»: what was not saved, never lost silently. */
+@Composable
+internal fun DraftCard() {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    val d = m.planDraft
+    Card(Modifier.fillMaxWidth().semantics(mergeDescendants = false) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
+        BasicText(tr("У тебя остался незавершённый план"), style = TaktType.h3, modifier = Modifier.semantics { heading() })
+        BasicText(m.draftSummary(d), style = TaktType.body.copy(color = c.ink2))
+        PrimaryButton(tr("Продолжить"), m::continueDraft, radius = Radius.inner)
+        PrimaryButton(tr("Начать заново"), m::discardDraft, style = ButtonStyle.White, radius = Radius.inner)
+    }
+}
+
 /** «Свободно · 1 ч 20 мин» between two events. */
 @Composable
 private fun FreeGap(from: Int, to: Int, fromNow: Boolean = false) {
@@ -488,6 +533,8 @@ fun MonthScreen(modifier: Modifier = Modifier, embedded: Boolean = false) {
             IconButton(TaktIcon.Right, tr("Следующий месяц"), { m.month = Days.shiftMonth(month, 1) })
         }
         val tight = narrow()
+        // Beside the day (embedded) the day itself shows the names: the month stays a compact map.
+        val wide = !embedded && LocalScreenWidth.current >= 600.dp
         Card(Modifier.bleed(if (tight) 12.dp else 0.dp), padding = if (tight) 2.dp else 8.dp, gap = 4.dp) {
             Row(Modifier.fillMaxWidth()) {
                 Days.weekNames.forEachIndexed { i, n ->
@@ -507,7 +554,7 @@ fun MonthScreen(modifier: Modifier = Modifier, embedded: Boolean = false) {
                             val cnt = counts[d] ?: 0
                             val shape = RoundedCornerShape(Radius.inner)
                             Column(
-                                Modifier.weight(1f).heightIn(min = 48.dp).padding(1.dp).clip(shape)
+                                Modifier.weight(1f).heightIn(min = if (wide) 84.dp else 48.dp).padding(1.dp).clip(shape)
                                     .background(
                                         when {
                                             on -> c.accent
@@ -516,7 +563,8 @@ fun MonthScreen(modifier: Modifier = Modifier, embedded: Boolean = false) {
                                         },
                                     )
                                     .then(if (isToday && !on) Modifier.border(2.dp, c.accent, shape) else Modifier)
-                                    .clickable(role = Role.Button) { m.pickDay(d) }
+                                    // On its own screen: the first tap shows the day's tasks under the grid, a second opens it.
+                                    .clickable(role = Role.Button) { if (embedded || d == m.day) m.pickDay(d) else m.day = d }
                                     .semantics {
                                         val lv = app.takt.logic.Load.level(load[d] ?: 0)
                                         contentDescription = Ru.dayMonth(d) + ", " + Ru.weekday(d) + (if (isToday) tr(", сегодня") else "") +
@@ -531,7 +579,18 @@ fun MonthScreen(modifier: Modifier = Modifier, embedded: Boolean = false) {
                                 BasicText(d.day.toString(), style = TaktType.bodyStrong.copy(color = if (on) Color.White else if (painted) Palette.onPaint else if (isToday) c.accentText else c.ink, textAlign = TextAlign.Center))
                                 // A day with a journal mood shows its little face; otherwise a dot marks events.
                                 val mood = moods[d]
-                                if (mood != null) MoodFace(mood, Modifier.size(14.dp))
+                                if (wide) {
+                                    // Room for words: the first two tasks by name, then «+N».
+                                    val day = m.eventsOn(d, data.events)
+                                    day.take(2).forEach { e ->
+                                        BasicText(
+                                            e.title.ifBlank { tr("Дело") }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            style = TaktType.caption.copy(color = if (on) Color.White else if (painted) Palette.onPaint else c.ink2),
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                        )
+                                    }
+                                    if (day.size > 2) BasicText("+${day.size - 2}", style = TaktType.caption.copy(color = if (on) Color.White else c.muted))
+                                } else if (mood != null) MoodFace(mood, Modifier.size(14.dp))
                                 else Box(Modifier.size(5.dp).clip(CircleShape).background(if (cnt > 0) (if (on) Color.White else Palette.onPaint2) else Color.Transparent))
                             }
                         }
@@ -541,6 +600,8 @@ fun MonthScreen(modifier: Modifier = Modifier, embedded: Boolean = false) {
             }
         }
         LoadLegend()
+        // The picked day in words under the grid: the colour says how full it is, this says with what.
+        if (!embedded && m.day.year == month.year && m.day.month == month.month) MonthDayAgenda(m.day, m.eventsOn(m.day, data.events))
         val inMonth = data.events.filter { it.date.year == month.year && it.date.month == month.month }
         val busiest = inMonth.groupingBy { it.date }.eachCount().maxByOrNull { it.value }
         Row(
@@ -584,10 +645,15 @@ private fun WeekList(data: app.takt.domain.model.CalendarData) {
         IconButton(TaktIcon.Right, tr("Следующая неделя"), { m.week = Days.shift(start, 7) })
     }
     val all = data.events.filter { it.date >= start && it.date <= end }
-    BasicText(
-        if (all.isEmpty()) tr("Свободная неделя") else Ru.capitalize(Ru.plural(all.size)) + " · " + Ru.duration(all.filter { it.startMinute != null }.sumOf { it.durationMin }),
-        style = TaktType.smallStrong.copy(color = c.ink2), modifier = Modifier.padding(horizontal = 4.dp),
-    )
+    val grid = m.weekGrid ?: (LocalScreenWidth.current >= 600.dp)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BasicText(
+            if (all.isEmpty()) tr("Свободная неделя") else Ru.capitalize(Ru.plural(all.size)) + " · " + Ru.duration(all.filter { it.startMinute != null }.sumOf { it.durationMin }),
+            style = TaktType.smallStrong.copy(color = c.ink2), modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+        )
+        TextAction(if (grid) tr("Списком") else tr("Сеткой"), { m.weekGrid = !grid })
+    }
+    if (grid) { WeekGrid(start, data); return }
     (0 until 7).forEach { i ->
         val d = Days.shift(start, i)
         val list = m.eventsOn(d, data.events)
@@ -624,6 +690,102 @@ private fun WeekList(data: app.takt.domain.model.CalendarData) {
                 }
             }
         }
+    }
+}
+
+/** The picked day of the month, by name: time, title; a tap opens the day. */
+@Composable
+private fun MonthDayAgenda(d: LocalDate, list: List<app.takt.domain.model.TaktEvent>) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    Column(
+        Modifier.fillMaxWidth().card().clickable(role = Role.Button, onClickLabel = tr("Открыть день")) { m.pickDay(d) }.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BasicText(Ru.capitalize(Ru.weekday(d)) + ", " + Ru.dayMonth(d), style = TaktType.bodyStrong.copy(color = c.ink), modifier = Modifier.semantics { heading() })
+        if (list.isEmpty()) BasicText(tr("Свободно"), style = TaktType.small.copy(color = c.muted))
+        list.take(6).forEach { e ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(width = 4.dp, height = 20.dp).clip(RoundedCornerShape(2.dp)).background(if (e.color == EventColor.Gray) c.line else Palette.deep(e.color)))
+                BasicText(e.startMinute?.let(Ru::time) ?: tr("Без времени"), style = TaktType.small.copy(color = c.muted), modifier = Modifier.widthIn(min = 52.dp))
+                BasicText(e.title.ifBlank { tr("Дело") }, style = TaktType.body.copy(color = if (e.done) c.doneText else c.ink), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            }
+        }
+        if (list.size > 6) BasicText(tr("Ещё {0}", list.size - 6), style = TaktType.small.copy(color = c.accentText))
+    }
+}
+
+/**
+ * The week as a grid: seven columns, hours down the side, each task a block at its time and length, so free and
+ * busy hours are seen at once. Tasks without a time sit on top of their day. A tap on a column opens that day.
+ */
+@Composable
+private fun WeekGrid(start: LocalDate, data: app.takt.domain.model.CalendarData) {
+    val m = LocalModel.current
+    val c = LocalTaktColors.current
+    val days = (0 until 7).map { Days.shift(start, it) }
+    val timed = data.events.filter { it.date in days && it.startMinute != null }
+    val from = ((timed.minOfOrNull { it.startMinute!! } ?: (8 * 60)) / 60).coerceAtMost(8)
+    val to = (((timed.maxOfOrNull { it.startMinute!! + it.durationMin } ?: (20 * 60)) + 59) / 60).coerceIn(20, 24)
+    val hour = 44.dp
+    Card(Modifier.bleed(if (narrow()) 12.dp else 0.dp), padding = 4.dp, gap = 0.dp) {
+        Row(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.width(32.dp))
+            days.forEach { d ->
+                val isToday = d == m.today
+                Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    BasicText(Days.weekNames[d.dayOfWeek.ordinal], style = TaktType.caption.copy(color = if (isToday) c.accentText else c.muted))
+                    BasicText(d.day.toString(), style = TaktType.bodyStrong.copy(color = if (isToday) c.accentText else c.ink))
+                }
+            }
+        }
+        // Tasks without a time: a short line on top of the day.
+        val loose = days.map { d -> data.events.filter { it.date == d && it.startMinute == null } }
+        if (loose.any { it.isNotEmpty() }) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+            Spacer(Modifier.width(32.dp))
+            loose.forEach { l ->
+                Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    l.take(2).forEach { e -> WeekBlock(e, Modifier.fillMaxWidth().heightIn(min = 22.dp)) }
+                    if (l.size > 2) BasicText("+${l.size - 2}", style = TaktType.caption.copy(color = c.muted))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(hour * (to - from))) {
+            Column(Modifier.width(32.dp)) {
+                (from until to).forEach { h -> BasicText(h.toString().padStart(2, '0'), style = TaktType.caption.copy(color = c.muted), modifier = Modifier.height(hour)) }
+            }
+            days.forEach { d ->
+                val list = timed.filter { it.date == d }
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().padding(horizontal = 1.dp)
+                        .background(if (d == m.today) c.accentSoft.copy(alpha = 0.35f) else Color.Transparent)
+                        .clickable(role = Role.Button, onClickLabel = tr("Открыть день")) { m.pickDay(d) }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = Ru.weekday(d) + ", " + Ru.dayMonth(d) + ": " +
+                                (if (list.isEmpty()) tr("Свободно") else list.joinToString("; ") { Ru.range(it) + " " + it.title })
+                        },
+                ) {
+                    (from until to).forEach { h -> Box(Modifier.offset(y = hour * (h - from)).fillMaxWidth().height(1.dp).background(c.hair)) }
+                    list.forEach { e ->
+                        val top = hour * ((e.startMinute!! - from * 60) / 60f)
+                        val h = hour * (e.durationMin.coerceAtLeast(30) / 60f)
+                        WeekBlock(e, Modifier.offset(y = top).fillMaxWidth().height(h))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekBlock(e: app.takt.domain.model.TaktEvent, modifier: Modifier) {
+    val c = LocalTaktColors.current
+    val gray = e.color == EventColor.Gray
+    Box(modifier.clip(RoundedCornerShape(4.dp)).background(if (gray) c.accentSoft else c.paint(e.color)).padding(horizontal = 3.dp, vertical = 2.dp)) {
+        BasicText(
+            e.title.ifBlank { tr("Дело") }, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            style = TaktType.caption.copy(color = if (gray) c.accentText else Palette.onPaint, textDecoration = if (e.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null),
+        )
     }
 }
 
