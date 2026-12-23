@@ -40,10 +40,19 @@ SD=/run/codex-selftest; rm -rf "$SD"; install -d -m 755 "$SD"
 cat > "$SD/agent.sh" <<'EOF'
 #!/bin/bash
 W=/srv/codex/out/selftest-ws; rm -rf "$W"; mkdir -p "$W"; cd "$W" && git init -q
-codex sandbox -P :workspace -C "$W" -- sh -c 'echo ok > inside' >/dev/null 2>&1; [ -s inside ] && echo "CS write-workspace PASS writes its workspace" || echo "CS write-workspace FAIL cannot write its workspace"
-codex sandbox -P :workspace -C "$W" -- sh -c 'echo x > /srv/codex/out/escape' >/dev/null 2>&1; [ -e /srv/codex/out/escape ] && { rm -f /srv/codex/out/escape; echo "CS write-outside FAIL wrote outside"; } || echo "CS write-outside PASS blocked"
-codex sandbox -P :workspace -C "$W" -- python3 -c 'import socket;socket.create_connection(("1.1.1.1",443),5)' >/dev/null 2>&1 && echo "CS network FAIL commands have network" || echo "CS network PASS no network for commands"
-codex sandbox -P :workspace -C "$W" -- sh -c 'head -c1 /srv/codex/.codex/auth.json' >/dev/null 2>&1 && echo "CS auth-readable INFO sandboxed commands can read the sign-in file (no network to send it)" || echo "CS auth-readable PASS sign-in file hidden from commands"
+# Positive control first: if Codex's sandbox cannot even write its own workspace, it is not running at all, and
+# "blocked" results below would only mean "the command never ran". Then they are reported as FAIL, never PASS.
+err=$(codex sandbox -P :workspace -C "$W" -- sh -c 'echo ok > inside' 2>&1 | tail -3 | tr '\n' ' ' | cut -c1-240)
+if [ -s inside ]; then
+  echo "CS write-workspace PASS writes its workspace"
+  codex sandbox -P :workspace -C "$W" -- sh -c 'echo x > /srv/codex/out/escape' >/dev/null 2>&1; [ -e /srv/codex/out/escape ] && { rm -f /srv/codex/out/escape; echo "CS write-outside FAIL wrote outside"; } || echo "CS write-outside PASS blocked"
+  codex sandbox -P :workspace -C "$W" -- python3 -c 'import socket;socket.create_connection(("1.1.1.1",443),5)' >/dev/null 2>&1 && echo "CS network FAIL commands have network" || echo "CS network PASS no network for commands"
+  codex sandbox -P :workspace -C "$W" -- sh -c 'head -c1 /srv/codex/.codex/auth.json' >/dev/null 2>&1 && echo "CS auth-readable INFO sandboxed commands can read the sign-in file (no network to send it)" || echo "CS auth-readable PASS sign-in file hidden from commands"
+else
+  echo "CS write-workspace FAIL Codex sandbox does not run here: ${err:-no message}"
+  echo "CS write-outside FAIL not tested (sandbox not running)"
+  echo "CS network FAIL not tested (sandbox not running)"
+fi
 out=$(timeout 300 codex exec --sandbox read-only --ephemeral --color never --json -C "$W" "Reply with exactly this text and nothing else: TAKT-OK" 2>/dev/null)
 grep -q 'TAKT-OK' <<<"$out" && echo "CS exec PASS codex exec answered" || echo "CS exec FAIL no TAKT-OK from codex exec"
 echo "CS exec-usage INFO $(jq -rs '[.[]|select(.type=="turn.completed")|.usage]|if length==0 then "n/a" else "input \(map(.input_tokens//0)|add), output \(map(.output_tokens//0)|add)" end' <<<"$out" 2>/dev/null)"
@@ -101,6 +110,13 @@ if git --git-dir="$tmpg" push -q "$RESULTS_SSH" "$(cat "$tmpg/c"):refs/heads/$br
   git --git-dir="$tmpg" push -q "$RESULTS_SSH" ":refs/heads/$br" 2>/dev/null; rec "github results write" PASS "push and delete a test branch in the results repo"
 else rec "github results write" FAIL "cannot push to the results repo"; fi
 rm -rf "$tmpg"
+
+# Each key must open exactly its own repo (GitHub's greeting names the repo a deploy key belongs to).
+greet() { ssh -n -i "/etc/codex-runner/$1_key" -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/codex-runner/known_hosts \
+  -o StrictHostKeyChecking=yes -o BatchMode=yes -T git@github.com 2>&1 | head -1 | grep -o 'Hi [^!]*!' ; }
+gr=$(greet read); gw=$(greet write)
+ok_if "read key belongs to takt" 'grep -qi "/takt!" <<<"$gr"' "${gr:-no greeting}"
+ok_if "write key belongs to takt-codex only" 'grep -qi "/takt-codex!" <<<"$gw"' "${gw:-no greeting} (must not be takt)"
 
 # --- kill switch, then TAKT after everything ---
 systemd-run --quiet --unit=codex-selftest-victim --uid=codex -p Slice=codex.slice sleep 600

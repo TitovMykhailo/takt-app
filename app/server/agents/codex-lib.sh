@@ -16,13 +16,14 @@ HIDDEN="-/var/lib/takt -/etc/takt -/var/backups -/etc/codex-runner -/var/lib/cod
 -/etc/sudoers -/etc/sudoers.d -/run/dbus -/run/systemd/private -/run/snapd.socket -/run/snapd-snap.socket -/run/docker.sock \
 -/run/containerd -/run/sudo -/var/lib/sudo"
 
-# The common sandbox. Network rules are added per phase.
+# The common sandbox. Network rules are added per phase. No ProcSubset=pid: Codex's bwrap must read
+# /proc/sys/kernel/overflowuid (tested on the VM); other processes stay hidden by ProtectProc=invisible.
 sandbox_props() {
   printf '%s\n' -p Slice=codex.slice -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
     -p "TemporaryFileSystem=/tmp:size=256M,mode=1777" -p PrivateDevices=yes -p PrivateIPC=yes -p ProtectKernelTunables=yes -p ProtectKernelModules=yes \
     -p ProtectKernelLogs=yes -p ProtectControlGroups=yes -p ProtectClock=yes -p ProtectHostname=yes -p RestrictSUIDSGID=yes \
     -p LockPersonality=yes -p RestrictRealtime=yes -p CapabilityBoundingSet= -p AmbientCapabilities= \
-    -p ProtectProc=invisible -p ProcSubset=pid -p "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK" \
+    -p ProtectProc=invisible -p "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK" \
     -p "InaccessiblePaths=$HIDDEN" -p UMask=0027 -p KillMode=control-group -p TimeoutStopSec=20
 }
 # Internet yes, but nothing on this machine (127.0.0.1 and ::1: the TAKT API trusts loopback as admin; Caddy's admin

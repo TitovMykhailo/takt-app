@@ -84,6 +84,21 @@ say "Production data closed to everyone else"
 for p in /var/lib/takt /etc/takt /var/backups/takt; do if [ -e "$p" ]; then chmod o-rwx "$p"; ls -ld "$p"; fi; done
 for h in /home/*; do if [ -d "$h" ]; then chmod o-rwx "$h"; fi; done
 
+say "AppArmor: let /usr/bin/bwrap (Codex's command sandbox) use user namespaces"
+# Ubuntu 24.04 restricts unprivileged user namespaces; without this bwrap loses its capabilities and Codex's sandbox
+# cannot start (tested on the VM). Only this one program is allowed; the global restriction stays on.
+# Undo: rm /etc/apparmor.d/codex-bwrap && systemctl reload apparmor
+cat > /etc/apparmor.d/codex-bwrap <<'P'
+# Lets /usr/bin/bwrap (Codex's command sandbox) use user namespaces on Ubuntu 24.04. Remove this file to undo.
+abi <abi/4.0>,
+include <tunables/global>
+profile codex-bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/codex-bwrap>
+}
+P
+if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then apparmor_parser -r /etc/apparmor.d/codex-bwrap && echo "profile loaded"; fi
+
 say "Runner, limits, commands (queue OFF until codex-activate passes)"
 install -d -m 755 /usr/local/lib/codex-runner
 install -m 755 "$SRC_DIR"/codex-runner.sh "$SRC_DIR"/codex-phase.sh "$SRC_DIR"/codex-probe.sh "$SRC_DIR"/codex-selftest.sh /usr/local/lib/codex-runner/
