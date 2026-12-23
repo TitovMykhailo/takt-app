@@ -75,7 +75,7 @@ if [ "$(mem_avail_mb)" -ge 2200 ]; then
 else rec "memory limit" SKIP "not enough free memory to test safely now"; fi
 run_unit codex-selftest-cpu codex none 60 - -- sh -c 'timeout 15 sh -c "while :; do :; done" & timeout 15 sh -c "while :; do :; done" & wait'
 cpu=$(grep -o 'cpu_s=[0-9]*' <<<"$UNIT_STATS" | cut -d= -f2)
-ok_if "cpu limit" '[ "${cpu:-99}" -le 17 ]' "2 busy loops for 15 s used ${cpu} CPU-s (one core max ≈ 15); TAKT max ${UNIT_STATS##*takt_ready_max_ms=}"
+ok_if "cpu limit" '[ "${cpu:-99}" -ge 8 ] && [ "${cpu:-99}" -le 17 ]' "2 busy loops for 15 s used ${cpu} CPU-s (one core max ≈ 15); TAKT max ${UNIT_STATS##*takt_ready_max_ms=}"
 run_unit codex-selftest-pids codex none 60 - -- python3 -c '
 import subprocess
 ps=[]

@@ -52,12 +52,16 @@ run_unit() {
     -p StandardOutput="append:$LOG_DIR/$unit.log" -p StandardError="append:$LOG_DIR/$unit.log" \
     -E HOME=$CODEX_HOME_DIR -E CODEX_HOME=$CODEX_HOME_DIR/.codex -E PATH=$BASE_PATH -E LANG=C.UTF-8 \
     -E PYTHONDONTWRITEBYTECODE=1 -E NO_COLOR=1 "$@" 2>&1) || { UNIT_RESULT=failed; UNIT_STATS="did not start: $(tr '\n' ' ' <<<"$err" | cut -c1-300)"; return; }
-  local bad=0 lat_max=0 samples=0 lat tick=0
+  local bad=0 lat_max=0 samples=0 lat tick=0 cpu_seen=0 peak_seen=0
   UNIT_RESULT=""
   while :; do
     local st; st=$(systemctl show -p ActiveState --value "$unit")
     case "$st" in active|activating|reloading|deactivating) ;; *) break ;; esac
     sleep 2; tick=$((tick + 1))
+    # Sample usage while the unit is alive: systemd drops the counters of a unit that exited successfully.
+    local c m; c=$(systemctl show -p CPUUsageNSec --value "$unit"); m=$(systemctl show -p MemoryPeak --value "$unit")
+    [[ "$c" =~ ^[0-9]+$ ]] && [ "$c" -gt "$cpu_seen" ] && cpu_seen=$c
+    [[ "$m" =~ ^[0-9]+$ ]] && [ "$m" -gt "$peak_seen" ] && peak_seen=$m
     # Output goes to a root-owned file on /: cap it so a flood cannot fill TAKT's disk (checked every 2 s).
     if [ "$(stat -c %s "$LOG_DIR/$unit.log" 2>/dev/null || echo 0)" -gt 67108864 ]; then UNIT_RESULT=logflood; systemctl stop "$unit"; truncate -s 1M "$LOG_DIR/$unit.log"; break; fi
     [ $((tick % 5)) = 0 ] || continue
@@ -70,6 +74,7 @@ run_unit() {
   res=$(systemctl show -p Result --value "$unit"); code=$(systemctl show -p ExecMainStatus --value "$unit")
   peak=$(systemctl show -p MemoryPeak --value "$unit"); cpu=$(systemctl show -p CPUUsageNSec --value "$unit")
   [[ "$peak" =~ ^[0-9]+$ ]] || peak=0; [[ "$cpu" =~ ^[0-9]+$ ]] || cpu=0; [[ "$code" =~ ^[0-9]+$ ]] || code=0
+  [ "$peak" -ge "$peak_seen" ] || peak=$peak_seen; [ "$cpu" -ge "$cpu_seen" ] || cpu=$cpu_seen
   if [ -z "$UNIT_RESULT" ]; then
     case "$res" in success) UNIT_RESULT=success ;; timeout) UNIT_RESULT=timeout ;; oom-kill) UNIT_RESULT=oom ;; *) UNIT_RESULT=failed ;; esac
   fi
