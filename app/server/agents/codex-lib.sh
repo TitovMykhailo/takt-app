@@ -32,7 +32,10 @@ own_ips() {
   { hostname -I 2>/dev/null | tr ' ' '\n'; d=$(cat /etc/takt/domain 2>/dev/null); [ -n "$d" ] && getent ahosts "$d" | awk '{print $1}'; } \
     | grep -E '^[0-9a-f.:]+$' | sort -u | while read -r a; do case "$a" in *:*) echo "$a/128" ;; *) echo "$a/32" ;; esac; done | tr '\n' ' '
 }
-net_internet() { printf '%s\n' -p "IPAddressDeny=localhost link-local multicast 168.63.129.16/32 $(own_ips)" -p "IPAddressAllow=127.0.0.53/32"; }
+# systemd-run (systemd 255) does not take the words localhost/link-local/multicast here, only prefixes:
+# loopback 127.0.0.0/8 ::1, link-local 169.254.0.0/16 fe80::/10 (Azure IMDS), multicast 224.0.0.0/4 ff00::/8.
+LOCAL_NETS="127.0.0.0/8 ::1/128 169.254.0.0/16 fe80::/10 224.0.0.0/4 ff00::/8 168.63.129.16/32"
+net_internet() { printf '%s\n' -p "IPAddressDeny=$LOCAL_NETS $(own_ips)" -p "IPAddressAllow=127.0.0.53/32"; }
 net_none() { printf '%s\n' -p "IPAddressDeny=any"; }
 
 # run_unit <unit> <user> <net:internet|none> <seconds> <extra props file or -> -- cmd...
@@ -43,10 +46,11 @@ run_unit() {
   local props; mapfile -t props < <(sandbox_props; [ "$net" = none ] && net_none || net_internet; [ "$extra" != - ] && cat "$extra")
   mkdir -p "$LOG_DIR"
   systemctl stop "$unit" 2>/dev/null; systemctl reset-failed "$unit" 2>/dev/null
-  systemd-run --quiet --unit="$unit" --uid="$user" --gid=codex "${props[@]}" -p RuntimeMaxSec="$secs" \
+  local err
+  err=$(systemd-run --quiet --unit="$unit" --uid="$user" --gid=codex "${props[@]}" -p RuntimeMaxSec="$secs" \
     -p StandardOutput="append:$LOG_DIR/$unit.log" -p StandardError="append:$LOG_DIR/$unit.log" \
     -E HOME=$CODEX_HOME_DIR -E CODEX_HOME=$CODEX_HOME_DIR/.codex -E PATH=$BASE_PATH -E LANG=C.UTF-8 \
-    -E PYTHONDONTWRITEBYTECODE=1 -E NO_COLOR=1 "$@" || { UNIT_RESULT=failed; UNIT_STATS="did not start"; return; }
+    -E PYTHONDONTWRITEBYTECODE=1 -E NO_COLOR=1 "$@" 2>&1) || { UNIT_RESULT=failed; UNIT_STATS="did not start: $(tr '\n' ' ' <<<"$err" | cut -c1-300)"; return; }
   local bad=0 lat_max=0 samples=0 lat tick=0
   UNIT_RESULT=""
   while :; do

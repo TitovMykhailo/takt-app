@@ -59,7 +59,10 @@ rm -rf "$SD"
 # --- limits, measured ---
 if [ "$(mem_avail_mb)" -ge 2200 ]; then
   run_unit codex-selftest-mem codex none 60 - -- python3 -c 'b=[];[b.append(bytearray(50*1024*1024)) for _ in range(40)]'
-  ok_if "memory limit" '[ "$UNIT_RESULT" = oom ]' "tried 2 GB: $UNIT_RESULT ($UNIT_STATS)"
+  # Either the kernel kills it at MemoryMax (oom), or MemoryHigh throttles it so hard it never gets there before the
+  # time limit. Both keep it inside the slice; what must not happen is a peak above MemoryMax (1400 MB).
+  peak=$(grep -o 'mem_peak_mb=[0-9]*' <<<"$UNIT_STATS" | cut -d= -f2)
+  ok_if "memory limit" '{ [ "$UNIT_RESULT" = oom ] || [ "$UNIT_RESULT" = timeout ]; } && [ "${peak:-9999}" -le 1400 ]' "asked for 2 GB: $UNIT_RESULT, peak ${peak} MB of 1400 ($UNIT_STATS)"
 else rec "memory limit" SKIP "not enough free memory to test safely now"; fi
 run_unit codex-selftest-cpu codex none 60 - -- sh -c 'timeout 15 sh -c "while :; do :; done" & timeout 15 sh -c "while :; do :; done" & wait'
 cpu=$(grep -o 'cpu_s=[0-9]*' <<<"$UNIT_STATS" | cut -d= -f2)
