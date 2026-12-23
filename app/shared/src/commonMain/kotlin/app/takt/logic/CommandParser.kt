@@ -427,6 +427,8 @@ object CommandParser {
     /** «с двух до четырёх»: genitive hours of a range. */
     private val everyPartRx = Regex(B + """(?:кажд\p{L}*\s+(утр\p{L}*|вечер\p{L}*|ранк\p{L}*|вечор\p{L}*)|по\s+(утрам|вечерам))""" + E, opts)
     private val dayOfMonthRx = Regex(B + """(\d{1,2})(?:-?го|-?е)?\s+числа((?:\s+кажд\p{L}*\s+месяц\p{L}*)?)""" + E, opts)
+    /** «в три часа», «в 3 часа дня», «в 11 часов»: a clock, not a length («уложиться в три часа» is a length). */
+    private val atHoursRx by lazy { Regex("""(?<!уложиться\s)""" + B + """в\s+(\d{1,2}|$spoken)\s+час(?:а|ов)(?!\s+\S+\s+мин)""" + E, opts) }
     private val oneOClockRx = Regex(B + """в\s+час(?=\s+(?:дня|ночи)|\s*$|\s*[,.]|\s+(?!\p{L}))""" + E, opts)
     private val genitiveHours = listOf("часу|одного", "двух", "тр[её]х", "четыр[её]х", "пяти", "шести", "семи", "восьми", "девяти", "десяти", "одиннадцати", "двенадцати")
     private val fromHourRx by lazy { Regex(B + """(?:с|з)\s+(\d{1,2}|${genitiveHours.joinToString("|")})(?!\s*(?:[:.]\d|до|по|-|–|\p{L}*\s+до))""" + E, opts) }
@@ -526,7 +528,7 @@ object CommandParser {
      * [parse] resolves, and «только не во вторник» goes to [avoid].
      */
     internal fun prepare(phrase: String, avoid: MutableSet<Int> = mutableSetOf(), now: Int? = null, today: LocalDate? = null): String {
-        var s = Flow.ru(phrase)
+        var s = SpokenDates.slavic(Flow.ru(phrase))
         // «каждое утро», «по вечерам»: every day, in that part of the day.
         s = everyPartRx.replace(s) { m -> " каждый день " + if ((m.groupValues[1] + m.groupValues[2]).lowercase().let { it.startsWith("утр") || it.startsWith("ранк") }) "утром " else "вечером " }
         // «10 числа (каждого месяца)»: that day of this month, or of the next one when it has passed.
@@ -558,6 +560,7 @@ object CommandParser {
             " в $h "
         }
         s = oneOClockRx.replace(s, " в 1 ")
+        s = atHoursRx.replace(s) { m -> "в ${m.groupValues[1]}" }
         // «через 2 часа», «через полчаса»: from now, on a 5-minute step.
         if (now != null) s = inRx.replace(s) { m ->
             val x = m.groupValues[1]
@@ -594,7 +597,7 @@ object CommandParser {
         // The comma after «если успею,» still ends the task («…, в четверг маникюр» is another one).
         s = optionalRx.replace(s) { m -> (if (m.value.trimStart().startsWith(",")) ", " else " ") + "если будет время" + (if (m.value.trimEnd().endsWith(",")) ", " else " ") }
         s = correctionRx.replace(s) { " $CORRECTION " }
-        return s
+        return TakenBack.drop(s, CORRECTION, relativeRx)
     }
 
     fun parse(request: InterpretRequest): InterpretResult {

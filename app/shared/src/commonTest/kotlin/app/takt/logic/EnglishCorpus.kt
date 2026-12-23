@@ -129,4 +129,10 @@ val englishCorpus = listOf(
         "Okay tomorrow I have a dentist at 10 then lunch with Sam at 1 and I need to finish the slides by 5, also call the bank, oh and gym if there's time",
         "Dentist@1@10:00", "Lunch with Sam@1@13:00", "Finish the slides@1", "Call the bank@1", "Gym@1",
     ),
+    // Dates in words, and a task taken back in the same breath.
+    c("December twenty-eighth pick up the suit", "Pick up the suit@10@-"),
+    c("On the sixth of January at three pm visit my aunt", "Visit my aunt@19@15:00"),
+    c("December thirtieth at ten am car inspection", "Car inspection@12@10:00"),
+    c("Second meeting with the lawyer tomorrow at 11", "Second meeting with the lawyer@1@11:00"),
+    c("Order pizza, actually no, no pizza, cook soup", "Cook soup@0"),
 )

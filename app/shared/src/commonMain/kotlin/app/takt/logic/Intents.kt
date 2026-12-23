@@ -125,7 +125,9 @@ object Intents {
         val words = s.split(' ').size
         val timed = clock.containsMatchIn(s) || dayWord.containsMatchIn(s) || tomorrowC.containsMatchIn(s)
         // «Отмена, ничего не надо», «это я не тебе», «алло, проверка»: short, no day or time, and a word of cancelling.
-        if (!timed && words <= 10 && (cancelC.containsMatchIn(s) || micC.containsMatchIn(s))) {
+        // «Купить молоко, хотя нет, молоко не надо, купить хлеб» takes back one task and names another: not a cancelling.
+        val another = Regex("""(?:хотя\s+нет|хоча\s+ні)""").containsMatchIn(s) && taskVerb.findAll(s).count() >= 2
+        if (!timed && !another && words <= 10 && (cancelC.containsMatchIn(s) || micC.containsMatchIn(s))) {
             return InterpretResult(InterpretAction.None, clarifications = listOf(tr("Хорошо, ничего не записал.")))
         }
         if (question.containsMatchIn(s) && !clock.containsMatchIn(s)) {

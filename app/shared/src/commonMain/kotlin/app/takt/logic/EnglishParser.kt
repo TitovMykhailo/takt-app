@@ -330,7 +330,7 @@ object EnglishParser {
     private fun on(d: LocalDate) = "on ${months[d.month.ordinal]} ${d.day}"
 
     internal fun prepare(phrase: String, today: LocalDate, avoid: MutableSet<Int>, now: Int?): String {
-        var s = phrase
+        var s = SpokenDates.english(phrase)
         s = dotTime.replace(s) { m -> "${m.groupValues[1]}:${m.groupValues[2]}" }
         // «around 10», «at about five»: an approximate time is still the time.
         s = Regex(B + """(?:at\s+)?(?:around|about|roughly|approximately|ish)\s+(?=\d|(?:$wordNum)$E)""", opts).replace(s, "at ")
@@ -390,7 +390,7 @@ object EnglishParser {
         s = avoidRx.replace(s) { m -> avoid += WEEKDAYS.split('|').indexOf(m.groupValues[1].lowercase()) + 1; " " }
         s = optionalRx.replace(s) { m -> (if (m.value.trimStart().startsWith(",")) ", " else " ") + "$OPTIONAL " }
         s = correctionRx.replace(s) { " $CORRECTION " }
-        return s
+        return TakenBack.drop(s, CORRECTION, dayRx)
     }
 
     private fun deadlineDay(m: MatchResult, today: LocalDate): LocalDate {

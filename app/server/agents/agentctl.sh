@@ -26,7 +26,7 @@ with_queue() {  # runs "$@" in a temporary worktree of the queue branch, commits
   if git rev-parse -q --verify "origin/$Q" >/dev/null; then git worktree add -q -B "$Q" "$wt" "origin/$Q"
   else git worktree add -q --detach "$wt"; (cd "$wt" && git checkout -q --orphan "$Q" && git rm -rqf . >/dev/null); fi
   (cd "$wt" && mkdir -p queue state && "$@" && git add queue state && git commit -q -m "agents: $1 $2" \
-     -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" && git push -q origin "HEAD:refs/heads/$Q")
+     -m "Co-Authored-By: Claude <noreply@anthropic.com>" && git push -q origin "HEAD:refs/heads/$Q")
   git worktree remove --force "$wt"
 }
 issue_for() { gh api "repos/$OWNER_REPO/issues?state=all&labels=codex&per_page=100" --jq ".[] | select(.title | startswith(\"[codex] $1:\")) | .number" | head -1; }

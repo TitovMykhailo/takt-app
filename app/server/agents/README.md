@@ -36,6 +36,7 @@ takt-codex: codex/<id> branches + status branch (STATUS.md, status/*.json, SELFT
 | `runner.env.example` | VM `/etc/codex-runner/runner.env` | Repos, 6 runs a day, 3 rounds, 2 attempts, 45 min |
 | `rulesets/*.json` | GitHub (owner applies) | Branch protection proposals |
 | `agentctl.sh` | Claude's checkout | queue / rework / decide / status / report / pr |
+| `tests/vm-double/run.sh` | Any machine with root docker, never the VM | End-to-end test of the runner in a container with real systemd; GitHub, TAKT and Codex are stubs |
 
 ## Task states
 

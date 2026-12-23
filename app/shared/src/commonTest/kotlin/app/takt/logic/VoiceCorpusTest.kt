@@ -23,3 +23,13 @@ class VoiceCorpusTest {
     @Test fun heldOutRu() = run("ru held-out", heldOutRussian, "ru-RU", 100)
     @Test fun heldOutUk() = run("uk held-out", heldOutUkrainian, "uk-UA", 100)
 }
+
+/** What must stay as it was around tasks taken back and dates in words. */
+class TakenBackTest {
+    private fun titles(phrase: String) = CommandParser.parse(app.takt.domain.contracts.InterpretRequest(phrase, locale = "ru-RU",
+        today = app.takt.Fixtures.today, selectedDay = app.takt.Fixtures.today, timeZone = "Europe/Kyiv", defaultDurationMin = 30)).drafts.map { it.title }
+
+    @Test fun nothingLeftMeansNothingAdded() = kotlin.test.assertEquals(emptyList(), titles("Купить молоко, хотя нет, молоко не надо"))
+    @Test fun wholeCancellingStillWorks() = kotlin.test.assertEquals(emptyList(), titles("Отмена, ничего не надо"))
+    @Test fun unrelatedRefusalKeepsTheTask() = assertTrue("Позвонить маме" in titles("Позвонить маме, хотя нет, хлеб не надо, сварить суп"))
+}
