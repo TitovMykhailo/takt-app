@@ -98,22 +98,31 @@ run_unit codex-selftest-timeout codex none 6 - -- sh -c 'sleep 300 & sleep 300 &
 left=$(pgrep -u codex | wc -l)
 ok_if "timeout kills children" '[ "$UNIT_RESULT" = timeout ] && [ "$left" = 0 ]' "result $UNIT_RESULT, codex processes left: $left"
 
+# --- the runner's own shell mode: it uses `set -euo pipefail`, this script does not. A phase must survive that. ---
+so=$(bash -c 'set -euo pipefail; . /etc/codex-runner/runner.env; . /usr/local/lib/codex-runner/codex-lib.sh; run_unit codex-selftest-strict codex none 30 - -- true; echo "strict $UNIT_RESULT"; run_unit codex-selftest-strict codex none 30 - -- false; echo "strict $UNIT_RESULT"' 2>&1 | grep '^strict' | tr '\n' ' ')
+ok_if "runner phase in strict mode" '[ "$so" = "strict success strict failed " ]' "one phase that succeeds, one that fails: ${so:-the runner would die silently}"
+
 # --- GitHub: read-only key really is read-only; results key works ---
+for k in read write; do rec "key fingerprint: $k" INFO "$(ssh-keygen -lf <(ssh-keygen -y -P "" -f "/etc/codex-runner/${k}_key" 2>/dev/null) 2>&1 | awk '{print $2}')"; done
+ok_if "two different keys" '! cmp -s <(ssh-keygen -y -P "" -f /etc/codex-runner/read_key) <(ssh-keygen -y -P "" -f /etc/codex-runner/write_key)' "read and write keys differ"
 export_ssh read
 tmpg=$(mktemp -d); git init -q --bare "$tmpg"
 ok_if "github read" 'git --git-dir="$tmpg" fetch -q "$REPO_SSH" "+refs/heads/$QUEUE_BRANCH:refs/heads/q" 2>/dev/null' "fetch $QUEUE_BRANCH with the read key"
 git --git-dir="$tmpg" -c user.name=t -c user.email=t@t.invalid commit-tree "$(git --git-dir="$tmpg" hash-object -w -t tree /dev/null 2>/dev/null || git --git-dir="$tmpg" mktree </dev/null)" -m probe > "$tmpg/c" 2>/dev/null
 ok_if "github read key cannot push" '! git --git-dir="$tmpg" push -q "$REPO_SSH" "$(cat "$tmpg/c"):refs/heads/codex-selftest-$(date +%s)" 2>/dev/null' "push to the private repo refused"
 export_ssh write
+# `status` first: in an empty repo the first branch becomes the default one, and GitHub refuses to delete the default.
+publish || true
 br="selftest-$(date +%s)"
-if git --git-dir="$tmpg" push -q "$RESULTS_SSH" "$(cat "$tmpg/c"):refs/heads/$br" 2>/dev/null; then
-  git --git-dir="$tmpg" push -q "$RESULTS_SSH" ":refs/heads/$br" 2>/dev/null; rec "github results write" PASS "push and delete a test branch in the results repo"
-else rec "github results write" FAIL "cannot push to the results repo"; fi
+if err=$(git --git-dir="$tmpg" push -q "$RESULTS_SSH" "$(cat "$tmpg/c"):refs/heads/$br" 2>&1); then
+  if err=$(git --git-dir="$tmpg" push -q "$RESULTS_SSH" ":refs/heads/$br" 2>&1); then rec "github results write" PASS "push and delete a test branch in the results repo"
+  else rec "github results write" FAIL "pushed $br but cannot delete it: $(clean_line <<<"$err")"; fi
+else rec "github results write" FAIL "cannot push to the results repo: $(clean_line <<<"$err")"; fi
 rm -rf "$tmpg"
 
 # Each key must open exactly its own repo (GitHub's greeting names the repo a deploy key belongs to).
-greet() { ssh -n -i "/etc/codex-runner/$1_key" -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/codex-runner/known_hosts \
-  -o StrictHostKeyChecking=yes -o BatchMode=yes -T git@github.com 2>&1 | head -1 | grep -o 'Hi [^!]*!' ; }
+greet() { ssh -F /dev/null -n -i "/etc/codex-runner/$1_key" -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/codex-runner/known_hosts \
+  -o StrictHostKeyChecking=yes -o BatchMode=yes -o ControlPath=none -T git@github.com 2>&1 | grep -v '^$' | clean_line; }
 gr=$(greet read); gw=$(greet write)
 ok_if "read key belongs to takt" 'grep -qi "/takt!" <<<"$gr"' "${gr:-no greeting}"
 ok_if "write key belongs to takt-codex only" 'grep -qi "/takt-codex!" <<<"$gw"' "${gw:-no greeting} (must not be takt)"
@@ -127,6 +136,6 @@ rec "TAKT after" "$([ "$end_ready" -lt 1000 ] && echo PASS || echo FAIL)" "/read
 
 { echo "# Самопроверка Codex на VM"; echo; echo "Время: $(now). Ядро $(uname -r), загрузка $(cut -d' ' -f1-3 /proc/loadavg)."
   echo "Ошибок: $fails."; echo; echo "| Проверка | Итог | Подробности |"; echo "| --- | --- | --- |"; printf '%s\n' "${lines[@]}"; } > "$OUTF"
-publish 2>/dev/null || true
+publish 2>/dev/null || echo "note: the report was not pushed to the results repo"
 echo; echo "SELFTEST: $fails failed (full table: $OUTF, also in the results repo › status › SELFTEST.md)"
 [ "$fails" = 0 ]

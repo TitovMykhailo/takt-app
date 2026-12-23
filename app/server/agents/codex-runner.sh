@@ -14,8 +14,6 @@ exec 9>/run/codex-runner.lock
 flock -n 9 || exit 0
 [ -e /etc/codex-runner/disabled ] && exit 0
 mkdir -p "$STATE_DIR" "$LOG_DIR"
-log() { echo "$(date -u +%FT%TZ) $*" >> /var/lib/codex-runner/runner.log; }
-now() { date -u +%FT%TZ; }
 BOOT=$(cat /proc/sys/kernel/random/boot_id)
 
 # ---- state (local JSON, mirrored to the results repo's `status` branch) ----
@@ -48,7 +46,7 @@ chmod -R o+rX "$MIRROR"
 claude_state() { gitm show "$QUEUE_BRANCH:state/$1.json" 2>/dev/null | jq -r '.state // empty' 2>/dev/null || true; }
 
 # ---- 3. choose ----
-gitm rev-parse -q --verify "refs/heads/$QUEUE_BRANCH" >/dev/null || { publish; exit 0; }
+gitm rev-parse -q --verify "refs/heads/$QUEUE_BRANCH" >/dev/null || { publish || true; exit 0; }
 cands=()
 while read -r f; do
   n=$(basename "$f" .md)
@@ -79,7 +77,7 @@ while read -r f; do
   if [ -n "$bad" ]; then st_set "$n" BLOCKED "invalid task: $bad"; continue; fi
   cands+=("$(fld priority) $n")
 done < <(gitm ls-tree --name-only "$QUEUE_BRANCH" queue/ 2>/dev/null)
-[ "${#cands[@]}" -gt 0 ] || { publish; exit 0; }
+[ "${#cands[@]}" -gt 0 ] || { publish || true; exit 0; }
 next=$(printf '%s\n' "${cands[@]}" | sort | head -1 | cut -d' ' -f2)
 id=${next%-r*}
 task=$(gitm show "$QUEUE_BRANCH:queue/$next.md")
@@ -88,15 +86,15 @@ mode=$(fld mode); base=$(fld base); base_sha=$(fld base_sha); round=$(fld round)
 
 today=$(date -u +%Y%m%d)
 runs=$(find "$STATE_DIR" -maxdepth 1 -name "run-$today-*" | wc -l)
-if [ "$runs" -ge "$MAX_RUNS_PER_DAY" ]; then st_set "$next" QUEUED "waiting: daily limit $MAX_RUNS_PER_DAY"; publish; exit 0; fi
-if ! why=$(prod_ok); then st_set "$next" QUEUED "waiting: $why"; publish; exit 0; fi
-for u in codex codextest; do id "$u" >/dev/null 2>&1 || { st_set "$next" BLOCKED "user $u missing"; publish; exit 0; }; done
+if [ "$runs" -ge "$MAX_RUNS_PER_DAY" ]; then st_set "$next" QUEUED "waiting: daily limit $MAX_RUNS_PER_DAY"; publish || true; exit 0; fi
+if ! why=$(prod_ok); then st_set "$next" QUEUED "waiting: $why"; publish || true; exit 0; fi
+for u in codex codextest; do id "$u" >/dev/null 2>&1 || { st_set "$next" BLOCKED "user $u missing"; publish || true; exit 0; }; done
 
 # ---- 4. run ----
 touch "$STATE_DIR/run-$today-$next"
 att=$(( $(st_get "$next" attempts || echo 0) + 1 ))
 st_set "$next" RUNNING "phase prepare" "| .attempts=$att | .boot=\"$BOOT\" | .started=\"$(now)\" | .base_sha=\"$base_sha\" | .mode=\"$mode\""
-publish
+publish || true
 as_codex mkdir -p /srv/codex/inbox /srv/codex/out
 as_codex rm -rf "/srv/codex/out/$next"
 as_codex tee "/srv/codex/inbox/$next.md" >/dev/null <<<"$task"
@@ -128,7 +126,13 @@ finish() {  # state reason
     RETRY) if [ "$a" -lt "$MAX_ATTEMPTS" ]; then st_set "$next" QUEUED "retry later: $2"; else st_set "$next" FAILED "$2 (after $a attempts)"; fi ;;
     *) st_set "$next" "$1" "$2" ;;
   esac
-  printf '%s' "$facts" > "$LOG_DIR/$next.facts"; publish; exit 0
+  printf '%s' "$facts" > "$LOG_DIR/$next.facts"; publish || true; exit 0
+}
+why_failed() {  # phase: the reason Codex or the phase itself gave (Claude has no access to the VM's logs)
+  local m=""
+  [ "$1" = agent ] && m=$(as_codex cat "/srv/codex/out/$next/events.jsonl" 2>/dev/null | jq -Rr 'fromjson? | select(.type=="error" or .type=="turn.failed") | .message // .error.message // empty' 2>/dev/null | tail -1)
+  [ -n "$m" ] || m=$(tail -n 2 "$LOG_DIR/codex-$next-$1.log" 2>/dev/null || true)
+  clean_line <<<"$m"
 }
 outcome() {  # map a unit result to a state, or return 0 to continue
   case "$UNIT_RESULT" in
@@ -140,7 +144,7 @@ outcome() {  # map a unit result to a state, or return 0 to continue
     logflood) finish FAILED "output over 64 MB in $1" ;;
     *) [ "$1" = agent ] && grep -q "exit=42" <<<"$UNIT_STATS" && finish BLOCKED "Codex sandbox does not isolate commands here (no fallback)"
        [ "$1" = agent ] && grep -q "exit=40" <<<"$UNIT_STATS" && finish BLOCKED "Codex is not signed in with ChatGPT"
-       finish RETRY "$1 failed ($UNIT_STATS)" ;;
+       finish RETRY "$1 failed: $(why_failed "$1") ($UNIT_STATS)" ;;
   esac
 }
 step prepare codex internet 900 "$rw_all"; outcome prepare
@@ -175,5 +179,5 @@ sev=$(gitm show "refs/incoming/$next:docs/agents/reports/codex-$next.json" 2>/de
 note="pushed $(gitm rev-parse --short "refs/incoming/$next")"; [ -n "$prot" ] && note+="; touches protected paths (needs the owner): $(tr '\n' ' ' <<<"$prot")"
 printf '%s' "$facts" > "$LOG_DIR/$next.facts"
 st_set "$next" REVIEW_REQUIRED "$note" "| .findings=$sev | .agent_minutes=$agent_min | .finished=\"$(now)\" | .usage=\"$usage\""
-publish
+publish || true
 rm -f "$rw_all" "$rw_tests" "$rw_agent" "$B"

@@ -46,7 +46,8 @@ run_unit() {
   local unit=$1 user=$2 net=$3 secs=$4 extra=$5; shift 6
   local props; mapfile -t props < <(sandbox_props; [ "$net" = none ] && net_none || net_internet; [ "$extra" != - ] && cat "$extra")
   mkdir -p "$LOG_DIR"
-  systemctl stop "$unit" 2>/dev/null; systemctl reset-failed "$unit" 2>/dev/null
+  # Stopping or resetting a unit that does not exist returns an error; the runner uses `set -e`, so it must not count.
+  systemctl stop "$unit" 2>/dev/null || true; systemctl reset-failed "$unit" 2>/dev/null || true
   local err
   err=$(systemd-run --quiet --unit="$unit" --uid="$user" --gid=codex "${props[@]}" -p RuntimeMaxSec="$secs" \
     -p StandardOutput="append:$LOG_DIR/$unit.log" -p StandardError="append:$LOG_DIR/$unit.log" \
@@ -63,12 +64,12 @@ run_unit() {
     [[ "$c" =~ ^[0-9]+$ ]] && [ "$c" -gt "$cpu_seen" ] && cpu_seen=$c
     [[ "$m" =~ ^[0-9]+$ ]] && [ "$m" -gt "$peak_seen" ] && peak_seen=$m
     # Output goes to a root-owned file on /: cap it so a flood cannot fill TAKT's disk (checked every 2 s).
-    if [ "$(stat -c %s "$LOG_DIR/$unit.log" 2>/dev/null || echo 0)" -gt 67108864 ]; then UNIT_RESULT=logflood; systemctl stop "$unit"; truncate -s 1M "$LOG_DIR/$unit.log"; break; fi
+    if [ "$(stat -c %s "$LOG_DIR/$unit.log" 2>/dev/null || echo 0)" -gt 67108864 ]; then UNIT_RESULT=logflood; systemctl stop "$unit" || true; truncate -s 1M "$LOG_DIR/$unit.log"; break; fi
     [ $((tick % 5)) = 0 ] || continue
     lat=$(ready_ms); samples=$((samples + 1)); [ "$lat" -gt "$lat_max" ] && lat_max=$lat
     if [ "$lat" -ge 1500 ] || [ "$(mem_avail_mb)" -lt 350 ]; then bad=$((bad + 1)); else bad=0; fi
-    if [ "$bad" -ge 2 ]; then UNIT_RESULT=prod; systemctl stop "$unit"; break; fi
-    if [ -n "${CANCEL_CHECK:-}" ] && $CANCEL_CHECK; then UNIT_RESULT=cancelled; systemctl stop "$unit"; break; fi
+    if [ "$bad" -ge 2 ]; then UNIT_RESULT=prod; systemctl stop "$unit" || true; break; fi
+    if [ -n "${CANCEL_CHECK:-}" ] && $CANCEL_CHECK; then UNIT_RESULT=cancelled; systemctl stop "$unit" || true; break; fi
   done
   local res code peak cpu
   res=$(systemctl show -p Result --value "$unit"); code=$(systemctl show -p ExecMainStatus --value "$unit")
@@ -79,7 +80,7 @@ run_unit() {
     case "$res" in success) UNIT_RESULT=success ;; timeout) UNIT_RESULT=timeout ;; oom-kill) UNIT_RESULT=oom ;; *) UNIT_RESULT=failed ;; esac
   fi
   UNIT_STATS="result=$res exit=$code mem_peak_mb=$(( peak / 1048576 )) cpu_s=$(( cpu / 1000000000 )) takt_ready_max_ms=$lat_max samples=$samples"
-  systemctl stop "$unit" 2>/dev/null; systemctl reset-failed "$unit" 2>/dev/null
+  systemctl stop "$unit" 2>/dev/null || true; systemctl reset-failed "$unit" 2>/dev/null || true
   # Nothing of the codex users may survive a unit.
   pkill -KILL -u codex 2>/dev/null || true; pkill -KILL -u codextest 2>/dev/null || true
 }
@@ -109,10 +110,13 @@ as_codex() { runuser -u codex -- env HOME=/srv/codex "$@"; }
 
 gitm() { git --git-dir="$MIRROR" "$@"; }
 export_ssh() {  # $1: read (takt) or write (results)
-  export GIT_SSH_COMMAND="ssh -i /etc/codex-runner/$1_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/codex-runner/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes"
+  export GIT_SSH_COMMAND="ssh -F /dev/null -i /etc/codex-runner/$1_key -o ControlPath=none -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/codex-runner/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes"
 }
 
 now() { date -u +%FT%TZ; }
+log() { echo "$(now) $*" >> /var/lib/codex-runner/runner.log; }
+# One short line for a public-to-Claude status: no control characters, e-mails or token-like strings, no table breaks.
+clean_line() { tr -d '\000-\010\013-\037' | tr '\n|' ' /' | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+/<e-mail>/g; s/[A-Za-z0-9_-]{32,}/<…>/g' | cut -c1-240 | iconv -c -f UTF-8 -t UTF-8; }
 publish() {  # the status branch of the results repo: one JSON per task, STATUS.md, latest self-test
   export_ssh write
   if [ ! -d "$STATUS_WT/.git" ]; then
@@ -127,6 +131,6 @@ publish() {  # the status branch of the results repo: one JSON per task, STATUS.
     for f in "$STATE_DIR"/*.json; do [ -e "$f" ] || continue; jq -r '"| \(.name) | \(.state) | \(.reason) | \(.attempts // 0) | \(.updated) |"' "$f"; done; } > "$STATUS_WT/STATUS.md"
   git -C "$STATUS_WT" add -A
   git -C "$STATUS_WT" -c user.name="TAKT VM runner" -c user.email=runner@takt.invalid -c commit.gpgsign=false commit -qm "status $(now)" 2>/dev/null || true
-  git -C "$STATUS_WT" push -q origin HEAD:refs/heads/status 2>/dev/null || log "status push failed"
+  git -C "$STATUS_WT" push -q origin HEAD:refs/heads/status 2>/dev/null || { log "status push failed"; return 1; }
 }
 

@@ -259,3 +259,17 @@ def test_guessing_pairing_codes_from_many_addresses_is_capped(env):
     assert codes[:20] == [401] * 20 and set(codes[20:]) == {429}
     # Even the right code waits now: guessing stops for everyone for a while (documented trade-off).
     assert c.post("/api/v1/auth/pair/finish", json={"code": code, "name": "x", "platform": "web"}, headers=adm).status_code == 429
+
+
+def test_nearly_full_disk_keeps_calendars_and_refuses_new_files(env, disk):
+    c, _ = env
+    a, b = device(c, "A"), device(c, "B")
+    v = c.put("/api/v1/files/calendar.json", content=b'{"v":1}', headers=h(a) | {"If-Match": "0"}).json()["version"]
+    disk["free"] = 900 * 2**20
+    assert c.get("/ready").status_code == 200
+    assert c.put("/api/v1/files/calendar.json", content=b'{"v":2}', headers=h(a) | {"If-Match": str(v)}).status_code == 200
+    assert c.put("/api/v1/files/file-1", content=b"x", headers=h(a) | {"If-Match": "0"}).status_code == 507
+    assert c.put("/api/v1/files/calendar.json", content=b"{}", headers=h(b) | {"If-Match": "0"}).status_code == 507
+    assert c.get("/api/v1/files/calendar.json", headers=h(a)).content == b'{"v":2}'
+    disk["free"] = 400 * 2**20
+    assert c.get("/ready").status_code == 503
